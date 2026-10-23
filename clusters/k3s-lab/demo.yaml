@@ -30,7 +30,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: whoami
-          image: registry.gitlab.com/ondrej-group/k3s-gitops/demo:601facf54e4a4942b05c93c5976ec1e9df90d325@sha256:8ed53a90598ad28876f62b288e5b87a3483a504634a7ebdc3dfc4e16f96dd911
+          image: registry.gitlab.com/ondrej-group/k3s-gitops/demo:ee1b0de00d20a2f944625dff81315efafd7d2d0a@sha256:8a2af0aac0e942d7c5d8f4bf1624c1855623f10c0eb763904ed3aeb932d74043
           ports:
             - name: http
               containerPort: 8080
