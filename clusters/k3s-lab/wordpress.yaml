@@ -187,8 +187,11 @@ spec:
                   key: password
             - name: WORDPRESS_CONFIG_EXTRA
               value: |
-                define('WP_HOME', 'http://192.168.93.10');
-                define('WP_SITEURL', 'http://192.168.93.10');
+                if (isset($_SERVER['HTTP_X_FORWARDED_PROTO']) && $_SERVER['HTTP_X_FORWARDED_PROTO'] === 'https') {
+                    $_SERVER['HTTPS'] = 'on';
+                }
+                define('WP_HOME', 'https://192.168.93.10');
+                define('WP_SITEURL', 'https://192.168.93.10');
           ports:
             - name: http
               containerPort: 80
@@ -318,8 +321,14 @@ kind: Ingress
 metadata:
   name: wordpress
   namespace: wordpress
+  annotations:
+    traefik.ingress.kubernetes.io/router.middlewares: wordpress-wordpress-https-redirect@kubernetescrd
 spec:
   ingressClassName: traefik
+  tls:
+    - hosts:
+        - 192.168.93.10
+      secretName: wordpress-tls
   rules:
     - http:
         paths:
@@ -330,3 +339,13 @@ spec:
                 name: wordpress-nginx
                 port:
                   name: http
+---
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: wordpress-https-redirect
+  namespace: wordpress
+spec:
+  redirectScheme:
+    scheme: https
+    permanent: true
