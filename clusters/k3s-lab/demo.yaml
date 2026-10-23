@@ -9,7 +9,7 @@ metadata:
   name: whoami
   namespace: demo
 spec:
-  replicas: 1
+  replicas: 2
   revisionHistoryLimit: 2
   selector:
     matchLabels:
@@ -89,4 +89,4 @@ spec:
               service:
                 name: whoami
                 port:
-                  name: http
+                  name: http
