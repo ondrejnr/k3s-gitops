@@ -8,6 +8,7 @@ workflow:
 stages:
   - build
   - validate
+  - package
 
 default:
   interruptible: true
@@ -15,6 +16,7 @@ default:
 
 variables:
   KUBERNETES_VERSION: "1.36.0"
+  APP_VERSION: "1.0.0"
 
 build-manifests:
   stage: build
@@ -50,3 +52,61 @@ validate-manifests:
       -schema-location default
       -schema-location 'https://raw.githubusercontent.com/datreeio/CRDs-catalog/main/{{ .Group }}/{{ .ResourceKind }}_{{ .ResourceAPIVersion }}.json'
       build/manifests.yaml
+
+build-image:
+  stage: package
+  timeout: 10m
+  image: docker:28-cli
+  services:
+    - name: docker:28-dind
+      alias: docker
+      variables:
+        HEALTHCHECK_TCP_PORT: "2375"
+  variables:
+    DOCKER_HOST: tcp://docker:2375
+    DOCKER_TLS_CERTDIR: ""
+  needs:
+    - job: validate-manifests
+      artifacts: false
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "web" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event" || $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+      changes:
+        - app/**/*
+        - .gitlab-ci.yml
+  script:
+    - IMAGE_REF="$CI_REGISTRY_IMAGE/demo:$CI_COMMIT_SHA"
+    - docker info
+    - docker build --pull --build-arg APP_VERSION="$APP_VERSION" --build-arg VCS_REF="$CI_COMMIT_SHA" --tag "$IMAGE_REF" app
+    - |
+      docker run --rm -i --read-only --cap-drop ALL --security-opt no-new-privileges --memory 64m --entrypoint node "$IMAGE_REF" --input-type=module <<'NODE'
+      import assert from 'node:assert/strict';
+      import { once } from 'node:events';
+      import { createApp } from './server.mjs';
+      const server = createApp({ version: process.env.APP_VERSION, revision: process.env.VCS_REF });
+      server.listen(0, '127.0.0.1');
+      await once(server, 'listening');
+      try {
+        const response = await fetch(`http://127.0.0.1:${server.address().port}/version.json`);
+        assert.equal(response.status, 200);
+        const release = await response.json();
+        assert.equal(release.version, process.env.APP_VERSION);
+        assert.equal(release.revision, process.env.VCS_REF);
+        console.log('Read-only, non-root image smoke test passed');
+      } finally {
+        await new Promise(resolve => server.close(resolve));
+      }
+      NODE
+    - |
+      if [ "$CI_COMMIT_BRANCH" = "$CI_DEFAULT_BRANCH" ]; then
+        printf '%s' "$CI_REGISTRY_PASSWORD" | docker login "$CI_REGISTRY" --username "$CI_REGISTRY_USER" --password-stdin
+        docker push "$IMAGE_REF"
+      fi
+    - mkdir -p build
+    - printf 'IMAGE_REF=%s\n' "$IMAGE_REF" > build/image.env
+  after_script:
+    - docker logout "$CI_REGISTRY" >/dev/null 2>&1 || true
+  artifacts:
+    reports:
+      dotenv: build/image.env
+    expire_in: 1 week
