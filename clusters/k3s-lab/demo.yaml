@@ -9,7 +9,7 @@ metadata:
   name: whoami
   namespace: demo
 spec:
-  replicas: 2
+  replicas: 1
   revisionHistoryLimit: 2
   selector:
     matchLabels:
@@ -19,13 +19,6 @@ spec:
       labels:
         app: whoami
     spec:
-      affinity:
-        podAntiAffinity:
-          requiredDuringSchedulingIgnoredDuringExecution:
-            - labelSelector:
-                matchLabels:
-                  app: whoami
-              topologyKey: kubernetes.io/hostname
       automountServiceAccountToken: false
       imagePullSecrets:
         - name: gitlab-registry
