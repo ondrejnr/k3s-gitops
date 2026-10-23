@@ -89,4 +89,11 @@ spec:
               service:
                 name: whoami
                 port:
+                  name: http
+          - path: /healthz
+            pathType: Exact
+            backend:
+              service:
+                name: whoami
+                port:
                   name: http
