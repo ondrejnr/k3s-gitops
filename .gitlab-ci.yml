@@ -1,0 +1,51 @@
+workflow:
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+    - if: '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+    - when: never
+
+stages:
+  - build
+  - validate
+
+default:
+  interruptible: true
+  timeout: 5m
+
+variables:
+  KUBERNETES_VERSION: "1.36.0"
+
+build-manifests:
+  stage: build
+  image:
+    name: ghcr.io/fluxcd/flux-cli:v2.9.6
+    entrypoint: [""]
+  script:
+    - mkdir -p build
+    - flux install --export --version=v2.9.6 --components=source-controller,kustomize-controller > build/flux-components.yaml
+    - diff -u clusters/k3s-lab/flux-system/gotk-components.yaml build/flux-components.yaml
+    - kubectl kustomize clusters/k3s-lab > build/manifests.yaml
+    - test -s build/manifests.yaml
+  artifacts:
+    paths:
+      - build/manifests.yaml
+    expire_in: 1 week
+
+validate-manifests:
+  stage: validate
+  image:
+    name: ghcr.io/yannh/kubeconform:v0.7.0-alpine
+    entrypoint: [""]
+  needs:
+    - job: build-manifests
+      artifacts: true
+  script:
+    - >-
+      /kubeconform
+      -strict
+      -summary
+      -skip CustomResourceDefinition
+      -kubernetes-version "$KUBERNETES_VERSION"
+      -schema-location default
+      -schema-location 'https://raw.githubusercontent.com/datreeio/CRDs-catalog/main/{{ .Group }}/{{ .ResourceKind }}_{{ .ResourceAPIVersion }}.json'
+      build/manifests.yaml
