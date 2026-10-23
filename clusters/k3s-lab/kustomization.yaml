@@ -4,3 +4,4 @@ resources:
   - flux-system
   - demo.yaml
   - wordpress.yaml
+  - wordpress-backup.yaml
