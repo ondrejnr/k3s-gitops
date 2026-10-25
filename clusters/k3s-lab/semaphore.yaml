@@ -1,0 +1,184 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: automation
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: semaphore-data
+  namespace: automation
+spec:
+  accessModes:
+    - ReadWriteOnce
+  storageClassName: local-path
+  resources:
+    requests:
+      storage: 1Gi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: semaphore
+  namespace: automation
+spec:
+  replicas: 1
+  revisionHistoryLimit: 2
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: semaphore
+  template:
+    metadata:
+      labels:
+        app: semaphore
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1001
+        runAsGroup: 1001
+        fsGroup: 1001
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: semaphore
+          image: semaphoreui/semaphore:v2.19.17@sha256:426816c986ccf96283a23e27338cc84a7ee92856f9ce62c696861cf559cf6e26
+          ports:
+            - name: http
+              containerPort: 3000
+          env:
+            - name: SEMAPHORE_DB_DIALECT
+              value: sqlite
+            - name: SEMAPHORE_DB
+              value: /var/lib/semaphore/semaphore.sqlite
+            - name: SEMAPHORE_PORT
+              value: ":3000"
+            - name: SEMAPHORE_WEB_ROOT
+              value: https://192.168.93.10/ansible
+            - name: SEMAPHORE_TMP_PATH
+              value: /tmp/semaphore
+            - name: SEMAPHORE_PLAYBOOK_PATH
+              value: /tmp/semaphore
+            - name: SEMAPHORE_MAX_PARALLEL_TASKS
+              value: "1"
+            - name: SEMAPHORE_MAX_TASKS_PER_TEMPLATE
+              value: "10"
+            - name: SEMAPHORE_ADMIN
+              value: admin
+            - name: SEMAPHORE_ADMIN_NAME
+              value: K3s Lab Admin
+            - name: SEMAPHORE_ADMIN_EMAIL
+              value: admin@localhost
+            - name: SEMAPHORE_ADMIN_PASSWORD_FILE
+              value: /run/secrets/admin-password
+            - name: SEMAPHORE_ACCESS_KEY_ENCRYPTION
+              valueFrom:
+                secretKeyRef:
+                  name: semaphore-credentials
+                  key: access-key-encryption
+            - name: SEMAPHORE_COOKIE_HASH
+              valueFrom:
+                secretKeyRef:
+                  name: semaphore-credentials
+                  key: cookie-hash
+            - name: SEMAPHORE_COOKIE_ENCRYPTION
+              valueFrom:
+                secretKeyRef:
+                  name: semaphore-credentials
+                  key: cookie-encryption
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+            limits:
+              cpu: 500m
+              memory: 512Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+          startupProbe:
+            tcpSocket:
+              port: http
+            periodSeconds: 5
+            failureThreshold: 30
+          readinessProbe:
+            tcpSocket:
+              port: http
+            periodSeconds: 5
+            failureThreshold: 3
+          livenessProbe:
+            tcpSocket:
+              port: http
+            periodSeconds: 15
+            failureThreshold: 3
+          volumeMounts:
+            - name: data
+              mountPath: /var/lib/semaphore
+            - name: tmp
+              mountPath: /tmp
+            - name: home
+              mountPath: /home/semaphore
+            - name: config
+              mountPath: /etc/semaphore
+            - name: credentials
+              mountPath: /run/secrets
+              readOnly: true
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: semaphore-data
+        - name: tmp
+          emptyDir:
+            sizeLimit: 512Mi
+        - name: home
+          emptyDir:
+            sizeLimit: 128Mi
+        - name: config
+          emptyDir:
+            sizeLimit: 16Mi
+        - name: credentials
+          secret:
+            secretName: semaphore-credentials
+            defaultMode: 0440
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: semaphore
+  namespace: automation
+spec:
+  selector:
+    app: semaphore
+  ports:
+    - name: http
+      port: 80
+      targetPort: http
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: semaphore
+  namespace: automation
+  annotations:
+    traefik.ingress.kubernetes.io/router.middlewares: wordpress-wordpress-https-redirect@kubernetescrd
+spec:
+  ingressClassName: traefik
+  tls:
+    - hosts:
+        - 192.168.93.10
+      secretName: wordpress-tls
+  rules:
+    - http:
+        paths:
+          - path: /ansible
+            pathType: Prefix
+            backend:
+              service:
+                name: semaphore
+                port:
+                  name: http

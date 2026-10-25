@@ -5,3 +5,4 @@ resources:
   - demo.yaml
   - wordpress.yaml
   - wordpress-backup.yaml
+  - semaphore.yaml
