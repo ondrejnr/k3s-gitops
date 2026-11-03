@@ -50,9 +50,23 @@ spec:
               containerPort: 3000
           env:
             - name: SEMAPHORE_DB_DIALECT
-              value: sqlite
+              value: postgres
             - name: SEMAPHORE_DB
-              value: /var/lib/semaphore/semaphore.sqlite
+              value: semaphore
+            - name: SEMAPHORE_DB_USER
+              valueFrom:
+                secretKeyRef:
+                  name: semaphore-db-auth
+                  key: username
+            - name: SEMAPHORE_DB_PASS
+              valueFrom:
+                secretKeyRef:
+                  name: semaphore-db-auth
+                  key: password
+            - name: SEMAPHORE_DB_HOST
+              value: pg-ha-lab-rw.postgres-lab.svc.cluster.local
+            - name: SEMAPHORE_DB_PORT
+              value: "5432"
             - name: SEMAPHORE_PORT
               value: ":3000"
             - name: SEMAPHORE_WEB_ROOT
