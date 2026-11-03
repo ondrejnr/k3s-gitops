@@ -10,6 +10,7 @@ param(
     [ValidateRange(5, 30)]
     [int]$TimeoutMinutes = 20,
     [string]$K3sVersion = 'v1.36.5+k3s1',
+    [switch]$TestFlux,
     [switch]$KeepOnFailure
 )
 
@@ -20,6 +21,9 @@ $ssh = "$env:WINDIR\System32\OpenSSH\ssh.exe"
 $sshKeygen = "$env:WINDIR\System32\OpenSSH\ssh-keygen.exe"
 $python = (Get-Command python.exe -ErrorAction Stop).Source
 $seedGenerator = Join-Path $PSScriptRoot 'New-NoCloudSeed.py'
+$repoRoot = Split-Path $PSScriptRoot -Parent
+$fluxComponentsPath = Join-Path $repoRoot 'clusters\k3s-lab\flux-system\gotk-components.yaml'
+$fluxBootstrapPath = Join-Path $repoRoot 'clusters\ephemeral\bootstrap\git-source.yaml'
 $vmRoot = Join-Path $env:TEMP 'k3s-ephemeral'
 $vmName = "k3s-ci-$RunId".ToLowerInvariant()
 $vmDirectory = Join-Path $vmRoot $vmName
@@ -34,7 +38,9 @@ function Invoke-OpenSsh {
         [Parameter(Mandatory)]
         [string[]]$BaseArguments,
         [Parameter(Mandatory)]
-        [string]$RemoteCommand
+        [string]$RemoteCommand,
+        [AllowEmptyString()]
+        [string]$StandardInput
     )
 
     $allArguments = @($BaseArguments) + @($RemoteCommand)
@@ -47,10 +53,17 @@ function Invoke-OpenSsh {
     $startInfo.UseShellExecute = $false
     $startInfo.RedirectStandardOutput = $true
     $startInfo.RedirectStandardError = $true
+    $startInfo.RedirectStandardInput = $PSBoundParameters.ContainsKey('StandardInput')
     $process = [System.Diagnostics.Process]::Start($startInfo)
-    $stdout = $process.StandardOutput.ReadToEnd()
-    $stderr = $process.StandardError.ReadToEnd()
+    $stdoutTask = $process.StandardOutput.ReadToEndAsync()
+    $stderrTask = $process.StandardError.ReadToEndAsync()
+    if ($startInfo.RedirectStandardInput) {
+        $process.StandardInput.Write($StandardInput)
+        $process.StandardInput.Close()
+    }
     $process.WaitForExit()
+    $stdout = $stdoutTask.Result
+    $stderr = $stderrTask.Result
 
     [pscustomobject]@{
         ExitCode = $process.ExitCode
@@ -64,6 +77,15 @@ if (-not (Test-Path -LiteralPath $vmrun) -or -not (Test-Path -LiteralPath $vdisk
 }
 if (-not (Test-Path -LiteralPath $BaseVmdk) -or -not (Test-Path -LiteralPath $seedGenerator)) {
     throw 'The clean Ubuntu cloud disk or NoCloud seed generator was not found.'
+}
+if ($TestFlux -and [string]::IsNullOrWhiteSpace($env:CI_JOB_TOKEN)) {
+    throw 'TestFlux requires the short-lived CI_JOB_TOKEN environment variable.'
+}
+if ($TestFlux -and $env:CI_COMMIT_BRANCH -and $env:CI_DEFAULT_BRANCH -and $env:CI_COMMIT_BRANCH -ne $env:CI_DEFAULT_BRANCH) {
+    throw 'Flux integration is restricted to the protected default branch.'
+}
+if ($TestFlux -and (-not (Test-Path -LiteralPath $fluxComponentsPath) -or -not (Test-Path -LiteralPath $fluxBootstrapPath))) {
+    throw 'Flux components or ephemeral bootstrap manifest were not found.'
 }
 if (Test-Path -LiteralPath $vmDirectory) {
     throw "Refusing to overwrite an existing ephemeral VM directory: $vmDirectory"
@@ -194,9 +216,50 @@ sound.present = "FALSE"
     }
     $sshResult.Output | ForEach-Object { Write-Host $_ }
     Write-Host 'Ephemeral K3s smoke test passed.'
+
+    if ($TestFlux) {
+        Write-Host 'Installing Flux controllers into the isolated cluster.'
+        $fluxComponents = Get-Content -LiteralPath $fluxComponentsPath -Raw
+        $sshResult = Invoke-OpenSsh -Executable $ssh -BaseArguments $sshArgs -RemoteCommand 'sudo k3s kubectl apply --server-side --field-manager=flux-bootstrap -f -' -StandardInput $fluxComponents
+        if ($sshResult.ExitCode -ne 0) {
+            throw "Could not install Flux components: $($sshResult.Error)"
+        }
+        $sshResult.Output | ForEach-Object { Write-Host $_ }
+
+        $sshResult = Invoke-OpenSsh -Executable $ssh -BaseArguments $sshArgs -RemoteCommand 'sudo k3s kubectl -n flux-system rollout status deployment/source-controller --timeout=120s && sudo k3s kubectl -n flux-system rollout status deployment/kustomize-controller --timeout=120s'
+        if ($sshResult.ExitCode -ne 0) {
+            throw "Flux controllers did not become ready: $($sshResult.Error)"
+        }
+
+        $token = $env:CI_JOB_TOKEN
+        $secretCommand = 'sudo k3s kubectl create secret generic ephemeral-gitlab-auth -n flux-system --from-literal=username=gitlab-ci-token --from-file=password=/dev/stdin --dry-run=client -o yaml | sudo k3s kubectl apply --server-side --field-manager=flux-ephemeral -f -'
+        $sshResult = Invoke-OpenSsh -Executable $ssh -BaseArguments $sshArgs -RemoteCommand $secretCommand -StandardInput $token
+        if ($sshResult.ExitCode -ne 0) {
+            throw "Could not create ephemeral Flux authentication Secret: $($sshResult.Error)"
+        }
+        $token = $null
+        $sshResult.Output | ForEach-Object { Write-Host $_ }
+
+        $fluxBootstrap = Get-Content -LiteralPath $fluxBootstrapPath -Raw
+        $sshResult = Invoke-OpenSsh -Executable $ssh -BaseArguments $sshArgs -RemoteCommand 'sudo k3s kubectl apply --server-side --field-manager=flux-ephemeral -f -' -StandardInput $fluxBootstrap
+        if ($sshResult.ExitCode -ne 0) {
+            throw "Could not apply ephemeral Flux bootstrap: $($sshResult.Error)"
+        }
+        $sshResult.Output | ForEach-Object { Write-Host $_ }
+
+        $fluxChecks = 'sudo k3s kubectl -n flux-system wait --for=condition=Ready gitrepository/ephemeral-source --timeout=180s && sudo k3s kubectl -n flux-system wait --for=condition=Ready kustomization/ephemeral-smoke --timeout=180s && sudo k3s kubectl -n flux-smoke rollout status deployment/hello-web --timeout=120s && sudo k3s kubectl -n flux-smoke exec deployment/hello-web -- wget -qO- http://127.0.0.1:8080/'
+        $sshResult = Invoke-OpenSsh -Executable $ssh -BaseArguments $sshArgs -RemoteCommand $fluxChecks
+        if ($sshResult.ExitCode -ne 0) {
+            throw "Flux reconciliation or application smoke test failed: $($sshResult.Error)"
+        }
+        $sshResult.Output | ForEach-Object { Write-Host $_ }
+        Write-Host 'Ephemeral Flux GitOps smoke test passed.'
+    }
+
     $succeeded = $true
 }
 finally {
+    $token = $null
     if (Test-Path -LiteralPath $vmxPath) {
         $running = & $vmrun -T ws list 2>$null
         if ($running -contains $vmxPath) {

@@ -1,6 +1,6 @@
 # Ephemeral VMware K3s Smoke Test
 
-This workflow creates one isolated Ubuntu VM from the clean cloud image, installs a pinned K3s release, checks that its node is Ready and the API `/readyz` endpoint responds, then stops the VM and deletes its temporary files. It does not modify the three long-running lab VMs or the GitOps cluster.
+This workflow creates one isolated Ubuntu VM from the clean cloud image, installs a pinned K3s release, checks that its node is Ready and the API `/readyz` endpoint responds, installs Flux, reconciles the isolated `clusters/ephemeral` overlay from GitLab, checks the Nginx endpoint, then stops the VM and deletes its temporary files. It does not modify the three long-running lab VMs or the production GitOps cluster.
 
 ## Prerequisites
 
@@ -20,5 +20,7 @@ The execution-policy bypass applies only to that PowerShell process. On success 
 ## GitLab Job
 
 The optional `vmware-k3s-smoke` job is manual and uses the `vmware-workstation` runner tag. It must run on a self-hosted Windows Shell runner installed on the same PC as VMware Workstation and the cloud image. Lock the runner to this project and mark it protected: it has VM-management access and the job is intentionally available only on protected `main`, not on merge-request branches. The job is allowed to be skipped, so ordinary GitLab CI pipelines do not depend on this runner.
+
+In `-TestFlux` mode, the job uses its short-lived `CI_JOB_TOKEN` to authenticate Flux to this repository over HTTPS. The token is streamed over SSH stdin into a Secret inside the disposable cluster; it is not placed in process arguments, files, artifacts, or logs. The cluster and Secret are deleted when the job exits.
 
 This initial stage verifies VM creation, K3s bootstrap and API readiness. It does not yet apply the full production Flux stack to the ephemeral node.
