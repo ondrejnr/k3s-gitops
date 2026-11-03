@@ -1,0 +1,26 @@
+apiVersion: source.toolkit.fluxcd.io/v1
+kind: GitRepository
+metadata:
+  name: ephemeral-source
+  namespace: flux-system
+spec:
+  interval: 1m
+  ref:
+    branch: main
+  secretRef:
+    name: ephemeral-gitlab-auth
+  url: https://gitlab.com/ondrej-group/k3s-gitops.git
+---
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: ephemeral-smoke
+  namespace: flux-system
+spec:
+  interval: 1m
+  path: ./clusters/ephemeral
+  prune: true
+  sourceRef:
+    kind: GitRepository
+    name: ephemeral-source
+  timeout: 2m

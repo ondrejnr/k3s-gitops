@@ -29,6 +29,8 @@ build-manifests:
     - flux install --export --version=v2.9.6 --components=source-controller,kustomize-controller > build/flux-components.yaml
     - diff -u clusters/k3s-lab/flux-system/gotk-components.yaml build/flux-components.yaml
     - kubectl kustomize clusters/k3s-lab > build/manifests.yaml
+    - kubectl kustomize clusters/ephemeral > build/ephemeral.yaml
+    - kubectl kustomize clusters/ephemeral/bootstrap > build/ephemeral-bootstrap.yaml
     - kubectl kustomize clusters/k3s-lab/cnpg-operator > build/cnpg-operator.yaml
     - kubectl kustomize clusters/k3s-lab/postgres-lab > build/postgres-lab.yaml
     - printf '\n---\n' >> build/manifests.yaml
@@ -39,6 +41,8 @@ build-manifests:
   artifacts:
     paths:
       - build/manifests.yaml
+      - build/ephemeral.yaml
+      - build/ephemeral-bootstrap.yaml
     expire_in: 1 week
 
 validate-manifests:
@@ -59,6 +63,8 @@ validate-manifests:
       -schema-location default
       -schema-location 'https://raw.githubusercontent.com/datreeio/CRDs-catalog/main/{{ .Group }}/{{ .ResourceKind }}_{{ .ResourceAPIVersion }}.json'
       build/manifests.yaml
+      build/ephemeral.yaml
+      build/ephemeral-bootstrap.yaml
 
 build-image:
   stage: package
@@ -130,4 +136,4 @@ vmware-k3s-smoke:
     - when: never
   script:
     - python -m pip install --user pycdlib
-    - .\scripts\Invoke-EphemeralK3s.ps1 -RunId "$CI_PIPELINE_ID-$CI_JOB_ID"
+    - .\scripts\Invoke-EphemeralK3s.ps1 -RunId "$CI_PIPELINE_ID-$CI_JOB_ID" -TestFlux
