@@ -9,6 +9,7 @@ stages:
   - build
   - validate
   - package
+  - integration
 
 default:
   interruptible: true
@@ -116,3 +117,20 @@ build-image:
     reports:
       dotenv: build/image.env
     expire_in: 1 week
+
+vmware-k3s-smoke:
+  stage: integration
+  tags:
+    - vmware-workstation
+  timeout: 25m
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+      when: manual
+      allow_failure: true
+    - if: '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+      when: manual
+      allow_failure: true
+    - when: never
+  script:
+    - python -m pip install --user pycdlib
+    - .\scripts\Invoke-EphemeralK3s.ps1 -RunId "$CI_PIPELINE_ID-$CI_JOB_ID"
