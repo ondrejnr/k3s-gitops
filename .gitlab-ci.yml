@@ -28,6 +28,9 @@ build-manifests:
     - flux install --export --version=v2.9.6 --components=source-controller,kustomize-controller > build/flux-components.yaml
     - diff -u clusters/k3s-lab/flux-system/gotk-components.yaml build/flux-components.yaml
     - kubectl kustomize clusters/k3s-lab > build/manifests.yaml
+    - kubectl kustomize clusters/k3s-lab/cnpg-operator > build/cnpg-operator.yaml
+    - kubectl kustomize clusters/k3s-lab/postgres-lab > build/postgres-lab.yaml
+    - cat build/cnpg-operator.yaml build/postgres-lab.yaml >> build/manifests.yaml
     - test -s build/manifests.yaml
   artifacts:
     paths:

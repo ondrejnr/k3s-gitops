@@ -3,6 +3,8 @@ kind: Kustomization
 resources:
   - flux-system
   - demo.yaml
+  - cnpg-operator.yaml
+  - postgres-lab.yaml
   - wordpress.yaml
   - wordpress-backup.yaml
   - semaphore.yaml
