@@ -3,19 +3,6 @@ kind: Namespace
 metadata:
   name: automation
 ---
-apiVersion: v1
-kind: PersistentVolumeClaim
-metadata:
-  name: semaphore-data
-  namespace: automation
-spec:
-  accessModes:
-    - ReadWriteOnce
-  storageClassName: local-path
-  resources:
-    requests:
-      storage: 1Gi
----
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -131,8 +118,6 @@ spec:
             periodSeconds: 15
             failureThreshold: 3
           volumeMounts:
-            - name: data
-              mountPath: /var/lib/semaphore
             - name: tmp
               mountPath: /tmp
             - name: home
@@ -143,9 +128,6 @@ spec:
               mountPath: /run/secrets
               readOnly: true
       volumes:
-        - name: data
-          persistentVolumeClaim:
-            claimName: semaphore-data
         - name: tmp
           emptyDir:
             sizeLimit: 512Mi
