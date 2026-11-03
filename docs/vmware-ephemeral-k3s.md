@@ -23,4 +23,4 @@ The optional `vmware-k3s-smoke` job is manual and uses the `vmware-workstation` 
 
 In `-TestFlux` mode, the job uses its short-lived `CI_JOB_TOKEN` to authenticate Flux to this repository over HTTPS. The token is streamed over SSH stdin into a Secret inside the disposable cluster; it is not placed in process arguments, files, artifacts, or logs. The cluster and Secret are deleted when the job exits.
 
-This initial stage verifies VM creation, K3s bootstrap and API readiness. It does not yet apply the full production Flux stack to the ephemeral node.
+The test applies only the dedicated Nginx smoke overlay. It deliberately does not install production applications, CloudNativePG, WordPress, or other production data services into the ephemeral cluster.
