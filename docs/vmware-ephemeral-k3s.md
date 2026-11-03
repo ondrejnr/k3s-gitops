@@ -19,6 +19,6 @@ The execution-policy bypass applies only to that PowerShell process. On success 
 
 ## GitLab Job
 
-The optional `vmware-k3s-smoke` job is manual and uses the `vmware-workstation` runner tag. It must run on a self-hosted Windows Shell runner installed on the same PC as VMware Workstation and the cloud image. The job is allowed to be skipped, so ordinary GitLab CI pipelines do not depend on this runner.
+The optional `vmware-k3s-smoke` job is manual and uses the `vmware-workstation` runner tag. It must run on a self-hosted Windows Shell runner installed on the same PC as VMware Workstation and the cloud image. Lock the runner to this project and mark it protected: it has VM-management access and the job is intentionally available only on protected `main`, not on merge-request branches. The job is allowed to be skipped, so ordinary GitLab CI pipelines do not depend on this runner.
 
 This initial stage verifies VM creation, K3s bootstrap and API readiness. It does not yet apply the full production Flux stack to the ephemeral node.
