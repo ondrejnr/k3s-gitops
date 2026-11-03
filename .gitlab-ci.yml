@@ -30,7 +30,10 @@ build-manifests:
     - kubectl kustomize clusters/k3s-lab > build/manifests.yaml
     - kubectl kustomize clusters/k3s-lab/cnpg-operator > build/cnpg-operator.yaml
     - kubectl kustomize clusters/k3s-lab/postgres-lab > build/postgres-lab.yaml
-    - cat build/cnpg-operator.yaml build/postgres-lab.yaml >> build/manifests.yaml
+    - printf '\n---\n' >> build/manifests.yaml
+    - cat build/cnpg-operator.yaml >> build/manifests.yaml
+    - printf '\n---\n' >> build/manifests.yaml
+    - cat build/postgres-lab.yaml >> build/manifests.yaml
     - test -s build/manifests.yaml
   artifacts:
     paths:
