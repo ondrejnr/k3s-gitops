@@ -1,0 +1,30 @@
+apiVersion: postgresql.cnpg.io/v1
+kind: DatabaseRole
+metadata:
+  name: semaphore
+  namespace: postgres-lab
+  annotations:
+    kustomize.toolkit.fluxcd.io/prune: disabled
+spec:
+  name: semaphore
+  cluster:
+    name: pg-ha-lab
+  login: true
+  connectionLimit: 20
+  databaseRoleReclaimPolicy: retain
+  passwordSecret:
+    name: semaphore-db-auth
+---
+apiVersion: postgresql.cnpg.io/v1
+kind: Database
+metadata:
+  name: semaphore
+  namespace: postgres-lab
+  annotations:
+    kustomize.toolkit.fluxcd.io/prune: disabled
+spec:
+  name: semaphore
+  owner: semaphore
+  cluster:
+    name: pg-ha-lab
+  databaseReclaimPolicy: retain
