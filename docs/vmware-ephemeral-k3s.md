@@ -63,4 +63,4 @@ With full guest caches and VS Code (about 2 GB) and Chrome (about 1 GB) open, th
 [math]::Floor((Get-CimInstance Win32_OperatingSystem).FreePhysicalMemory / 1024)
 ```
 
-If you give the long-running VMs more RAM, close applications before the test; otherwise the job stops at the memory check before it creates a VM.
+A second browser needs about 1 GB more. With Chrome and Edge both open, the host dropped to about 2.1 GB and the check stopped the job. Keep only one browser open during the test, and close more applications if you give the long-running VMs more RAM. Otherwise the job stops at the memory check before it creates a VM; free memory and retry the job.
