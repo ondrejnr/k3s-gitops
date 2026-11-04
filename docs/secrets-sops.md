@@ -16,6 +16,7 @@ These files are on the lab PC only. Back them up somewhere safe outside the PC. 
 | `secrets\age.agekey` | age private key for SOPS and the `sops-age` cluster Secret |
 | `secrets\flux-deploy-key\` | Flux SSH deploy key for the GitLab repository (`identity`, `identity.pub`, `known_hosts`) |
 | `secrets\admin-passwords.txt` | Initial Semaphore and WordPress admin passwords |
+| `secrets\k3s-token` | K3s cluster join token; `scripts\New-LabNode.ps1` creates it with the first server |
 | `tools\sops.exe`, `tools\age.exe` | SOPS 3.13.3 and age 1.3.2 for Windows |
 
 ## Edit a Secret
@@ -33,10 +34,10 @@ To replace the GitLab registry pull token, run `scripts\Set-RegistryCredential.p
 
 ## Install the Key in a Cluster
 
-A new cluster needs the age key before Flux can decrypt anything:
+A new cluster needs the age key before Flux can decrypt anything. `scripts\Initialize-LabFlux.ps1` creates the Secret during the Flux install (see [centos10-rebuild.md](centos10-rebuild.md)). To create it manually on the server node:
 
 ```bash
-sudo k3s kubectl -n flux-system create secret generic sops-age --from-file=age.agekey=/dev/stdin < age.agekey
+sudo /usr/local/bin/k3s kubectl -n flux-system create secret generic sops-age --from-file=age.agekey=/dev/stdin < age.agekey
 ```
 
 ## WordPress Initial Install
