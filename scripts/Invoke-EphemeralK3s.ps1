@@ -29,7 +29,7 @@ if ([int]::TryParse([string]$env:CI_JOB_TIMEOUT, [ref]$jobTimeoutSeconds) -and $
 }
 if ($TestSemaphore) {
     if (-not $PSBoundParameters.ContainsKey('MemoryMB')) {
-        $MemoryMB = 2560
+        $MemoryMB = 2048
     }
     if (-not $PSBoundParameters.ContainsKey('CpuCount')) {
         $CpuCount = 2
