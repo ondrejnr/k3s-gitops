@@ -155,6 +155,8 @@ build-image:
     - when: never
   before_script:
     - python -m pip install --user pycdlib
+  after_script:
+    - .\scripts\Invoke-EphemeralK3s.ps1 -RunId "$CI_PIPELINE_ID-$CI_JOB_ID" -CleanupOnly
 
 vmware-k3s-smoke:
   extends: .vmware-integration

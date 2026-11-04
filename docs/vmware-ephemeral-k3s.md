@@ -23,6 +23,8 @@ The optional `vmware-k3s-smoke` job is manual and uses the `vmware-workstation` 
 
 In `-TestFlux` mode, the job uses its short-lived `CI_JOB_TOKEN` to authenticate Flux to this repository over HTTPS. The token is streamed over SSH stdin into a Secret inside the disposable cluster; it is not placed in process arguments, files, artifacts, or logs. The cluster and Secret are deleted when the job exits.
 
+In GitLab, the script reads the effective job timeout from `CI_JOB_TIMEOUT`, which already includes the runner's maximum timeout. All waits and remote commands stop 5 minutes before that limit, so the script still has time to print diagnostics and remove the VM. If a job is canceled, `after_script` runs the script with `-CleanupOnly` to stop and delete that job's VM.
+
 The default test applies only the dedicated Nginx smoke overlay. It does not install production applications or data services.
 
 ## Semaphore Stack Test
