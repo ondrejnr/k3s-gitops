@@ -37,7 +37,7 @@ The optional `vmware-k3s-semaphore` job runs the script with `-TestFlux -TestSem
 
 Before Flux reconciles the stack, the script generates new random database, admin and encryption values and streams them over SSH stdin into Secrets in the disposable cluster. Production Secrets, PVCs and data are never read or copied. The test then checks the Semaphore rollout, `/ansible/api/ping`, admin login with the generated password, and the Semaphore database state (migrations present, exactly one admin, a login session, and database owner `semaphore`). On failure, it prints cluster diagnostics before the VM is removed.
 
-The Semaphore test uses 2 vCPUs and 2560 MB RAM by default, so the host needs at least 3584 MB free memory. Run it locally with:
+The Semaphore test uses 2 vCPUs and 2048 MB RAM by default, so the host needs at least 3072 MB free memory. Use `-MemoryMB` to give the VM more memory when the host has spare capacity. Run it locally with:
 
 ```powershell
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\Invoke-EphemeralK3s.ps1 -RunId local-semaphore -TestFlux -TestSemaphore
