@@ -2,9 +2,12 @@ apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 resources:
   - flux-system
+  - secrets.yaml
+  - headlamp.yaml
   - demo.yaml
   - cnpg-operator.yaml
   - postgres-lab.yaml
   - wordpress.yaml
+  - wordpress-install.yaml
   - wordpress-backup.yaml
   - semaphore.yaml
