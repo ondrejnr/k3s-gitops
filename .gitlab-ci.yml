@@ -34,8 +34,13 @@ build-manifests:
     - kubectl kustomize clusters/ephemeral/bootstrap-semaphore > build/ephemeral-semaphore-bootstrap.yaml
     - kubectl kustomize clusters/ephemeral/postgres-lab > build/ephemeral-postgres-lab.yaml
     - kubectl kustomize --load-restrictor=LoadRestrictionsNone clusters/ephemeral/semaphore > build/ephemeral-semaphore.yaml
-    - grep -q '^  instances: 1$' build/ephemeral-postgres-lab.yaml
-    - if grep -q '^kind: Ingress$' build/ephemeral-semaphore.yaml; then echo 'Ephemeral Semaphore must not expose an Ingress'; exit 1; fi
+    - |
+      grep -q '^  instances: 1$' build/ephemeral-postgres-lab.yaml
+    - |
+      if grep -q '^kind: Ingress$' build/ephemeral-semaphore.yaml; then
+        echo 'Ephemeral Semaphore must not expose an Ingress'
+        exit 1
+      fi
     - kubectl kustomize clusters/k3s-lab/cnpg-operator > build/cnpg-operator.yaml
     - kubectl kustomize clusters/k3s-lab/postgres-lab > build/postgres-lab.yaml
     - printf '\n---\n' >> build/manifests.yaml
