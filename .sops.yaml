@@ -1,0 +1,4 @@
+creation_rules:
+  - path_regex: 'clusters[/\\]k3s-lab[/\\]secrets[/\\][^/\\]+\.sops\.yaml$'
+    encrypted_regex: '^(data|stringData)$'
+    age: age1553eddvyrj0a5u9nxs3d32gk4w72urpflnad7gqw8avshc3r5vpqjeuefn
