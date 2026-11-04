@@ -17,6 +17,8 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\Invoke-Ephemer
 
 The execution-policy bypass applies only to that PowerShell process. On success or failure, the VM is stopped and temporary files are removed. `-KeepOnFailure` retains the isolated VM files, including its temporary private SSH key, for manual diagnosis; remove that directory after debugging.
 
+Every run except `-CleanupOnly` also writes its log to `%LOCALAPPDATA%\k3s-ephemeral\logs\k3s-ci-<RunId>.log` on the host and keeps the newest 20 files. GitLab job logs require a sign-in, so this copy lets you read failures directly on the runner PC. Use `-LogDirectory` to choose another folder. The log contains the same text as the job log; the script never prints the test passwords or the CI token.
+
 ## GitLab Job
 
 The optional `vmware-k3s-smoke` job is manual and uses the `vmware-workstation` runner tag. It must run on a self-hosted Windows Shell runner installed on the same PC as VMware Workstation and the cloud image. Lock the runner to this project and mark it protected: it has VM-management access and the job is intentionally available only on protected `main`, not on merge-request branches. The job is allowed to be skipped, so ordinary GitLab CI pipelines do not depend on this runner.
