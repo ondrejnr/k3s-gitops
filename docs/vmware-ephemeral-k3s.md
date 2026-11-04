@@ -44,3 +44,5 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\Invoke-Ephemer
 ```
 
 `-TestFlux` needs `CI_JOB_TOKEN`, so local runs require a short-lived GitLab token with repository read access in that variable. The GitLab job timeout is 50 minutes, but the runner's maximum job timeout setting also limits it. Set the runner limit to at least 3600 seconds before running this job. Both VMware jobs are non-interruptible, so a newer pipeline cannot kill a running job before it removes its VM.
+
+To start the Semaphore test without clicking Play, merge a merge request whose title contains `[run-vmware-semaphore]`. GitLab's default merge commit message includes the merge request title, so the push pipeline on `main` starts the job automatically. Squash or custom merge commit messages must keep that marker. Only users who can merge or push to `main` can trigger it, the same users who can press Play. When triggered this way, a failed test fails the pipeline. Without the marker, the job stays manual.

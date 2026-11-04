@@ -167,5 +167,14 @@ vmware-k3s-smoke:
 vmware-k3s-semaphore:
   extends: .vmware-integration
   timeout: 50m
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH && $CI_COMMIT_MESSAGE =~ /\[run-vmware-semaphore\]/'
+    - if: '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+      when: manual
+      allow_failure: true
+    - if: '$CI_PIPELINE_SOURCE == "web" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+      when: manual
+      allow_failure: true
+    - when: never
   script:
     - .\scripts\Invoke-EphemeralK3s.ps1 -RunId "$CI_PIPELINE_ID-$CI_JOB_ID" -TestFlux -TestSemaphore
