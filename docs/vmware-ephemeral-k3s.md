@@ -23,4 +23,22 @@ The optional `vmware-k3s-smoke` job is manual and uses the `vmware-workstation` 
 
 In `-TestFlux` mode, the job uses its short-lived `CI_JOB_TOKEN` to authenticate Flux to this repository over HTTPS. The token is streamed over SSH stdin into a Secret inside the disposable cluster; it is not placed in process arguments, files, artifacts, or logs. The cluster and Secret are deleted when the job exits.
 
-The test applies only the dedicated Nginx smoke overlay. It deliberately does not install production applications, CloudNativePG, WordPress, or other production data services into the ephemeral cluster.
+The default test applies only the dedicated Nginx smoke overlay. It does not install production applications or data services.
+
+## Semaphore Stack Test
+
+The optional `vmware-k3s-semaphore` job runs the script with `-TestFlux -TestSemaphore`. After the Nginx smoke test passes, Flux reconciles a safe subset of the real GitOps configuration from `main`:
+
+- `ephemeral-cnpg-operator` applies the production CloudNativePG operator manifests from `clusters/k3s-lab/cnpg-operator`.
+- `ephemeral-postgres-lab` applies `clusters/ephemeral/postgres-lab`, which reuses the production PostgreSQL manifests with one instance instead of three. Flux waits for the CNPG `Cluster` to be Ready and for the `semaphore` role and database to be applied.
+- `ephemeral-semaphore` applies `clusters/ephemeral/semaphore`, which reuses the production Semaphore manifest without its Ingress.
+
+Before Flux reconciles the stack, the script generates new random database, admin and encryption values and streams them over SSH stdin into Secrets in the disposable cluster. Production Secrets, PVCs and data are never read or copied. The test then checks the Semaphore rollout, `/ansible/api/ping`, admin login with the generated password, and the Semaphore database state (migrations present, exactly one admin, a login session, and database owner `semaphore`). On failure, it prints cluster diagnostics before the VM is removed.
+
+The Semaphore test uses 2 vCPUs and 2560 MB RAM by default, so the host needs at least 3584 MB free memory. Run it locally with:
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\Invoke-EphemeralK3s.ps1 -RunId local-semaphore -TestFlux -TestSemaphore
+```
+
+`-TestFlux` needs `CI_JOB_TOKEN`, so local runs require a short-lived GitLab token with repository read access in that variable. The GitLab job timeout is 50 minutes, but the runner's maximum job timeout setting also limits it. Set the runner limit to at least 3600 seconds before running this job. Both VMware jobs are non-interruptible, so a newer pipeline cannot kill a running job before it removes its VM.

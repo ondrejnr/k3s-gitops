@@ -11,10 +11,19 @@ param(
     [int]$TimeoutMinutes = 20,
     [string]$K3sVersion = 'v1.36.5+k3s1',
     [switch]$TestFlux,
+    [switch]$TestSemaphore,
     [switch]$KeepOnFailure
 )
 
 $ErrorActionPreference = 'Stop'
+if ($TestSemaphore) {
+    if (-not $PSBoundParameters.ContainsKey('MemoryMB')) {
+        $MemoryMB = 2560
+    }
+    if (-not $PSBoundParameters.ContainsKey('CpuCount')) {
+        $CpuCount = 2
+    }
+}
 $vmrun = 'C:\Program Files\VMware\VMware Workstation\vmrun.exe'
 $vdiskmanager = 'C:\Program Files\VMware\VMware Workstation\vmware-vdiskmanager.exe'
 $ssh = "$env:WINDIR\System32\OpenSSH\ssh.exe"
@@ -24,12 +33,39 @@ $seedGenerator = Join-Path $PSScriptRoot 'New-NoCloudSeed.py'
 $repoRoot = Split-Path $PSScriptRoot -Parent
 $fluxComponentsPath = Join-Path $repoRoot 'clusters\k3s-lab\flux-system\gotk-components.yaml'
 $fluxBootstrapPath = Join-Path $repoRoot 'clusters\ephemeral\bootstrap\git-source.yaml'
+$fluxSemaphoreBootstrapPath = Join-Path $repoRoot 'clusters\ephemeral\bootstrap-semaphore\flux-stack.yaml'
 $vmRoot = Join-Path $env:TEMP 'k3s-ephemeral'
 $vmName = "k3s-ci-$RunId".ToLowerInvariant()
 $vmDirectory = Join-Path $vmRoot $vmName
 $vmxPath = Join-Path $vmDirectory "$vmName.vmx"
 $createdDirectory = $false
 $succeeded = $false
+$sshArgs = $null
+
+function New-RandomSecretValue {
+    $bytes = New-Object byte[] 32
+    $generator = [System.Security.Cryptography.RandomNumberGenerator]::Create()
+    try {
+        $generator.GetBytes($bytes)
+    }
+    finally {
+        $generator.Dispose()
+    }
+    [Convert]::ToBase64String($bytes)
+}
+
+function ConvertTo-SecretData {
+    param(
+        [Parameter(Mandatory)]
+        [System.Collections.IDictionary]$Values
+    )
+
+    $data = [ordered]@{}
+    foreach ($key in $Values.Keys) {
+        $data[$key] = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes([string]$Values[$key]))
+    }
+    $data
+}
 
 function Invoke-OpenSsh {
     param(
@@ -86,6 +122,12 @@ if ($TestFlux -and $env:CI_COMMIT_BRANCH -and $env:CI_DEFAULT_BRANCH -and $env:C
 }
 if ($TestFlux -and (-not (Test-Path -LiteralPath $fluxComponentsPath) -or -not (Test-Path -LiteralPath $fluxBootstrapPath))) {
     throw 'Flux components or ephemeral bootstrap manifest were not found.'
+}
+if ($TestSemaphore -and -not $TestFlux) {
+    throw 'TestSemaphore requires TestFlux.'
+}
+if ($TestSemaphore -and -not (Test-Path -LiteralPath $fluxSemaphoreBootstrapPath)) {
+    throw 'Ephemeral Semaphore stack bootstrap manifest was not found.'
 }
 if (Test-Path -LiteralPath $vmDirectory) {
     throw "Refusing to overwrite an existing ephemeral VM directory: $vmDirectory"
@@ -254,12 +296,128 @@ sound.present = "FALSE"
         }
         $sshResult.Output | ForEach-Object { Write-Host $_ }
         Write-Host 'Ephemeral Flux GitOps smoke test passed.'
+
+        if ($TestSemaphore) {
+            Write-Host 'Creating random test-only Secrets for the Semaphore stack.'
+            $dbAuthData = ConvertTo-SecretData -Values ([ordered]@{
+                username = 'semaphore'
+                password = New-RandomSecretValue
+            })
+            $credentialData = ConvertTo-SecretData -Values ([ordered]@{
+                'admin-password' = New-RandomSecretValue
+                'access-key-encryption' = New-RandomSecretValue
+                'cookie-hash' = New-RandomSecretValue
+                'cookie-encryption' = New-RandomSecretValue
+            })
+            $secretManifest = [ordered]@{
+                apiVersion = 'v1'
+                kind = 'List'
+                items = @(
+                    [ordered]@{ apiVersion = 'v1'; kind = 'Namespace'; metadata = [ordered]@{ name = 'postgres-lab' } },
+                    [ordered]@{ apiVersion = 'v1'; kind = 'Namespace'; metadata = [ordered]@{ name = 'automation' } },
+                    [ordered]@{ apiVersion = 'v1'; kind = 'Secret'; type = 'kubernetes.io/basic-auth'; metadata = [ordered]@{ name = 'semaphore-db-auth'; namespace = 'postgres-lab' }; data = $dbAuthData },
+                    [ordered]@{ apiVersion = 'v1'; kind = 'Secret'; type = 'kubernetes.io/basic-auth'; metadata = [ordered]@{ name = 'semaphore-db-auth'; namespace = 'automation' }; data = $dbAuthData },
+                    [ordered]@{ apiVersion = 'v1'; kind = 'Secret'; type = 'Opaque'; metadata = [ordered]@{ name = 'semaphore-credentials'; namespace = 'automation' }; data = $credentialData }
+                )
+            } | ConvertTo-Json -Depth 8
+            $sshResult = Invoke-OpenSsh -Executable $ssh -BaseArguments $sshArgs -RemoteCommand 'sudo k3s kubectl apply --server-side --field-manager=ephemeral-test -f -' -StandardInput $secretManifest
+            $dbAuthData = $null
+            $credentialData = $null
+            $secretManifest = $null
+            if ($sshResult.ExitCode -ne 0) {
+                throw "Could not create test-only Semaphore Secrets: $($sshResult.Error)"
+            }
+            $sshResult.Output | ForEach-Object { Write-Host $_ }
+
+            $semaphoreBootstrap = Get-Content -LiteralPath $fluxSemaphoreBootstrapPath -Raw
+            $sshResult = Invoke-OpenSsh -Executable $ssh -BaseArguments $sshArgs -RemoteCommand 'sudo k3s kubectl apply --server-side --field-manager=flux-ephemeral -f -' -StandardInput $semaphoreBootstrap
+            if ($sshResult.ExitCode -ne 0) {
+                throw "Could not apply the ephemeral Semaphore Flux stack: $($sshResult.Error)"
+            }
+            $sshResult.Output | ForEach-Object { Write-Host $_ }
+
+            $stackWaits = [ordered]@{
+                'ephemeral-cnpg-operator' = 600
+                'ephemeral-postgres-lab' = 900
+                'ephemeral-semaphore' = 600
+            }
+            foreach ($kustomization in $stackWaits.Keys) {
+                Write-Host "Waiting for Flux Kustomization $kustomization."
+                $sshResult = Invoke-OpenSsh -Executable $ssh -BaseArguments $sshArgs -RemoteCommand "sudo k3s kubectl -n flux-system wait --for=condition=Ready kustomization/$kustomization --timeout=$($stackWaits[$kustomization])s"
+                if ($sshResult.ExitCode -ne 0) {
+                    throw "Flux Kustomization $kustomization did not become Ready: $($sshResult.Error)"
+                }
+                $sshResult.Output | ForEach-Object { Write-Host $_ }
+            }
+
+            $sshResult = Invoke-OpenSsh -Executable $ssh -BaseArguments $sshArgs -RemoteCommand 'sudo k3s kubectl -n postgres-lab wait --for=condition=Ready cluster/pg-ha-lab --timeout=120s && sudo k3s kubectl -n automation rollout status deployment/semaphore --timeout=180s'
+            if ($sshResult.ExitCode -ne 0) {
+                throw "PostgreSQL or Semaphore did not become ready: $($sshResult.Error)"
+            }
+            $sshResult.Output | ForEach-Object { Write-Host $_ }
+
+            $sshResult = Invoke-OpenSsh -Executable $ssh -BaseArguments $sshArgs -RemoteCommand 'sudo k3s kubectl -n automation exec deployment/semaphore -c semaphore -- wget -qO- http://127.0.0.1:3000/ansible/api/ping'
+            if ($sshResult.ExitCode -ne 0 -or $sshResult.Output.Trim() -ne 'pong') {
+                throw "Semaphore API ping failed: $($sshResult.Error)"
+            }
+            Write-Host 'Semaphore API ping returned pong.'
+
+            $loginScript = @'
+set -eu
+umask 077
+body=$(mktemp /tmp/login.XXXXXX)
+trap 'rm -f "$body"' EXIT
+printf '{"auth":"admin","password":"%s"}' "$(cat /run/secrets/admin-password)" > "$body"
+wget -q -O /dev/null --header='Content-Type: application/json' --post-file="$body" http://127.0.0.1:3000/ansible/api/auth/login
+echo login-ok
+'@ -replace "`r", ''
+            $sshResult = Invoke-OpenSsh -Executable $ssh -BaseArguments $sshArgs -RemoteCommand 'sudo k3s kubectl -n automation exec -i deployment/semaphore -c semaphore -- sh -s' -StandardInput $loginScript
+            if ($sshResult.ExitCode -ne 0 -or $sshResult.Output.Trim() -ne 'login-ok') {
+                throw "Semaphore admin login failed: $($sshResult.Error)"
+            }
+            Write-Host 'Semaphore admin login with the generated test password passed.'
+
+            $databaseQuery = @'
+SELECT 'migrations=' || (SELECT count(*) FROM migrations)
+    || ' admins=' || (SELECT count(*) FROM "user" WHERE admin)
+    || ' sessions=' || (SELECT count(*) FROM session)
+    || ' owner=' || (SELECT pg_catalog.pg_get_userbyid(datdba) FROM pg_catalog.pg_database WHERE datname = current_database());
+'@ -replace "`r", ''
+            $sshResult = Invoke-OpenSsh -Executable $ssh -BaseArguments $sshArgs -RemoteCommand 'primary=$(sudo k3s kubectl -n postgres-lab get cluster pg-ha-lab -o jsonpath={.status.currentPrimary}) && sudo k3s kubectl -n postgres-lab exec -i $primary -c postgres -- psql -X -d semaphore -tA -v ON_ERROR_STOP=1' -StandardInput $databaseQuery
+            $databaseState = $sshResult.Output.Trim()
+            if ($sshResult.ExitCode -ne 0 -or $databaseState -notmatch '^migrations=(\d+) admins=(\d+) sessions=(\d+) owner=(\S+)$') {
+                throw "Could not read Semaphore database state: $($sshResult.Error)"
+            }
+            if ([int]$Matches[1] -lt 1 -or [int]$Matches[2] -ne 1 -or [int]$Matches[3] -lt 1 -or $Matches[4] -ne 'semaphore') {
+                throw "Unexpected Semaphore database state: $databaseState"
+            }
+            Write-Host "Semaphore database state: $databaseState"
+            Write-Host 'Ephemeral Semaphore GitOps stack test passed.'
+        }
     }
 
     $succeeded = $true
 }
+catch {
+    if ($sshArgs) {
+        Write-Warning 'Collecting diagnostics from the ephemeral cluster.'
+        $diagnostics = 'sudo k3s kubectl get nodes -o wide; sudo k3s kubectl -n flux-system get gitrepositories,kustomizations; sudo k3s kubectl get pods -A -o wide; sudo k3s kubectl get events -A --sort-by=.lastTimestamp | tail -n 40; sudo k3s kubectl get clusters.postgresql.cnpg.io,databases.postgresql.cnpg.io,databaseroles.postgresql.cnpg.io -A; sudo k3s kubectl -n automation logs deployment/semaphore -c semaphore --tail=40; free -m'
+        try {
+            $diagnosticResult = Invoke-OpenSsh -Executable $ssh -BaseArguments $sshArgs -RemoteCommand $diagnostics
+            $diagnosticResult.Output | ForEach-Object { Write-Host $_ }
+            $diagnosticResult.Error | ForEach-Object { Write-Host $_ }
+        }
+        catch {
+            Write-Warning "Could not collect diagnostics: $($_.Exception.Message)"
+        }
+    }
+    throw
+}
 finally {
     $token = $null
+    $dbAuthData = $null
+    $credentialData = $null
+    $secretManifest = $null
     if (Test-Path -LiteralPath $vmxPath) {
         $running = & $vmrun -T ws list 2>$null
         if ($running -contains $vmxPath) {

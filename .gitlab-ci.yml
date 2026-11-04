@@ -31,6 +31,16 @@ build-manifests:
     - kubectl kustomize clusters/k3s-lab > build/manifests.yaml
     - kubectl kustomize clusters/ephemeral > build/ephemeral.yaml
     - kubectl kustomize clusters/ephemeral/bootstrap > build/ephemeral-bootstrap.yaml
+    - kubectl kustomize clusters/ephemeral/bootstrap-semaphore > build/ephemeral-semaphore-bootstrap.yaml
+    - kubectl kustomize clusters/ephemeral/postgres-lab > build/ephemeral-postgres-lab.yaml
+    - kubectl kustomize --load-restrictor=LoadRestrictionsNone clusters/ephemeral/semaphore > build/ephemeral-semaphore.yaml
+    - |
+      grep -q '^  instances: 1$' build/ephemeral-postgres-lab.yaml
+    - |
+      if grep -q '^kind: Ingress$' build/ephemeral-semaphore.yaml; then
+        echo 'Ephemeral Semaphore must not expose an Ingress'
+        exit 1
+      fi
     - kubectl kustomize clusters/k3s-lab/cnpg-operator > build/cnpg-operator.yaml
     - kubectl kustomize clusters/k3s-lab/postgres-lab > build/postgres-lab.yaml
     - printf '\n---\n' >> build/manifests.yaml
@@ -43,6 +53,9 @@ build-manifests:
       - build/manifests.yaml
       - build/ephemeral.yaml
       - build/ephemeral-bootstrap.yaml
+      - build/ephemeral-semaphore-bootstrap.yaml
+      - build/ephemeral-postgres-lab.yaml
+      - build/ephemeral-semaphore.yaml
     expire_in: 1 week
 
 validate-manifests:
@@ -65,6 +78,9 @@ validate-manifests:
       build/manifests.yaml
       build/ephemeral.yaml
       build/ephemeral-bootstrap.yaml
+      build/ephemeral-semaphore-bootstrap.yaml
+      build/ephemeral-postgres-lab.yaml
+      build/ephemeral-semaphore.yaml
 
 build-image:
   stage: package
@@ -124,11 +140,11 @@ build-image:
       dotenv: build/image.env
     expire_in: 1 week
 
-vmware-k3s-smoke:
+.vmware-integration:
   stage: integration
+  interruptible: false
   tags:
     - vmware-workstation
-  timeout: 25m
   rules:
     - if: '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
       when: manual
@@ -137,6 +153,17 @@ vmware-k3s-smoke:
       when: manual
       allow_failure: true
     - when: never
-  script:
+  before_script:
     - python -m pip install --user pycdlib
+
+vmware-k3s-smoke:
+  extends: .vmware-integration
+  timeout: 25m
+  script:
     - .\scripts\Invoke-EphemeralK3s.ps1 -RunId "$CI_PIPELINE_ID-$CI_JOB_ID" -TestFlux
+
+vmware-k3s-semaphore:
+  extends: .vmware-integration
+  timeout: 50m
+  script:
+    - .\scripts\Invoke-EphemeralK3s.ps1 -RunId "$CI_PIPELINE_ID-$CI_JOB_ID" -TestFlux -TestSemaphore

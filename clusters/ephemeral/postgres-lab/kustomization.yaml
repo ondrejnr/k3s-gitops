@@ -1,0 +1,13 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../../k3s-lab/postgres-lab
+patches:
+  - target:
+      group: postgresql.cnpg.io
+      kind: Cluster
+      name: pg-ha-lab
+    patch: |-
+      - op: replace
+        path: /spec/instances
+        value: 1
