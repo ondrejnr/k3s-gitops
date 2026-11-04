@@ -12,10 +12,21 @@ param(
     [string]$K3sVersion = 'v1.36.5+k3s1',
     [switch]$TestFlux,
     [switch]$TestSemaphore,
-    [switch]$KeepOnFailure
+    [switch]$KeepOnFailure,
+    [switch]$CleanupOnly
 )
 
 $ErrorActionPreference = 'Stop'
+$workDeadline = $null
+$jobTimeoutSeconds = 0
+if ([int]::TryParse([string]$env:CI_JOB_TIMEOUT, [ref]$jobTimeoutSeconds) -and $jobTimeoutSeconds -gt 0 -and -not $CleanupOnly) {
+    if ($jobTimeoutSeconds -le 600) {
+        throw "The effective GitLab job timeout of $jobTimeoutSeconds seconds is too short."
+    }
+    # Stop work early enough to collect diagnostics and remove the VM before GitLab kills the job.
+    $workDeadline = (Get-Date).AddSeconds($jobTimeoutSeconds - 300)
+    Write-Host "Effective job timeout is $jobTimeoutSeconds seconds; test work must finish by $($workDeadline.ToString('HH:mm:ss'))."
+}
 if ($TestSemaphore) {
     if (-not $PSBoundParameters.ContainsKey('MemoryMB')) {
         $MemoryMB = 2560
@@ -76,8 +87,16 @@ function Invoke-OpenSsh {
         [Parameter(Mandatory)]
         [string]$RemoteCommand,
         [AllowEmptyString()]
-        [string]$StandardInput
+        [string]$StandardInput,
+        [int]$TimeoutSeconds = 0
     )
+
+    if ($TimeoutSeconds -le 0 -and $script:workDeadline) {
+        $TimeoutSeconds = [int][math]::Floor(($script:workDeadline - (Get-Date)).TotalSeconds)
+        if ($TimeoutSeconds -le 0) {
+            throw 'The GitLab job time budget is exhausted.'
+        }
+    }
 
     $allArguments = @($BaseArguments) + @($RemoteCommand)
     $quotedArguments = foreach ($argument in $allArguments) {
@@ -97,6 +116,15 @@ function Invoke-OpenSsh {
         $process.StandardInput.Write($StandardInput)
         $process.StandardInput.Close()
     }
+    if ($TimeoutSeconds -gt 0 -and -not $process.WaitForExit($TimeoutSeconds * 1000)) {
+        try {
+            $process.Kill()
+        }
+        catch {
+        }
+        $process.WaitForExit()
+        throw "Remote command exceeded its time limit of $TimeoutSeconds seconds."
+    }
     $process.WaitForExit()
     $stdout = $stdoutTask.Result
     $stderr = $stderrTask.Result
@@ -108,8 +136,41 @@ function Invoke-OpenSsh {
     }
 }
 
+function Get-StepDeadline {
+    param(
+        [Parameter(Mandatory)]
+        [int]$Minutes
+    )
+
+    $deadline = (Get-Date).AddMinutes($Minutes)
+    if ($script:workDeadline -and $script:workDeadline -lt $deadline) {
+        return $script:workDeadline
+    }
+    $deadline
+}
+
+function Stop-EphemeralVm {
+    if (Test-Path -LiteralPath $vmxPath) {
+        $running = & $vmrun -T ws list 2>$null
+        if ($running -contains $vmxPath) {
+            & $vmrun -T ws stop $vmxPath hard | Out-Null
+        }
+    }
+}
+
 if (-not (Test-Path -LiteralPath $vmrun) -or -not (Test-Path -LiteralPath $vdiskmanager) -or -not (Test-Path -LiteralPath $ssh) -or -not (Test-Path -LiteralPath $sshKeygen)) {
     throw 'VMware Workstation or OpenSSH tools were not found.'
+}
+if ($CleanupOnly) {
+    Stop-EphemeralVm
+    if (Test-Path -LiteralPath $vmDirectory) {
+        Remove-Item -LiteralPath $vmDirectory -Recurse -Force
+        Write-Host "Removed leftover ephemeral VM $vmName."
+    }
+    else {
+        Write-Host "No leftover ephemeral VM $vmName found."
+    }
+    return
 }
 if (-not (Test-Path -LiteralPath $BaseVmdk) -or -not (Test-Path -LiteralPath $seedGenerator)) {
     throw 'The clean Ubuntu cloud disk or NoCloud seed generator was not found.'
@@ -213,7 +274,7 @@ sound.present = "FALSE"
         throw 'VMware could not start the ephemeral VM.'
     }
 
-    $ipDeadline = (Get-Date).AddMinutes($TimeoutMinutes)
+    $ipDeadline = Get-StepDeadline -Minutes $TimeoutMinutes
     $ip = $null
     while ((Get-Date) -lt $ipDeadline -and -not $ip) {
         $ipOutput = & $vmrun -T ws getGuestIPAddress $vmxPath 2>$null
@@ -225,7 +286,7 @@ sound.present = "FALSE"
         }
     }
     if (-not $ip) {
-        throw "VMware Tools did not return an IPv4 address within $TimeoutMinutes minutes."
+        throw 'VMware Tools did not return an IPv4 address within the time limit.'
     }
     Write-Host "Ephemeral VM received $ip. Waiting for K3s node readiness."
 
@@ -238,7 +299,7 @@ sound.present = "FALSE"
         '-o', 'ConnectTimeout=10',
         "kubeadmin@$ip"
     )
-    $deadline = (Get-Date).AddMinutes($TimeoutMinutes)
+    $deadline = Get-StepDeadline -Minutes $TimeoutMinutes
     $ready = $false
     while ((Get-Date) -lt $deadline) {
         $sshResult = Invoke-OpenSsh -Executable $ssh -BaseArguments $sshArgs -RemoteCommand 'sudo k3s kubectl get nodes --no-headers'
@@ -249,7 +310,7 @@ sound.present = "FALSE"
         Start-Sleep -Seconds 5
     }
     if (-not $ready) {
-        throw "K3s did not report a Ready node within $TimeoutMinutes minutes."
+        throw 'K3s did not report a Ready node within the time limit.'
     }
 
     $sshResult = Invoke-OpenSsh -Executable $ssh -BaseArguments $sshArgs -RemoteCommand 'sudo k3s kubectl wait --for=condition=Ready node --all --timeout=60s && sudo k3s kubectl get nodes -o wide && sudo k3s kubectl get --raw=/readyz'
@@ -403,7 +464,7 @@ catch {
         Write-Warning 'Collecting diagnostics from the ephemeral cluster.'
         $diagnostics = 'sudo k3s kubectl get nodes -o wide; sudo k3s kubectl -n flux-system get gitrepositories,kustomizations; sudo k3s kubectl get pods -A -o wide; sudo k3s kubectl get events -A --sort-by=.lastTimestamp | tail -n 40; sudo k3s kubectl get clusters.postgresql.cnpg.io,databases.postgresql.cnpg.io,databaseroles.postgresql.cnpg.io -A; sudo k3s kubectl -n automation logs deployment/semaphore -c semaphore --tail=40; free -m'
         try {
-            $diagnosticResult = Invoke-OpenSsh -Executable $ssh -BaseArguments $sshArgs -RemoteCommand $diagnostics
+            $diagnosticResult = Invoke-OpenSsh -Executable $ssh -BaseArguments $sshArgs -RemoteCommand $diagnostics -TimeoutSeconds 90
             $diagnosticResult.Output | ForEach-Object { Write-Host $_ }
             $diagnosticResult.Error | ForEach-Object { Write-Host $_ }
         }
@@ -418,12 +479,7 @@ finally {
     $dbAuthData = $null
     $credentialData = $null
     $secretManifest = $null
-    if (Test-Path -LiteralPath $vmxPath) {
-        $running = & $vmrun -T ws list 2>$null
-        if ($running -contains $vmxPath) {
-            & $vmrun -T ws stop $vmxPath hard | Out-Null
-        }
-    }
+    Stop-EphemeralVm
     if ($createdDirectory -and (Test-Path -LiteralPath $vmDirectory)) {
         if ($KeepOnFailure -and -not $succeeded) {
             Write-Warning "Keeping failed VM files for diagnosis at $vmDirectory"
