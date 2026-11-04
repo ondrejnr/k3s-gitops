@@ -46,3 +46,21 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\Invoke-Ephemer
 `-TestFlux` needs `CI_JOB_TOKEN`, so local runs require a short-lived GitLab token with repository read access in that variable. The GitLab job timeout is 50 minutes, but the runner's maximum job timeout setting also limits it. Set the runner limit to at least 3600 seconds before running this job. Both VMware jobs are non-interruptible, so a newer pipeline cannot kill a running job before it removes its VM.
 
 To start the Semaphore test without clicking Play, merge a merge request whose title contains `[run-vmware-semaphore]`. GitLab's default merge commit message includes the merge request title, so the push pipeline on `main` starts the job automatically. Squash or custom merge commit messages must keep that marker. Only users who can merge or push to `main` can trigger it, the same users who can press Play. When triggered this way, a failed test fails the pipeline. Without the marker, the job stays manual.
+
+## Host Memory Budget
+
+The lab PC has 16 GB RAM (15.7 GB usable). Linux page cache eventually fills all memory assigned to the long-running VMs, so budget with their configured sizes, not their current usage. They are sized so that the Semaphore test still fits with VS Code and a browser open:
+
+| VM | RAM |
+|---|---|
+| `k3s-cp` | 2304 MB |
+| `k3s-w1` | 1280 MB |
+| `k3s-w2` | 1280 MB |
+
+With full guest caches and VS Code (about 2 GB) and Chrome (about 1 GB) open, the host still had about 3.6 GB available, above the 3072 MB threshold. Each VM kept about 0.5-0.75 GB of available memory. Check the value the script uses before a run:
+
+```powershell
+[math]::Floor((Get-CimInstance Win32_OperatingSystem).FreePhysicalMemory / 1024)
+```
+
+If you give the long-running VMs more RAM, close applications before the test; otherwise the job stops at the memory check before it creates a VM.
