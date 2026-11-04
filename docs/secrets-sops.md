@@ -41,4 +41,4 @@ sudo k3s kubectl -n flux-system create secret generic sops-age --from-file=age.a
 
 ## WordPress Initial Install
 
-The `wordpress/wordpress-install` Job (`clusters/k3s-lab/wordpress-install.yaml`) runs WP-CLI against the database. When WordPress is not installed yet, it installs it with the admin account from the `wordpress-admin` Secret. When it is already installed, it changes nothing. Change the admin password in WordPress after the first sign-in; the Secret is used only for a fresh install.
+The `wordpress/wordpress-install` Job (`clusters/k3s-lab/wordpress-install.yaml`) copies WordPress from the same pinned `wordpress` image the Deployment runs, then runs WP-CLI against the database. When WordPress is not installed yet, it installs it with the admin account from the `wordpress-admin` Secret. When it is already installed, it changes nothing. Change the admin password in WordPress after the first sign-in; the Secret is used only for a fresh install.
