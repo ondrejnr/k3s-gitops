@@ -15,10 +15,35 @@ param(
     [switch]$TestFlux,
     [switch]$TestSemaphore,
     [switch]$KeepOnFailure,
-    [switch]$CleanupOnly
+    [switch]$CleanupOnly,
+    [string]$LogDirectory = (Join-Path $env:LOCALAPPDATA 'k3s-ephemeral\logs')
 )
 
 $ErrorActionPreference = 'Stop'
+$transcriptPath = $null
+# GitLab job logs need a sign-in, so keep a local copy on the runner host for diagnosis.
+if (-not $CleanupOnly -and $LogDirectory) {
+    New-Item -ItemType Directory -Force -Path $LogDirectory | Out-Null
+    Get-ChildItem -LiteralPath $LogDirectory -Filter 'k3s-ci-*.log' -File |
+        Sort-Object LastWriteTime -Descending |
+        Select-Object -Skip 19 |
+        Remove-Item -Force
+    $transcriptPath = Join-Path $LogDirectory ("k3s-ci-$RunId".ToLowerInvariant() + '.log')
+    Start-Transcript -LiteralPath $transcriptPath -Append | Out-Null
+    Write-Host "Local log copy: $transcriptPath"
+}
+trap {
+    if ($script:transcriptPath) {
+        Write-Warning "Failed: $($_.Exception.Message)"
+        try {
+            Stop-Transcript | Out-Null
+        }
+        catch {
+        }
+        $script:transcriptPath = $null
+    }
+    break
+}
 $workDeadline = $null
 $jobTimeoutSeconds = 0
 if ([int]::TryParse([string]$env:CI_JOB_TIMEOUT, [ref]$jobTimeoutSeconds) -and $jobTimeoutSeconds -gt 0 -and -not $CleanupOnly) {
@@ -479,6 +504,7 @@ SELECT 'migrations=' || (SELECT count(*) FROM migrations)
     $succeeded = $true
 }
 catch {
+    Write-Warning "Test failed: $($_.Exception.Message)"
     if ($sshArgs) {
         Write-Warning 'Collecting diagnostics from the ephemeral cluster.'
         $diagnostics = 'sudo k3s kubectl get nodes -o wide; sudo k3s kubectl -n flux-system get gitrepositories,kustomizations; sudo k3s kubectl get pods -A -o wide; sudo k3s kubectl get events -A --sort-by=.lastTimestamp | tail -n 40; sudo k3s kubectl get clusters.postgresql.cnpg.io,databases.postgresql.cnpg.io,databaseroles.postgresql.cnpg.io -A; sudo k3s kubectl -n automation logs deployment/semaphore -c semaphore --tail=40; free -m'
@@ -506,5 +532,9 @@ finally {
         else {
             Remove-Item -LiteralPath $vmDirectory -Recurse -Force
         }
+    }
+    if ($transcriptPath) {
+        $transcriptPath = $null
+        Stop-Transcript | Out-Null
     }
 }
