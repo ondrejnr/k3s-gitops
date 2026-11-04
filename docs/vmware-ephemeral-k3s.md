@@ -7,7 +7,7 @@ This workflow creates one isolated Ubuntu VM from the clean cloud image, install
 - VMware Workstation with `vmrun.exe` and `vmware-vdiskmanager.exe` in the default installation directory.
 - The clean Ubuntu cloud disk at `%USERPROFILE%\Documents\K3sLab\noble-server-cloudimg-amd64.vmdk`.
 - Python 3 and `pycdlib` (`python -m pip install --user pycdlib`).
-- Enough free host memory for the VM plus 1 GiB headroom. The script refuses to start below that threshold.
+- Enough free host memory for the VM plus 1 GiB headroom. If memory is below that threshold, the script checks it every 10 seconds for up to `-MemoryWaitMinutes` (default 10, limited by the job timeout), then stops before it creates a VM.
 
 ## Run Locally
 
@@ -63,4 +63,4 @@ With full guest caches and VS Code (about 2 GB) and Chrome (about 1 GB) open, th
 [math]::Floor((Get-CimInstance Win32_OperatingSystem).FreePhysicalMemory / 1024)
 ```
 
-A second browser needs about 1 GB more. With Chrome and Edge both open, the host dropped to about 2.1 GB and the check stopped the job. Keep only one browser open during the test, and close more applications if you give the long-running VMs more RAM. Otherwise the job stops at the memory check before it creates a VM; free memory and retry the job.
+A second browser needs about 1 GB more. With Chrome and Edge both open, the host dropped to about 2.1 GB and the check stopped the job. Browser memory also changes quickly: with only Edge open, a job start once saw 2.9 GB while the host had 3.8 GB available seconds before and after. The script therefore waits up to 10 minutes for enough memory instead of failing on one reading. Keep only one browser open during the test, and close more applications if you give the long-running VMs more RAM. If memory stays low for the whole wait, the job stops before it creates a VM; free memory and retry the job.

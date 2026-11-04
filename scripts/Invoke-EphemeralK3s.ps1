@@ -9,6 +9,8 @@ param(
     [int]$MemoryMB = 1536,
     [ValidateRange(5, 30)]
     [int]$TimeoutMinutes = 20,
+    [ValidateRange(0, 30)]
+    [int]$MemoryWaitMinutes = 10,
     [string]$K3sVersion = 'v1.36.5+k3s1',
     [switch]$TestFlux,
     [switch]$TestSemaphore,
@@ -194,9 +196,26 @@ if (Test-Path -LiteralPath $vmDirectory) {
     throw "Refusing to overwrite an existing ephemeral VM directory: $vmDirectory"
 }
 
-$freeMemoryMB = [math]::Floor((Get-CimInstance Win32_OperatingSystem).FreePhysicalMemory / 1024)
-if ($freeMemoryMB -lt ($MemoryMB + 1024)) {
-    throw "Not enough free host memory for a $MemoryMB MB VM plus 1 GiB headroom; available: $freeMemoryMB MB."
+$requiredMemoryMB = $MemoryMB + 1024
+$memoryWaitStart = Get-Date
+$memoryDeadline = Get-StepDeadline -Minutes $MemoryWaitMinutes
+$lastMemoryReport = $null
+# Browser and other desktop activity can briefly reduce available memory, so wait instead of failing on one sample.
+while ($true) {
+    $freeMemoryMB = [math]::Floor((Get-CimInstance Win32_OperatingSystem).FreePhysicalMemory / 1024)
+    if ($freeMemoryMB -ge $requiredMemoryMB) {
+        Write-Host "Free host memory: $freeMemoryMB MB (required: $requiredMemoryMB MB)."
+        break
+    }
+    if ((Get-Date) -ge $memoryDeadline) {
+        $waitedSeconds = [int]((Get-Date) - $memoryWaitStart).TotalSeconds
+        throw "Not enough free host memory for a $MemoryMB MB VM plus 1 GiB headroom after waiting $waitedSeconds seconds; available: $freeMemoryMB MB, required: $requiredMemoryMB MB."
+    }
+    if (-not $lastMemoryReport -or ((Get-Date) - $lastMemoryReport).TotalSeconds -ge 60) {
+        Write-Host "Waiting for free host memory: $freeMemoryMB MB available, $requiredMemoryMB MB required (until $($memoryDeadline.ToString('HH:mm:ss')))."
+        $lastMemoryReport = Get-Date
+    }
+    Start-Sleep -Seconds 10
 }
 
 $labRoot = Join-Path $env:USERPROFILE 'Documents\K3sLab'
