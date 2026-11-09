@@ -4,6 +4,7 @@ namespace: authentik
 resources:
   - helmrepository.yaml
   - helmrelease.yaml
+  - ingress.yaml
 configMapGenerator:
   - name: authentik-values
     files:
