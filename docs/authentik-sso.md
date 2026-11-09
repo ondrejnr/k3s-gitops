@@ -21,7 +21,7 @@ The server requests 512Mi of memory and has a 1Gi limit. Its previous 512Mi limi
 
 Use the discovery document as the source of OIDC endpoint URLs. Authorization, token, and userinfo endpoints are shared under `/auth/application/o/`; only the issuer, discovery document, and JWKS endpoint include the application slug.
 
-LabOps OIDC routes are part of the application image, not just Kubernetes configuration. Promote a successful `build-labops-image` CI artifact that includes the OIDC code before enabling `LABOPS_OIDC_ENABLED`; an older image can serve the local admin form while returning 404 for the OIDC routes.
+LabOps OIDC routes are part of the application image, not just Kubernetes configuration. Promote a successful `build-labops-image` CI artifact that includes the OIDC code before enabling `LABOPS_OIDC_ENABLED`; an older image can serve the local admin form while returning 404 for the OIDC routes. LabOps passes the mounted Authentik CA bundle to `mozilla-django-oidc` through `OIDC_VERIFY_SSL`, retaining certificate verification for token and userinfo requests.
 
 If deployment was suspended for troubleshooting, resume reconciliation in order: the `flux-system` Kustomization, the `authentik` Kustomization, then the `authentik` HelmRelease. Wait for the Kustomizations to apply the intended `main` revision and verify the HelmRelease memory values before resuming Helm. A suspended resource can still display `Ready=True` from its last successful reconciliation; check `spec.suspend` and the applied revision as well.
 
