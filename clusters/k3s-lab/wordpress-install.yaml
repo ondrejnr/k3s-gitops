@@ -58,6 +58,8 @@ spec:
               done
               wp config create --path=/tmp/wp --dbname=wordpress --dbuser=wordpress --dbpass="$WORDPRESS_DB_PASSWORD" --dbhost=mariadb:3306 --skip-check
               mkdir -p /tmp/wp/wp-content/mu-plugins
+              cp /oidc-plugin/authentik-ca.php /tmp/wp/wp-content/mu-plugins/authentik-ca.php
+              chmod 0444 /tmp/wp/wp-content/mu-plugins/authentik-ca.php
               if ! wp core is-installed --path=/tmp/wp; then
                 wp core install --path=/tmp/wp --url=https://192.168.93.10 --title='K3s Lab' --admin_user="$ADMIN_USER" --admin_password="$ADMIN_PASSWORD" --admin_email="$ADMIN_EMAIL" --skip-email
               fi
@@ -112,6 +114,9 @@ spec:
               mountPath: /tmp/wp
             - name: content
               mountPath: /tmp/wp/wp-content
+            - name: wordpress-authentik-oidc
+              mountPath: /oidc-plugin
+              readOnly: true
       volumes:
         - name: tmp
           emptyDir:
@@ -122,3 +127,9 @@ spec:
         - name: content
           persistentVolumeClaim:
             claimName: wordpress-content
+        - name: wordpress-authentik-oidc
+          configMap:
+            name: wordpress-authentik-oidc
+            items:
+              - key: authentik-ca.php
+                path: authentik-ca.php

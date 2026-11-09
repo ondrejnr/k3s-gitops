@@ -241,12 +241,7 @@ spec:
             - name: content
               mountPath: /var/www/html/wp-content
             - name: authentik-ca
-              mountPath: /run/oidc-ca/ca.crt
-              subPath: ca.crt
-              readOnly: true
-            - name: wordpress-authentik-oidc
-              mountPath: /var/www/html/wp-content/mu-plugins/authentik-ca.php
-              subPath: authentik-ca.php
+              mountPath: /run/oidc-ca
               readOnly: true
       volumes:
         - name: content
@@ -258,12 +253,6 @@ spec:
             items:
               - key: ca.crt
                 path: ca.crt
-        - name: wordpress-authentik-oidc
-          configMap:
-            name: wordpress-authentik-oidc
-            items:
-              - key: authentik-ca.php
-                path: authentik-ca.php
 ---
 apiVersion: v1
 kind: Service
