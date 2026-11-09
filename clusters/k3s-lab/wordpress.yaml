@@ -185,6 +185,16 @@ spec:
                 secretKeyRef:
                   name: wordpress-db
                   key: password
+            - name: OIDC_CLIENT_ID
+              valueFrom:
+                secretKeyRef:
+                  name: wordpress-oidc
+                  key: OIDC_CLIENT_ID
+            - name: OIDC_CLIENT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: wordpress-oidc
+                  key: OIDC_CLIENT_SECRET
             - name: WORDPRESS_CONFIG_EXTRA
               value: |
                 if (isset($_SERVER['HTTP_X_FORWARDED_PROTO']) && $_SERVER['HTTP_X_FORWARDED_PROTO'] === 'https') {
@@ -192,6 +202,18 @@ spec:
                 }
                 define('WP_HOME', 'https://192.168.93.10');
                 define('WP_SITEURL', 'https://192.168.93.10');
+                define('OIDC_CLIENT_ID', getenv('OIDC_CLIENT_ID'));
+                define('OIDC_CLIENT_SECRET', getenv('OIDC_CLIENT_SECRET'));
+                define('OIDC_ENDPOINT_LOGIN_URL', 'https://192.168.93.10/auth/application/o/wordpress/authorize/');
+                define('OIDC_ENDPOINT_TOKEN_URL', 'https://192.168.93.10/auth/application/o/wordpress/token/');
+                define('OIDC_ENDPOINT_USERINFO_URL', 'https://192.168.93.10/auth/application/o/wordpress/userinfo/');
+                define('OIDC_ENDPOINT_JWKS_URL', 'https://192.168.93.10/auth/application/o/wordpress/jwks/');
+                define('OIDC_ISSUER', 'https://192.168.93.10/auth/application/o/wordpress/');
+                define('OIDC_CLIENT_SCOPE', 'openid email profile');
+                define('OIDC_LOGIN_TYPE', 'button');
+                define('OIDC_LINK_EXISTING_USERS', true);
+                define('OIDC_CREATE_IF_DOES_NOT_EXIST', false);
+                define('OIDC_ENFORCE_PRIVACY', false);
           ports:
             - name: http
               containerPort: 80
@@ -218,10 +240,30 @@ spec:
           volumeMounts:
             - name: content
               mountPath: /var/www/html/wp-content
+            - name: authentik-ca
+              mountPath: /run/oidc-ca/ca.crt
+              subPath: ca.crt
+              readOnly: true
+            - name: wordpress-authentik-oidc
+              mountPath: /var/www/html/wp-content/mu-plugins/authentik-ca.php
+              subPath: authentik-ca.php
+              readOnly: true
       volumes:
         - name: content
           persistentVolumeClaim:
             claimName: wordpress-content
+        - name: authentik-ca
+          configMap:
+            name: authentik-oidc-ca
+            items:
+              - key: ca.crt
+                path: ca.crt
+        - name: wordpress-authentik-oidc
+          configMap:
+            name: wordpress-authentik-oidc
+            items:
+              - key: authentik-ca.php
+                path: authentik-ca.php
 ---
 apiVersion: v1
 kind: Service

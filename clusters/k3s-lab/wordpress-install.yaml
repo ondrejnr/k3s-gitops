@@ -57,11 +57,16 @@ spec:
                 sleep 5
               done
               wp config create --path=/tmp/wp --dbname=wordpress --dbuser=wordpress --dbpass="$WORDPRESS_DB_PASSWORD" --dbhost=mariadb:3306 --skip-check
-              if wp core is-installed --path=/tmp/wp; then
-                echo 'WordPress is already installed; nothing to do.'
-                exit 0
+              mkdir -p /tmp/wp/wp-content/mu-plugins
+              if ! wp core is-installed --path=/tmp/wp; then
+                wp core install --path=/tmp/wp --url=https://192.168.93.10 --title='K3s Lab' --admin_user="$ADMIN_USER" --admin_password="$ADMIN_PASSWORD" --admin_email="$ADMIN_EMAIL" --skip-email
               fi
-              wp core install --path=/tmp/wp --url=https://192.168.93.10 --title='K3s Lab' --admin_user="$ADMIN_USER" --admin_password="$ADMIN_PASSWORD" --admin_email="$ADMIN_EMAIL" --skip-email
+              if ! wp plugin is-installed daggerhart-openid-connect-generic --path=/tmp/wp; then
+                wp plugin install daggerhart-openid-connect-generic --version=3.11.3 --activate --path=/tmp/wp
+              else
+                wp plugin activate daggerhart-openid-connect-generic --path=/tmp/wp
+              fi
+              wp eval '$settings = get_option("openid_connect_generic_settings", array()); $settings["allow_internal_idp"] = true; update_option("openid_connect_generic_settings", $settings);' --path=/tmp/wp
           env:
             - name: HOME
               value: /tmp
@@ -105,6 +110,8 @@ spec:
               mountPath: /tmp
             - name: wp
               mountPath: /tmp/wp
+            - name: content
+              mountPath: /tmp/wp/wp-content
       volumes:
         - name: tmp
           emptyDir:
@@ -112,3 +119,6 @@ spec:
         - name: wp
           emptyDir:
             sizeLimit: 256Mi
+        - name: content
+          persistentVolumeClaim:
+            claimName: wordpress-content

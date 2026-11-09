@@ -1,0 +1,52 @@
+authentik:
+  web:
+    path: /auth/
+    base_url: https://192.168.93.10
+  postgresql:
+    host: pg-ha-lab-rw.postgres-lab.svc.cluster.local
+    port: 5432
+    name: authentik
+    user: authentik
+  existingSecret:
+    secretName: authentik-config
+blueprints:
+  secrets:
+    - authentik-blueprints
+global:
+  envFrom:
+    - secretRef:
+        name: authentik-app-clients
+postgresql:
+  enabled: false
+server:
+  replicas: 1
+  resources:
+    requests:
+      cpu: 100m
+      memory: 256Mi
+    limits:
+      cpu: 500m
+      memory: 512Mi
+  ingress:
+    enabled: true
+    ingressClassName: traefik
+    annotations:
+      traefik.ingress.kubernetes.io/router.middlewares: wordpress-wordpress-https-redirect@kubernetescrd
+    hosts:
+      - 192.168.93.10
+    paths:
+      - /auth/
+    pathType: Prefix
+    tls:
+      - secretName: authentik-tls
+        hosts:
+          - 192.168.93.10
+worker:
+  replicas: 1
+  resources:
+    requests:
+      cpu: 100m
+      memory: 256Mi
+    limits:
+      cpu: 500m
+      memory: 512Mi

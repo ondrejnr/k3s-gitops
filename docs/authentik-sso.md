@@ -1,0 +1,18 @@
+# Lab SSO
+
+Authentik is deployed at `https://192.168.93.10/auth/` behind the existing Traefik ingress. It uses the existing internal TLS certificate, the `authentik` database/role in CloudNativePG, and encrypted SOPS-managed client credentials. No modem, DNS, WAN, or Headlamp changes are needed.
+
+The Authentik blueprint provisions the `labops-admin` user and the `labops-sso-admins` group. That group is bound to the Semaphore, WordPress Admin, and LabOps Admin applications. The public WordPress and LabOps catalog pages remain public.
+
+## Applications
+
+- **LabOps Admin** redirects to Authentik when OIDC is enabled. For local break-glass access, use `/labops/admin/login/?local=1`.
+- **WordPress Admin** shows the OpenID Connect login option and links the existing WordPress administrator by matching email. Local WordPress login remains available. The plugin permits the private Authentik endpoint and trusts only the mounted lab CA for that host/path.
+- **Semaphore** shows an Authentik OIDC login option. Local password login remains enabled as break-glass. OIDC creates an external identity; use the local administrator once to grant that identity the required Semaphore server/project role.
+- **Headlamp** remains in its existing tokenless read-only mode; the SSO change does not alter its access.
+
+Client secrets are encrypted with SOPS and delivered to each application namespace. The Authentik signing key, CNPG password, bootstrap credentials, and client secrets are never placed in Helm values or logged.
+
+## Verification
+
+The Authentik discovery document is available at `https://192.168.93.10/auth/application/o/semaphore/.well-known/openid-configuration`. For each client, test a sign-in and sign-out before disabling any local recovery path. Semaphore password login is intentionally not disabled by this rollout.

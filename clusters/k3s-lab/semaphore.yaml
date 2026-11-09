@@ -29,6 +29,36 @@ spec:
         fsGroup: 1001
         seccompProfile:
           type: RuntimeDefault
+      initContainers:
+        - name: authentik-ca-bundle
+          image: semaphoreui/semaphore:v2.19.17@sha256:426816c986ccf96283a23e27338cc84a7ee92856f9ce62c696861cf559cf6e26
+          command:
+            - /bin/sh
+            - -ec
+          args:
+            - cat /etc/ssl/certs/ca-certificates.crt /authentik-ca/ca.crt > /bundle/ca-certificates.crt
+          resources:
+            requests:
+              cpu: 5m
+              memory: 8Mi
+            limits:
+              cpu: 50m
+              memory: 32Mi
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 1001
+            runAsGroup: 1001
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+          volumeMounts:
+            - name: authentik-ca
+              mountPath: /authentik-ca
+              readOnly: true
+            - name: ca-bundle
+              mountPath: /bundle
       containers:
         - name: semaphore
           image: semaphoreui/semaphore:v2.19.17@sha256:426816c986ccf96283a23e27338cc84a7ee92856f9ce62c696861cf559cf6e26
@@ -54,6 +84,15 @@ spec:
               value: pg-ha-lab-rw.postgres-lab.svc.cluster.local
             - name: SEMAPHORE_DB_PORT
               value: "5432"
+            - name: SEMAPHORE_OIDC_PROVIDERS
+              valueFrom:
+                secretKeyRef:
+                  name: semaphore-oidc
+                  key: SEMAPHORE_OIDC_PROVIDERS
+            - name: SEMAPHORE_PASSWORD_LOGIN_DISABLED
+              value: "false"
+            - name: SSL_CERT_FILE
+              value: /run/ca/ca-certificates.crt
             - name: SEMAPHORE_PORT
               value: ":3000"
             - name: SEMAPHORE_WEB_ROOT
@@ -127,6 +166,9 @@ spec:
             - name: credentials
               mountPath: /run/secrets
               readOnly: true
+            - name: ca-bundle
+              mountPath: /run/ca
+              readOnly: true
       volumes:
         - name: tmp
           emptyDir:
@@ -141,6 +183,15 @@ spec:
           secret:
             secretName: semaphore-credentials
             defaultMode: 0440
+        - name: authentik-ca
+          configMap:
+            name: authentik-oidc-ca
+            items:
+              - key: ca.crt
+                path: ca.crt
+        - name: ca-bundle
+          emptyDir:
+            sizeLimit: 16Mi
 ---
 apiVersion: v1
 kind: Service
