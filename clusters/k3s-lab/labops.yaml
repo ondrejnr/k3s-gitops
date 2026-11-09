@@ -37,6 +37,8 @@ spec:
             - name: http
               containerPort: 8000
           env:
+            - name: HOME
+              value: /tmp
             - name: DJANGO_DEBUG
               value: "false"
             - name: DJANGO_ALLOWED_HOSTS
