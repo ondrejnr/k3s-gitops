@@ -190,9 +190,9 @@ build-labops-image:
     - IMAGE_REF="$CI_REGISTRY_IMAGE/labops:$CI_COMMIT_SHA"
     - docker info
     - docker build --pull --build-arg APP_VERSION="$LABOPS_VERSION" --build-arg VCS_REF="$CI_COMMIT_SHA" --tag "$IMAGE_REF" app/labops
-    - docker run --rm --read-only --cap-drop ALL --security-opt no-new-privileges --tmpfs /tmp:rw,noexec,nosuid,size=32m --entrypoint python "$IMAGE_REF" manage.py check
     - mkdir -p build
     - printf 'LABOPS_IMAGE_REF=%s\n' "$IMAGE_REF" > build/labops-image.env
+    - docker run --rm --read-only --cap-drop ALL --security-opt no-new-privileges --tmpfs /tmp:rw,noexec,nosuid,size=32m --env DJANGO_DEBUG=true --env DJANGO_SECRET_KEY=ci-only-not-for-deployment --entrypoint python "$IMAGE_REF" manage.py check
     - |
       if [ "$CI_COMMIT_BRANCH" = "$CI_DEFAULT_BRANCH" ]; then
         set -o pipefail
