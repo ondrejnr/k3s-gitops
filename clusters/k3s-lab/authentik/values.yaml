@@ -24,6 +24,9 @@ postgresql:
   enabled: false
 server:
   replicas: 1
+  startupProbe:
+    failureThreshold: 180
+    timeoutSeconds: 5
   resources:
     requests:
       cpu: 100m
@@ -47,6 +50,9 @@ server:
           - 192.168.93.10
 worker:
   replicas: 1
+  startupProbe:
+    failureThreshold: 180
+    timeoutSeconds: 5
   resources:
     requests:
       cpu: 100m
