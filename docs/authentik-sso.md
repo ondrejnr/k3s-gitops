@@ -27,6 +27,12 @@ The LabOps container requests 128Mi and is limited to 256Mi. The OIDC-enabled im
 
 If deployment was suspended for troubleshooting, resume reconciliation in order: the `flux-system` Kustomization, the `authentik` Kustomization, then the `authentik` HelmRelease. Wait for the Kustomizations to apply the intended `main` revision and verify the HelmRelease memory values before resuming Helm. A suspended resource can still display `Ready=True` from its last successful reconciliation; check `spec.suspend` and the applied revision as well.
 
+## SSO administrator password
+
+Git stores only the `labops-admin` password hash: `AUTHENTIK_SSO_ADMIN_PASSWORD_HASH` in the `authentik-app-clients` Secret of [authentik.sops.yaml](../clusters/k3s-lab/secrets/authentik.sops.yaml) is a Django `pbkdf2_sha256` hash that the blueprint applies to the user. Keep the plaintext password in the local recovery store outside the repository. A password changed only in the Authentik UI or API is reverted by the next blueprint apply.
+
+To rotate it, generate a new password and replace only that hash with `sops edit`; `sops set` does not address the later documents in this multi-document file. After Flux applies the Secret, restart the Authentik server and worker deployments. Secret environment variables are read only at container start, and the unchanged blueprint does not trigger a reapply on its own.
+
 ## Verification
 
 The Authentik discovery document is available at `https://192.168.93.10/auth/application/o/semaphore/.well-known/openid-configuration`. For each client, test a sign-in and sign-out before disabling any local recovery path. Semaphore password login is intentionally not disabled by this rollout.
