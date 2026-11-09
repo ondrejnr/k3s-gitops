@@ -11,6 +11,12 @@ The Authentik blueprint provisions the `labops-admin` user and the `labops-sso-a
 - **Semaphore** shows an Authentik OIDC login option. Local password login remains enabled as break-glass. OIDC creates an external identity; use the local administrator once to grant that identity the required Semaphore server/project role. The `labops-admin` external identity has been granted Semaphore administrator rights.
 - **Headlamp** remains in its existing tokenless read-only mode; the SSO change does not alter its access.
 
+Signing in directly at `https://192.168.93.10/auth/` opens the Authentik application dashboard. The blueprint sets an explicit launch URL for each tile, because Authentik otherwise derives it from the redirect URI origin, `https://192.168.93.10`, which is the WordPress site:
+
+- LabOps Admin opens `/labops/admin/`.
+- Semaphore opens `/ansible/api/auth/oidc/authentik/login`.
+- WordPress Admin opens `/wp-login.php?force_redirect=1`. This starts SSO immediately; plain `/wp-login.php` keeps the local login form.
+
 Client secrets are encrypted with SOPS and delivered to each application namespace. The Authentik signing key, CNPG password, bootstrap credentials, and client secrets are never placed in Helm values or logged.
 
 ## Deployment
