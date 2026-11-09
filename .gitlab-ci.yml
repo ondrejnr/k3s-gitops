@@ -18,7 +18,7 @@ default:
 variables:
   KUBERNETES_VERSION: "1.36.0"
   APP_VERSION: "1.1.0"
-  LABOPS_VERSION: "0.1.0"
+  LABOPS_VERSION: "0.2.0"
 
 test-labops:
   stage: build
@@ -48,9 +48,10 @@ build-manifests:
     entrypoint: [""]
   script:
     - mkdir -p build
-    - flux install --export --version=v2.9.6 --components=source-controller,kustomize-controller > build/flux-components.yaml
+    - flux install --export --version=v2.9.6 --components=source-controller,kustomize-controller,helm-controller > build/flux-components.yaml
     - diff -u clusters/k3s-lab/flux-system/gotk-components.yaml build/flux-components.yaml
     - kubectl kustomize clusters/k3s-lab > build/manifests.yaml
+    - kubectl kustomize clusters/k3s-lab/authentik > build/authentik.yaml
     - kubectl kustomize clusters/ephemeral > build/ephemeral.yaml
     - kubectl kustomize clusters/ephemeral/bootstrap > build/ephemeral-bootstrap.yaml
     - kubectl kustomize clusters/ephemeral/bootstrap-semaphore > build/ephemeral-semaphore-bootstrap.yaml
@@ -73,6 +74,7 @@ build-manifests:
   artifacts:
     paths:
       - build/manifests.yaml
+      - build/authentik.yaml
       - build/ephemeral.yaml
       - build/ephemeral-bootstrap.yaml
       - build/ephemeral-semaphore-bootstrap.yaml
@@ -98,6 +100,7 @@ validate-manifests:
       -schema-location default
       -schema-location 'https://raw.githubusercontent.com/datreeio/CRDs-catalog/main/{{ .Group }}/{{ .ResourceKind }}_{{ .ResourceAPIVersion }}.json'
       build/manifests.yaml
+      build/authentik.yaml
       build/ephemeral.yaml
       build/ephemeral-bootstrap.yaml
       build/ephemeral-semaphore-bootstrap.yaml
