@@ -17,8 +17,14 @@ Client secrets are encrypted with SOPS and delivered to each application namespa
 
 When using `authentik.existingSecret`, the non-secret web path and base URL must also be set in `global.env`. Both Authentik components run on `k3s-w2` to keep application work off the resource-constrained control-plane. Updates use no surge replica, and worker health checks allow ten seconds. Server updates briefly interrupt sign-in; this single-node placement is for the lab, not a high-availability deployment.
 
+The server requests 512Mi of memory and has a 1Gi limit. Its previous 512Mi limit caused OOM restarts during normal operation. The worker keeps its 256Mi request and 512Mi limit. Resource settings must stay consistent in [helmrelease.yaml](../clusters/k3s-lab/authentik/helmrelease.yaml) and [values.yaml](../clusters/k3s-lab/authentik/values.yaml): inline HelmRelease values override the values ConfigMap. Check node headroom before increasing requests, and retain the no-surge update strategy.
+
 Use the discovery document as the source of OIDC endpoint URLs. Authorization, token, and userinfo endpoints are shared under `/auth/application/o/`; only the issuer, discovery document, and JWKS endpoint include the application slug.
+
+If deployment was suspended for troubleshooting, resume reconciliation in order: the `flux-system` Kustomization, the `authentik` Kustomization, then the `authentik` HelmRelease. Wait for the Kustomizations to apply the intended `main` revision and verify the HelmRelease memory values before resuming Helm. A suspended resource can still display `Ready=True` from its last successful reconciliation; check `spec.suspend` and the applied revision as well.
 
 ## Verification
 
 The Authentik discovery document is available at `https://192.168.93.10/auth/application/o/semaphore/.well-known/openid-configuration`. For each client, test a sign-in and sign-out before disabling any local recovery path. Semaphore password login is intentionally not disabled by this rollout.
+
+After rollout and the sign-in tests, verify that both Authentik deployments are available, the server has the intended memory request/limit, and the new pods have no OOM terminations or increasing restart counts. Also confirm that the public application pages and local recovery logins remain accessible.
