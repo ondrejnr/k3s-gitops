@@ -9,6 +9,10 @@ blueprints:
     - authentik-blueprints
 global:
   env:
+    - name: AUTHENTIK_WEB__PATH
+      value: /auth/
+    - name: AUTHENTIK_WEB__BASE_URL
+      value: https://192.168.93.10
     - name: AUTHENTIK_POSTGRESQL__HOST
       value: pg-ha-lab-rw.postgres-lab.svc.cluster.local
     - name: AUTHENTIK_POSTGRESQL__PORT
@@ -24,6 +28,13 @@ postgresql:
   enabled: false
 server:
   replicas: 1
+  deploymentStrategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 0
+      maxUnavailable: 1
+  nodeSelector:
+    kubernetes.io/hostname: k3s-w2
   startupProbe:
     failureThreshold: 180
     timeoutSeconds: 5
@@ -50,11 +61,21 @@ server:
           - 192.168.93.10
 worker:
   replicas: 1
+  deploymentStrategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 0
+      maxUnavailable: 1
   nodeSelector:
-    kubernetes.io/hostname: k3s-cp
+    kubernetes.io/hostname: k3s-w2
   startupProbe:
     failureThreshold: 180
-    timeoutSeconds: 5
+    timeoutSeconds: 10
+  livenessProbe:
+    failureThreshold: 6
+    timeoutSeconds: 10
+  readinessProbe:
+    timeoutSeconds: 10
   resources:
     requests:
       cpu: 100m
