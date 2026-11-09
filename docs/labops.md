@@ -14,4 +14,4 @@ GitLab CI runs Django checks, verifies migration consistency, executes applicati
 
 In the cluster, LabOps runs in its own namespace and uses a separate retained database and login in the existing CloudNativePG cluster. Django applies migrations at container startup, then creates the initial administrator from the SOPS-encrypted bootstrap Secret if that account does not already exist. The bootstrap password is not reset on later restarts.
 
-The service is routed through the existing Traefik ingress at `/labops/` and uses the lab's existing internal TLS certificate. It does not require router, DNS, or WAN changes. Only the Windows host with a route to the VMware NAT network can reach that ingress by default.
+The service is routed through the existing Traefik ingress at `https://192.168.93.10/labops/` and uses a namespace-local SOPS-encrypted copy of the lab's internal TLS certificate. It does not require router, DNS, or WAN changes. Only the Windows host with a route to the VMware NAT network can reach that ingress by default.
