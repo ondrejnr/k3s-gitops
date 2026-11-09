@@ -1,11 +1,12 @@
 import io
 import os
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from django.contrib.auth import get_user_model
 from django.core.management import call_command
 from django.test import TestCase, override_settings
 from django.urls import reverse
+from mozilla_django_oidc.auth import OIDCAuthenticationBackend
 
 from .models import Service
 
@@ -83,3 +84,29 @@ class ServiceCatalogTests(TestCase):
 
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, "Log in")
+
+    @override_settings(
+        OIDC_OP_TOKEN_ENDPOINT="https://authentik.example.test/token/",
+        OIDC_OP_USER_ENDPOINT="https://authentik.example.test/userinfo/",
+        OIDC_OP_JWKS_ENDPOINT="https://authentik.example.test/jwks/",
+        OIDC_RP_CLIENT_ID="labops-test",
+        OIDC_RP_CLIENT_SECRET="test-secret",
+        OIDC_RP_SIGN_ALGO="RS256",
+        OIDC_VERIFY_SSL="/run/oidc-ca/ca.crt",
+    )
+    def test_oidc_userinfo_uses_custom_ca_bundle(self):
+        response = Mock()
+        response.headers = {}
+        response.json.return_value = {"sub": "labops-admin"}
+
+        with patch(
+            "mozilla_django_oidc.auth.requests.get", return_value=response
+        ) as request:
+            userinfo = OIDCAuthenticationBackend().get_userinfo(
+                "access-token", "id-token", {}
+            )
+
+        self.assertEqual(userinfo, {"sub": "labops-admin"})
+        self.assertEqual(
+            request.call_args.kwargs["verify"], "/run/oidc-ca/ca.crt"
+        )
