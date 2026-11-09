@@ -2,17 +2,21 @@ authentik:
   web:
     path: /auth/
     base_url: https://192.168.93.10
-  postgresql:
-    host: pg-ha-lab-rw.postgres-lab.svc.cluster.local
-    port: 5432
-    name: authentik
-    user: authentik
   existingSecret:
     secretName: authentik-config
 blueprints:
   secrets:
     - authentik-blueprints
 global:
+  env:
+    - name: AUTHENTIK_POSTGRESQL__HOST
+      value: pg-ha-lab-rw.postgres-lab.svc.cluster.local
+    - name: AUTHENTIK_POSTGRESQL__PORT
+      value: "5432"
+    - name: AUTHENTIK_POSTGRESQL__NAME
+      value: authentik
+    - name: AUTHENTIK_POSTGRESQL__USER
+      value: authentik
   envFrom:
     - secretRef:
         name: authentik-app-clients

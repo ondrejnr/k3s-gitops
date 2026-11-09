@@ -25,11 +25,6 @@ spec:
       web:
         path: /auth/
         base_url: https://192.168.93.10
-      postgresql:
-        host: pg-ha-lab-rw.postgres-lab.svc.cluster.local
-        port: 5432
-        name: authentik
-        user: authentik
       existingSecret:
         secretName: authentik-config
     postgresql:
