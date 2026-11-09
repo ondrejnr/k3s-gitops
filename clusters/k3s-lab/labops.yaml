@@ -146,8 +146,7 @@ spec:
             - name: tmp
               mountPath: /tmp
             - name: authentik-ca
-              mountPath: /run/oidc-ca/ca.crt
-              subPath: ca.crt
+              mountPath: /run/oidc-ca
               readOnly: true
       volumes:
         - name: tmp
