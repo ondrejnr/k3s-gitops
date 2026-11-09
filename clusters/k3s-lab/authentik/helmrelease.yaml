@@ -44,19 +44,7 @@ spec:
           cpu: 500m
           memory: 512Mi
       ingress:
-        enabled: true
-        ingressClassName: traefik
-        annotations:
-          traefik.ingress.kubernetes.io/router.middlewares: wordpress-wordpress-https-redirect@kubernetescrd
-        hosts:
-          - 192.168.93.10
-        paths:
-          - /auth/
-        pathType: Prefix
-        tls:
-          - secretName: authentik-tls
-            hosts:
-              - 192.168.93.10
+        enabled: false
     worker:
       replicas: 1
       resources:
