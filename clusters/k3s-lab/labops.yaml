@@ -42,7 +42,7 @@ spec:
             - name: DJANGO_DEBUG
               value: "false"
             - name: LABOPS_OIDC_ENABLED
-              value: "true"
+              value: "false"
             - name: DJANGO_ALLOWED_HOSTS
               value: 192.168.93.10,localhost,127.0.0.1,labops,labops.labops.svc.cluster.local
             - name: DJANGO_CSRF_TRUSTED_ORIGINS
