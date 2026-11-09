@@ -50,6 +50,8 @@ server:
           - 192.168.93.10
 worker:
   replicas: 1
+  nodeSelector:
+    kubernetes.io/hostname: k3s-w2
   startupProbe:
     failureThreshold: 180
     timeoutSeconds: 5
