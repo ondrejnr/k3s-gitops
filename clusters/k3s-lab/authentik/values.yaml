@@ -28,6 +28,11 @@ postgresql:
   enabled: false
 server:
   replicas: 1
+  deploymentStrategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 0
+      maxUnavailable: 1
   nodeSelector:
     kubernetes.io/hostname: k3s-w2
   startupProbe:

@@ -15,7 +15,7 @@ Client secrets are encrypted with SOPS and delivered to each application namespa
 
 ## Deployment
 
-When using `authentik.existingSecret`, the non-secret web path and base URL must also be set in `global.env`. Both Authentik components run on `k3s-w2` to keep application work off the resource-constrained control-plane. Worker updates use no surge replica, and worker health checks allow ten seconds; this single-node placement is for the lab, not a high-availability deployment.
+When using `authentik.existingSecret`, the non-secret web path and base URL must also be set in `global.env`. Both Authentik components run on `k3s-w2` to keep application work off the resource-constrained control-plane. Updates use no surge replica, and worker health checks allow ten seconds. Server updates briefly interrupt sign-in; this single-node placement is for the lab, not a high-availability deployment.
 
 Use the discovery document as the source of OIDC endpoint URLs. Authorization, token, and userinfo endpoints are shared under `/auth/application/o/`; only the issuer, discovery document, and JWKS endpoint include the application slug.
 
