@@ -1,0 +1,151 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: labops
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: labops
+  namespace: labops
+spec:
+  replicas: 1
+  revisionHistoryLimit: 2
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: labops
+  template:
+    metadata:
+      labels:
+        app: labops
+    spec:
+      automountServiceAccountToken: false
+      imagePullSecrets:
+        - name: gitlab-registry
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: labops
+          image: registry.gitlab.com/ondrej-group/k3s-gitops/labops:c0ea73675ddc11a1acb5bacb898c2c02af31ddf5@sha256:8aee28b1ced8c51ca7ebbd2936cb783736c9dc3e0d69f95e5df29befdd6a7e98
+          ports:
+            - name: http
+              containerPort: 8000
+          env:
+            - name: DJANGO_DEBUG
+              value: "false"
+            - name: DJANGO_ALLOWED_HOSTS
+              value: 192.168.93.10,localhost,127.0.0.1,labops,labops.labops.svc.cluster.local
+            - name: DJANGO_CSRF_TRUSTED_ORIGINS
+              value: http://192.168.93.10,https://192.168.93.10
+            - name: DATABASE_HOST
+              value: pg-ha-lab-rw.postgres-lab.svc.cluster.local
+            - name: DATABASE_NAME
+              value: labops
+            - name: DATABASE_USER
+              value: labops
+            - name: DJANGO_SECRET_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: labops-app-secrets
+                  key: DJANGO_SECRET_KEY
+            - name: DATABASE_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: labops-app-secrets
+                  key: DATABASE_PASSWORD
+            - name: LABOPS_ADMIN_USERNAME
+              valueFrom:
+                secretKeyRef:
+                  name: labops-app-secrets
+                  key: LABOPS_ADMIN_USERNAME
+            - name: LABOPS_ADMIN_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: labops-app-secrets
+                  key: LABOPS_ADMIN_PASSWORD
+            - name: LABOPS_ADMIN_EMAIL
+              valueFrom:
+                secretKeyRef:
+                  name: labops-app-secrets
+                  key: LABOPS_ADMIN_EMAIL
+          resources:
+            requests:
+              cpu: 25m
+              memory: 48Mi
+            limits:
+              cpu: 300m
+              memory: 128Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+          startupProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 5
+            failureThreshold: 24
+          readinessProbe:
+            httpGet:
+              path: /readyz
+              port: http
+            periodSeconds: 5
+            failureThreshold: 3
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 15
+            failureThreshold: 3
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir:
+            sizeLimit: 32Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: labops
+  namespace: labops
+spec:
+  selector:
+    app: labops
+  ports:
+    - name: http
+      port: 80
+      targetPort: http
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: labops
+  namespace: labops
+  annotations:
+    traefik.ingress.kubernetes.io/router.middlewares: wordpress-wordpress-https-redirect@kubernetescrd
+spec:
+  ingressClassName: traefik
+  tls:
+    - hosts:
+        - 192.168.93.10
+      secretName: wordpress-tls
+  rules:
+    - http:
+        paths:
+          - path: /labops
+            pathType: Prefix
+            backend:
+              service:
+                name: labops
+                port:
+                  name: http

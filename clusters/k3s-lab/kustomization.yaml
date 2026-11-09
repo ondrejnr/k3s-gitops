@@ -11,3 +11,4 @@ resources:
   - wordpress-install.yaml
   - wordpress-backup.yaml
   - semaphore.yaml
+  - labops.yaml
