@@ -21081,6 +21081,8 @@ spec:
         runAsNonRoot: true
         seccompProfile:
           type: RuntimeDefault
+      nodeSelector:
+        kubernetes.io/hostname: k3s-cp
       serviceAccountName: cnpg-manager
       terminationGracePeriodSeconds: 10
       volumes:

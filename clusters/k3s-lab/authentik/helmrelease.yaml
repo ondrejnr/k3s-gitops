@@ -5,6 +5,7 @@ metadata:
   namespace: authentik
 spec:
   interval: 10m0s
+  timeout: 30m0s
   chart:
     spec:
       chart: authentik
