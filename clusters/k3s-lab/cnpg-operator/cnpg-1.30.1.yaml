@@ -21024,10 +21024,13 @@ spec:
         image: ghcr.io/cloudnative-pg/cloudnative-pg:1.30.1
         imagePullPolicy: Always
         livenessProbe:
+          failureThreshold: 5
           httpGet:
             path: /readyz
             port: 9443
             scheme: HTTPS
+          periodSeconds: 10
+          timeoutSeconds: 5
         name: manager
         ports:
         - containerPort: 8080
@@ -21037,17 +21040,20 @@ spec:
           name: webhook-server
           protocol: TCP
         readinessProbe:
+          failureThreshold: 5
           httpGet:
             path: /readyz
             port: 9443
             scheme: HTTPS
+          periodSeconds: 10
+          timeoutSeconds: 5
         resources:
           limits:
-            cpu: 100m
-            memory: 200Mi
+            cpu: 500m
+            memory: 512Mi
           requests:
-            cpu: 100m
-            memory: 100Mi
+            cpu: 200m
+            memory: 256Mi
         securityContext:
           allowPrivilegeEscalation: false
           capabilities:
@@ -21059,12 +21065,13 @@ spec:
           seccompProfile:
             type: RuntimeDefault
         startupProbe:
-          failureThreshold: 6
+          failureThreshold: 24
           httpGet:
             path: /readyz
             port: 9443
             scheme: HTTPS
-          periodSeconds: 5
+          periodSeconds: 10
+          timeoutSeconds: 5
         volumeMounts:
         - mountPath: /controller
           name: scratch-data
