@@ -51,7 +51,7 @@ server:
 worker:
   replicas: 1
   nodeSelector:
-    kubernetes.io/hostname: k3s-w2
+    kubernetes.io/hostname: k3s-cp
   startupProbe:
     failureThreshold: 180
     timeoutSeconds: 5
