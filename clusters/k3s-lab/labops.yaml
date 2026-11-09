@@ -32,7 +32,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: labops
-          image: registry.gitlab.com/ondrej-group/k3s-gitops/labops:20da6bf7d55b788be53a5bd2d54812801c35bf81@sha256:da39d42bd238192215be6f71766730b7e71b26c8fe02a7eb89ce6040de8f8fb3
+          image: registry.gitlab.com/ondrej-group/k3s-gitops/labops:a1552520b02701785855b0320b11ed56b7425dc0@sha256:62becd6c81a8cf8e142f10ca97796c7c9d1dc79a066b5ab35dc56cc4806aa5ce
           ports:
             - name: http
               containerPort: 8000
