@@ -6,12 +6,18 @@ The Authentik blueprint provisions the `labops-admin` user and the `labops-sso-a
 
 ## Applications
 
-- **LabOps Admin** redirects to Authentik when OIDC is enabled. For local break-glass access, use `/labops/admin/login/?local=1`.
+- **LabOps Admin** redirects to Authentik with OIDC enabled. For local break-glass access, use `/labops/admin/login/?local=1`.
 - **WordPress Admin** shows the OpenID Connect login option and links the existing WordPress administrator by matching email. Local WordPress login remains available. The plugin permits the private Authentik endpoint and trusts only the mounted lab CA for that host/path.
 - **Semaphore** shows an Authentik OIDC login option. Local password login remains enabled as break-glass. OIDC creates an external identity; use the local administrator once to grant that identity the required Semaphore server/project role.
 - **Headlamp** remains in its existing tokenless read-only mode; the SSO change does not alter its access.
 
 Client secrets are encrypted with SOPS and delivered to each application namespace. The Authentik signing key, CNPG password, bootstrap credentials, and client secrets are never placed in Helm values or logged.
+
+## Deployment
+
+When using `authentik.existingSecret`, the non-secret web path and base URL must also be set in `global.env`. Both Authentik components run on `k3s-w2` to keep application work off the resource-constrained control-plane. Worker updates use no surge replica, and worker health checks allow ten seconds; this single-node placement is for the lab, not a high-availability deployment.
+
+Use the discovery document as the source of OIDC endpoint URLs. Authorization, token, and userinfo endpoints are shared under `/auth/application/o/`; only the issuer, discovery document, and JWKS endpoint include the application slug.
 
 ## Verification
 

@@ -42,7 +42,7 @@ spec:
             - name: DJANGO_DEBUG
               value: "false"
             - name: LABOPS_OIDC_ENABLED
-              value: "false"
+              value: "true"
             - name: DJANGO_ALLOWED_HOSTS
               value: 192.168.93.10,localhost,127.0.0.1,labops,labops.labops.svc.cluster.local
             - name: DJANGO_CSRF_TRUSTED_ORIGINS
@@ -58,11 +58,11 @@ spec:
             - name: OIDC_RP_SCOPES
               value: openid email profile
             - name: OIDC_OP_AUTHORIZATION_ENDPOINT
-              value: https://192.168.93.10/auth/application/o/labops-admin/authorize/
+              value: https://192.168.93.10/auth/application/o/authorize/
             - name: OIDC_OP_TOKEN_ENDPOINT
-              value: https://192.168.93.10/auth/application/o/labops-admin/token/
+              value: https://192.168.93.10/auth/application/o/token/
             - name: OIDC_OP_USER_ENDPOINT
-              value: https://192.168.93.10/auth/application/o/labops-admin/userinfo/
+              value: https://192.168.93.10/auth/application/o/userinfo/
             - name: OIDC_OP_JWKS_ENDPOINT
               value: https://192.168.93.10/auth/application/o/labops-admin/jwks/
             - name: OIDC_VERIFY_SSL

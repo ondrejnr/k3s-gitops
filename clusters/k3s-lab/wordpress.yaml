@@ -204,9 +204,9 @@ spec:
                 define('WP_SITEURL', 'https://192.168.93.10');
                 define('OIDC_CLIENT_ID', getenv('OIDC_CLIENT_ID'));
                 define('OIDC_CLIENT_SECRET', getenv('OIDC_CLIENT_SECRET'));
-                define('OIDC_ENDPOINT_LOGIN_URL', 'https://192.168.93.10/auth/application/o/wordpress/authorize/');
-                define('OIDC_ENDPOINT_TOKEN_URL', 'https://192.168.93.10/auth/application/o/wordpress/token/');
-                define('OIDC_ENDPOINT_USERINFO_URL', 'https://192.168.93.10/auth/application/o/wordpress/userinfo/');
+                define('OIDC_ENDPOINT_LOGIN_URL', 'https://192.168.93.10/auth/application/o/authorize/');
+                define('OIDC_ENDPOINT_TOKEN_URL', 'https://192.168.93.10/auth/application/o/token/');
+                define('OIDC_ENDPOINT_USERINFO_URL', 'https://192.168.93.10/auth/application/o/userinfo/');
                 define('OIDC_ENDPOINT_JWKS_URL', 'https://192.168.93.10/auth/application/o/wordpress/jwks/');
                 define('OIDC_ISSUER', 'https://192.168.93.10/auth/application/o/wordpress/');
                 define('OIDC_CLIENT_SCOPE', 'openid email profile');
