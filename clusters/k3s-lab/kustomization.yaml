@@ -34,3 +34,4 @@ resources:
   - labops.yaml
   - authentik-namespace.yaml
   - authentik.yaml
+  - gitlab-agent
