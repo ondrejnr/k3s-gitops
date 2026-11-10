@@ -2,7 +2,9 @@
 
 Authentik is deployed at `https://192.168.93.10/auth/` behind the existing Traefik ingress. It uses the existing internal TLS certificate, the `authentik` database/role in CloudNativePG, and encrypted SOPS-managed client credentials. No modem, DNS, WAN, or Headlamp changes are needed.
 
-The Authentik blueprint provisions the `labops-admin` user and the `labops-sso-admins` group. That group is bound to the Semaphore, WordPress Admin, and LabOps Admin applications. The public WordPress and LabOps catalog pages remain public.
+The Authentik blueprint provisions the `admin` SSO user and the `labops-sso-admins` group. It identifies this user by the existing email `admin@k3s-lab.local`, so renaming the login preserves the user UUID and group membership. That group is bound to the Semaphore, WordPress Admin, and LabOps Admin applications. The public WordPress and LabOps catalog pages remain public. This SSO user is not an Authentik superuser; the separate `akadmin` recovery account is unchanged.
+
+The user's `labops_oidc_subject` attribute remains `labops-admin`. The `Lab SSO stable profile` scope mapping preserves that value in both `sub` and `preferred_username` for all three clients. This keeps the existing WordPress subject link and Semaphore external administrator account, without colliding with Semaphore's local `admin` account. Do not rename those application identities when changing the Authentik login.
 
 ## Applications
 
@@ -35,7 +37,7 @@ If deployment was suspended for troubleshooting, resume reconciliation in order:
 
 ## SSO administrator password
 
-Git stores only the `labops-admin` password hash: `AUTHENTIK_SSO_ADMIN_PASSWORD_HASH` in the `authentik-app-clients` Secret of [authentik.sops.yaml](../clusters/k3s-lab/secrets/authentik.sops.yaml) is a Django `pbkdf2_sha256` hash that the `labops-sso-applications` blueprint applies to the user. Keep the plaintext password in the local recovery store outside the repository. A password changed only in the Authentik UI or API lasts until that blueprint is applied again.
+Git stores only the `admin` SSO password hash: `AUTHENTIK_SSO_ADMIN_PASSWORD_HASH` in the `authentik-app-clients` Secret of [authentik.sops.yaml](../clusters/k3s-lab/secrets/authentik.sops.yaml) is a Django `pbkdf2_sha256` hash that the `labops-sso-applications` blueprint applies to the user. Keep the plaintext password in the local recovery store outside the repository. A password changed only in the Authentik UI or API lasts until that blueprint is applied again. The intentionally weak lab password must be replaced before exposing this service outside an isolated test environment.
 
 To rotate it, generate a new password and replace only that hash with `sops edit`; `sops set` does not address the later documents in this multi-document file. After Flux applies the Secret, restart the Authentik server and worker deployments, because Secret environment variables are read only at container start. Then apply the `labops-sso-applications` blueprint in the Authentik admin UI or with `POST /auth/api/v3/managed/blueprints/<instance-uuid>/apply/`. A restart alone does not update the user: blueprint discovery reapplies only when the blueprint file changes, and the file still contains the same `!Env` reference. Confirm that the blueprint status is `successful` and that the user's password change date is updated.
 
