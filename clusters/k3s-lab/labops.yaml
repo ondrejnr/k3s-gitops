@@ -132,6 +132,7 @@ spec:
                 - name: Host
                   value: localhost
             periodSeconds: 5
+            timeoutSeconds: 5
             failureThreshold: 3
           livenessProbe:
             httpGet:
@@ -141,6 +142,7 @@ spec:
                 - name: Host
                   value: localhost
             periodSeconds: 15
+            timeoutSeconds: 5
             failureThreshold: 3
           volumeMounts:
             - name: tmp
