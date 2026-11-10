@@ -235,6 +235,7 @@ spec:
                   value: https
             initialDelaySeconds: 15
             periodSeconds: 10
+            timeoutSeconds: 5
             failureThreshold: 12
           livenessProbe:
             httpGet:
@@ -247,6 +248,7 @@ spec:
                   value: https
             initialDelaySeconds: 60
             periodSeconds: 20
+            timeoutSeconds: 5
           volumeMounts:
             - name: content
               mountPath: /var/www/html/wp-content
