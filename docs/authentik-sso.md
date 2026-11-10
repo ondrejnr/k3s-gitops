@@ -38,7 +38,7 @@ LabOps OIDC routes are part of the application image, not just Kubernetes config
 
 The LabOps container requests 128Mi and is limited to 256Mi. The OIDC-enabled image reached 116Mi in normal use against the previous 128Mi limit, leaving insufficient headroom for authentication work.
 
-WordPress readiness and liveness probes access `/wp-login.php` directly on the pod with `Host: 192.168.93.10` and `X-Forwarded-Proto: https`, matching the ingress headers. Without these headers, WordPress redirects the probe to the public HTTPS URL instead of returning a local health response, producing repeated `ProbeWarning` events.
+WordPress readiness and liveness probes access `/wp-login.php` directly on the pod with `Host: 192.168.93.10` and `X-Forwarded-Proto: https`, matching the ingress headers. Without these headers, WordPress redirects the probe to the public HTTPS URL instead of returning a local health response, producing repeated `ProbeWarning` events. Both probes allow five seconds for PHP/database work; the default one-second timeout caused transient failures during startup and cron activity on the small lab VMs.
 
 If deployment was suspended for troubleshooting, resume reconciliation in order: the `flux-system` Kustomization, the `authentik` Kustomization, then the `authentik` HelmRelease. Wait for the Kustomizations to apply the intended `main` revision and verify the HelmRelease memory values before resuming Helm. A suspended resource can still display `Ready=True` from its last successful reconciliation; check `spec.suspend` and the applied revision as well.
 
