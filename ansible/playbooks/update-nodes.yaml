@@ -1,0 +1,21 @@
+- name: Update lab nodes one at a time
+  hosts: all
+  serial: 1
+  become: true
+  tasks:
+    - name: Install package updates
+      ansible.builtin.dnf:
+        name: "*"
+        state: latest
+
+    - name: Check whether a reboot is required
+      ansible.builtin.command: dnf needs-restarting -r
+      register: needs_restart
+      changed_when: false
+      failed_when: needs_restart.rc not in [0, 1]
+
+    - name: Reboot the node
+      ansible.builtin.reboot:
+        reboot_timeout: 600
+        msg: Reboot after package updates
+      when: needs_restart.rc == 1
