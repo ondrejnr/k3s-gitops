@@ -13,7 +13,7 @@ The user's `labops_oidc_subject` attribute remains `labops-admin`. The `Lab SSO 
 - **LabOps Admin** redirects to Authentik with OIDC enabled. For local break-glass access, use `/labops/admin/login/?local=1`.
 - **WordPress Admin** shows the OpenID Connect login option and links the existing WordPress administrator by matching email. Local WordPress login remains available. The plugin permits the private Authentik endpoint and trusts only the mounted lab CA for that host/path.
 - **Semaphore** shows an Authentik OIDC login option. Local password login remains enabled as break-glass. OIDC creates an external identity; use the local administrator once to grant that identity the required Semaphore server/project role. The `labops-admin` external identity has been granted Semaphore administrator rights.
-- **Headlamp** opens `/headlamp/` through Traefik forward authentication against Authentik's embedded outpost. Its backend still uses its existing read-only service account; no Kubernetes write permissions or separate OIDC client are added. Unauthenticated requests are redirected to Authentik rather than receiving the tokenless dashboard.
+- **Headlamp** opens `/headlamp/` through Traefik forward authentication against Authentik's embedded outpost. Its backend uses its existing service account with read-only access plus permission to delete Events in the core and `events.k8s.io` API groups. No workload write permissions or separate OIDC client are added. Unauthenticated requests are redirected to Authentik rather than receiving the tokenless dashboard.
 
 Signing in directly at `https://192.168.93.10/auth/` opens the Authentik application dashboard. The blueprint sets an explicit launch URL for each tile, because Authentik otherwise derives it from the redirect URI origin, `https://192.168.93.10`, which is the WordPress site:
 
@@ -38,6 +38,8 @@ LabOps OIDC routes are part of the application image, not just Kubernetes config
 
 The LabOps container requests 128Mi and is limited to 256Mi. The OIDC-enabled image reached 116Mi in normal use against the previous 128Mi limit, leaving insufficient headroom for authentication work.
 
+WordPress readiness and liveness probes access `/wp-login.php` directly on the pod with `Host: 192.168.93.10` and `X-Forwarded-Proto: https`, matching the ingress headers. Without these headers, WordPress redirects the probe to the public HTTPS URL instead of returning a local health response, producing repeated `ProbeWarning` events.
+
 If deployment was suspended for troubleshooting, resume reconciliation in order: the `flux-system` Kustomization, the `authentik` Kustomization, then the `authentik` HelmRelease. Wait for the Kustomizations to apply the intended `main` revision and verify the HelmRelease memory values before resuming Helm. A suspended resource can still display `Ready=True` from its last successful reconciliation; check `spec.suspend` and the applied revision as well.
 
 ## SSO administrator password
@@ -52,4 +54,4 @@ The Authentik discovery document is available at `https://192.168.93.10/auth/app
 
 After rollout and the sign-in tests, verify that both Authentik deployments are available, the server has the intended memory request/limit, and the new pods have no OOM terminations or increasing restart counts. Also confirm that the public application pages and local recovery logins remain accessible.
 
-For admin access and Headlamp, verify that `admin` sees **Admin interface** and four application tiles, the Headlamp tile opens a working cluster view, and an unauthenticated request to `/headlamp/` is redirected to sign-in. Confirm that `system:serviceaccount:kube-system:headlamp` can list pods but cannot read Secrets or create/delete workloads. Changes limited to blueprint content need a successful blueprint reapplication after the Secret volume updates, not a password rotation or an Authentik restart.
+For admin access and Headlamp, verify that `admin` sees **Admin interface** and four application tiles, the Headlamp tile opens a working cluster view, and an unauthenticated request to `/headlamp/` is redirected to sign-in. Confirm that `system:serviceaccount:kube-system:headlamp` can list pods and delete Events in both API groups but cannot read Secrets or create/delete workloads. Review and retain relevant warning evidence before deleting old Events: deletion only clears the history, not the underlying problem, and recurring failures will create new Events. Changes limited to blueprint content need a successful blueprint reapplication after the Secret volume updates, not a password rotation or an Authentik restart.
