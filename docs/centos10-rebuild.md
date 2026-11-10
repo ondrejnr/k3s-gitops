@@ -1,6 +1,6 @@
 # CentOS Stream 10 Lab Nodes
 
-The lab cluster runs on three VMware Workstation VMs. Each VM runs CentOS Stream 10 with SELinux enforcing and K3s `v1.36.5+k3s1`. Apart from database contents, everything the cluster needs is in Git or in the off-Git secrets folder. To rebuild the cluster, delete the VMs, create new ones with the scripts below, and let Flux install everything from `clusters/k3s-lab`. Databases are not backed up by this process; WordPress, MariaDB, and the CloudNativePG cluster start empty and the `wordpress-install` Job installs WordPress again.
+The lab cluster runs on three VMware Workstation VMs. Each VM runs CentOS Stream 10 with SELinux enforcing and K3s `v1.36.5+k3s1`. Apart from database contents, everything the cluster needs is in Git or in the off-Git secrets folder. To rebuild the cluster, delete the VMs, create new ones with the scripts below, and let Flux install everything from `clusters/k3s-lab`. Databases are not backed up by this process; the CloudNativePG cluster starts empty.
 
 | Node | Role | IP | MAC | RAM | vCPU |
 | --- | --- | --- | --- | --- | --- |
@@ -72,7 +72,7 @@ You need this once per CentOS image. The scripts need Python with `pycdlib` (`pi
    sudo ausearch -m avc -ts boot | grep denied
    ```
 
-   WordPress answers at `https://192.168.93.10/`, Semaphore at `https://192.168.93.10/ansible`, and the demo app at `http://192.168.93.10/demo`. The admin passwords are in `secrets\admin-passwords.txt`.
+   Authentik answers at `https://192.168.93.10/auth/`, Semaphore at `https://192.168.93.10/ansible`, LabOps at `https://192.168.93.10/labops`, and the demo app at `http://192.168.93.10/demo`. The admin passwords are in `secrets\admin-passwords.txt`.
 
 5. Update the client files, because the new nodes have new SSH host keys and the new cluster has a new CA. The scripts use their own `el10\known_hosts`; copy its entries into `%USERPROFILE%\.ssh\known_hosts` and `K3sLab\known_hosts` after removing the old ones with `ssh-keygen -R <ip>`. For a local kubeconfig, copy `/etc/rancher/k3s/k3s.yaml` from `k3s-cp` and replace `127.0.0.1` with `192.168.93.10`.
 

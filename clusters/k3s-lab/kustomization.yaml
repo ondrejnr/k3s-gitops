@@ -9,15 +9,6 @@ configMapGenerator:
     namespace: labops
     files:
       - ca.crt=authentik-ca.crt
-  - name: authentik-oidc-ca
-    namespace: wordpress
-    files:
-      - ca.crt=authentik-ca.crt
-  - name: wordpress-authentik-oidc
-    namespace: wordpress
-    files:
-      - ca.crt=authentik-ca.crt
-      - authentik-ca.php
 generatorOptions:
   disableNameSuffixHash: true
 resources:
@@ -27,9 +18,6 @@ resources:
   - demo.yaml
   - cnpg-operator.yaml
   - postgres-lab.yaml
-  - wordpress.yaml
-  - wordpress-install.yaml
-  - wordpress-backup.yaml
   - semaphore.yaml
   - labops.yaml
   - authentik-namespace.yaml
