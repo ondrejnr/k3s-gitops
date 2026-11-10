@@ -1,8 +1,10 @@
 # Lab SSO
 
-Authentik is deployed at `https://192.168.93.10/auth/` behind the existing Traefik ingress. It uses the existing internal TLS certificate, the `authentik` database/role in CloudNativePG, and encrypted SOPS-managed client credentials. No modem, DNS, WAN, or Headlamp changes are needed.
+Authentik is deployed at `https://192.168.93.10/auth/` behind the existing Traefik ingress. It uses the existing internal TLS certificate, the `authentik` database/role in CloudNativePG, and encrypted SOPS-managed client credentials. No modem, DNS, or WAN changes are needed.
 
-The Authentik blueprint provisions the `admin` SSO user and the `labops-sso-admins` group. It identifies this user by the existing email `admin@k3s-lab.local`, so renaming the login preserves the user UUID and group membership. That group is bound to the Semaphore, WordPress Admin, and LabOps Admin applications. The public WordPress and LabOps catalog pages remain public. This SSO user is not an Authentik superuser; the separate `akadmin` recovery account is unchanged.
+The Authentik blueprint provisions the `admin` SSO user and the `labops-sso-admins` group. It identifies this user by the existing email `admin@k3s-lab.local`, so renaming the login preserves the user UUID and group membership. That group is bound to the Semaphore, WordPress Admin, LabOps Admin, and Headlamp applications. The public WordPress and LabOps catalog pages remain public.
+
+The separate `labops-authentik-admins` superuser group grants only the existing `admin` user access to Authentik administration. The application-access group remains non-superuser, and the separate `akadmin` recovery account is unchanged. After refreshing the dashboard, use **Admin interface** or open `https://192.168.93.10/auth/if/admin/`. Authentik administration does not grant Kubernetes administration.
 
 The user's `labops_oidc_subject` attribute remains `labops-admin`. The `Lab SSO stable profile` scope mapping preserves that value in both `sub` and `preferred_username` for all three clients. This keeps the existing WordPress subject link and Semaphore external administrator account, without colliding with Semaphore's local `admin` account. Do not rename those application identities when changing the Authentik login.
 
@@ -11,13 +13,16 @@ The user's `labops_oidc_subject` attribute remains `labops-admin`. The `Lab SSO 
 - **LabOps Admin** redirects to Authentik with OIDC enabled. For local break-glass access, use `/labops/admin/login/?local=1`.
 - **WordPress Admin** shows the OpenID Connect login option and links the existing WordPress administrator by matching email. Local WordPress login remains available. The plugin permits the private Authentik endpoint and trusts only the mounted lab CA for that host/path.
 - **Semaphore** shows an Authentik OIDC login option. Local password login remains enabled as break-glass. OIDC creates an external identity; use the local administrator once to grant that identity the required Semaphore server/project role. The `labops-admin` external identity has been granted Semaphore administrator rights.
-- **Headlamp** remains in its existing tokenless read-only mode; the SSO change does not alter its access.
+- **Headlamp** opens `/headlamp/` through Traefik forward authentication against Authentik's embedded outpost. Its backend still uses its existing read-only service account; no Kubernetes write permissions or separate OIDC client are added. Unauthenticated requests are redirected to Authentik rather than receiving the tokenless dashboard.
 
 Signing in directly at `https://192.168.93.10/auth/` opens the Authentik application dashboard. The blueprint sets an explicit launch URL for each tile, because Authentik otherwise derives it from the redirect URI origin, `https://192.168.93.10`, which is the WordPress site:
 
 - LabOps Admin opens `/labops/admin/`.
 - Semaphore opens `/ansible/api/auth/oidc/authentik/login`.
 - WordPress Admin opens `/wp-login.php?force_redirect=1`. This starts SSO immediately; plain `/wp-login.php` keeps the local login form.
+- Headlamp opens `/headlamp/`.
+
+The Headlamp proxy provider uses single-application forward-auth mode for the lab IP; only the Headlamp ingress uses its authentication middleware. `/outpost.goauthentik.io/` routes to the embedded outpost for the sign-in callback and must not use that middleware itself. The outpost uses the in-cluster Authentik URL and the public `/auth/` URL for browser redirects. The `headlamp-tls` Secret in `kube-system` is an encrypted copy of the existing lab certificate; rotate it together with the other TLS copies. No extra outpost deployment is needed.
 
 Client secrets are encrypted with SOPS and delivered to each application namespace. The Authentik signing key, CNPG password, bootstrap credentials, and client secrets are never placed in Helm values or logged.
 
@@ -46,3 +51,5 @@ To rotate it, generate a new password and replace only that hash with `sops edit
 The Authentik discovery document is available at `https://192.168.93.10/auth/application/o/semaphore/.well-known/openid-configuration`. For each client, test a sign-in and sign-out before disabling any local recovery path. Semaphore password login is intentionally not disabled by this rollout.
 
 After rollout and the sign-in tests, verify that both Authentik deployments are available, the server has the intended memory request/limit, and the new pods have no OOM terminations or increasing restart counts. Also confirm that the public application pages and local recovery logins remain accessible.
+
+For admin access and Headlamp, verify that `admin` sees **Admin interface** and four application tiles, the Headlamp tile opens a working cluster view, and an unauthenticated request to `/headlamp/` is redirected to sign-in. Confirm that `system:serviceaccount:kube-system:headlamp` can list pods but cannot read Secrets or create/delete workloads. Changes limited to blueprint content need a successful blueprint reapplication after the Secret volume updates, not a password rotation or an Authentik restart.
