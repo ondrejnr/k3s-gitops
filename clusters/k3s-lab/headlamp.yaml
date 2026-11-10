@@ -83,6 +83,13 @@ metadata:
 rules:
   - apiGroups:
       - ""
+      - events.k8s.io
+    resources:
+      - events
+    verbs:
+      - delete
+  - apiGroups:
+      - ""
     resources:
       - nodes
       - namespaces

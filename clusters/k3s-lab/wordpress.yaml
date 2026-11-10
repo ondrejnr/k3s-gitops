@@ -228,6 +228,11 @@ spec:
             httpGet:
               path: /wp-login.php
               port: http
+              httpHeaders:
+                - name: Host
+                  value: 192.168.93.10
+                - name: X-Forwarded-Proto
+                  value: https
             initialDelaySeconds: 15
             periodSeconds: 10
             failureThreshold: 12
@@ -235,6 +240,11 @@ spec:
             httpGet:
               path: /wp-login.php
               port: http
+              httpHeaders:
+                - name: Host
+                  value: 192.168.93.10
+                - name: X-Forwarded-Proto
+                  value: https
             initialDelaySeconds: 60
             periodSeconds: 20
           volumeMounts:
