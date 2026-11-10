@@ -1,0 +1,6 @@
+- name: Ping lab nodes
+  hosts: all
+  gather_facts: false
+  tasks:
+    - name: Ping nodes
+      ansible.builtin.ping:
