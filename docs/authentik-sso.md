@@ -22,7 +22,7 @@ Signing in directly at `https://192.168.93.10/auth/` opens the Authentik applica
 - WordPress Admin opens `/wp-login.php?force_redirect=1`. This starts SSO immediately; plain `/wp-login.php` keeps the local login form.
 - Headlamp opens `/headlamp/`.
 
-The Headlamp proxy provider uses single-application forward-auth mode for the lab IP; only the Headlamp ingress uses its authentication middleware. `/outpost.goauthentik.io/` routes to the embedded outpost for the sign-in callback and must not use that middleware itself. The outpost uses the in-cluster Authentik URL and the public `/auth/` URL for browser redirects. The `headlamp-tls` Secret in `kube-system` is an encrypted copy of the existing lab certificate; rotate it together with the other TLS copies. No extra outpost deployment is needed.
+The Headlamp proxy provider uses single-application forward-auth mode for the lab IP; only the Headlamp ingress uses its authentication middleware. `/outpost.goauthentik.io/` routes to the embedded outpost for the sign-in callback and must not use that middleware itself. Set the embedded outpost's `authentik_host` to the public `https://192.168.93.10/auth/` URL: this version uses that setting for browser authorization redirects, even when `authentik_host_browser` is also set. The `headlamp-tls` Secret in `kube-system` is an encrypted copy of the existing lab certificate; rotate it together with the other TLS copies. No extra outpost deployment is needed.
 
 Client secrets are encrypted with SOPS and delivered to each application namespace. The Authentik signing key, CNPG password, bootstrap credentials, and client secrets are never placed in Helm values or logged.
 
