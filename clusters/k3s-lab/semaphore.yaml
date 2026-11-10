@@ -212,13 +212,13 @@ metadata:
   name: semaphore
   namespace: automation
   annotations:
-    traefik.ingress.kubernetes.io/router.middlewares: wordpress-wordpress-https-redirect@kubernetescrd
+    traefik.ingress.kubernetes.io/router.middlewares: automation-semaphore-https-redirect@kubernetescrd
 spec:
   ingressClassName: traefik
   tls:
     - hosts:
         - 192.168.93.10
-      secretName: wordpress-tls
+      secretName: lab-tls
   rules:
     - http:
         paths:
@@ -229,3 +229,13 @@ spec:
                 name: semaphore
                 port:
                   name: http
+---
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: semaphore-https-redirect
+  namespace: automation
+spec:
+  redirectScheme:
+    scheme: https
+    permanent: true

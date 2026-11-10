@@ -15,7 +15,7 @@ These files are on the lab PC only. Back them up somewhere safe outside the PC. 
 | --- | --- |
 | `secrets\age.agekey` | age private key for SOPS and the `sops-age` cluster Secret |
 | `secrets\flux-deploy-key\` | Flux SSH deploy key for the GitLab repository (`identity`, `identity.pub`, `known_hosts`) |
-| `secrets\admin-passwords.txt` | Initial Semaphore and WordPress admin passwords |
+| `secrets\admin-passwords.txt` | Initial Semaphore admin passwords |
 | `secrets\k3s-token` | K3s cluster join token; `scripts\New-LabNode.ps1` creates it with the first server |
 | `tools\sops.exe`, `tools\age.exe` | SOPS 3.13.3 and age 1.3.2 for Windows |
 
@@ -25,7 +25,7 @@ Encrypting a new file needs only the public key from `.sops.yaml`. Decrypting or
 
 ```powershell
 $env:SOPS_AGE_KEY_FILE = "$env:USERPROFILE\Documents\K3sLab\secrets\age.agekey"
-& "$env:USERPROFILE\Documents\K3sLab\tools\sops.exe" edit clusters/k3s-lab/secrets/wordpress-db.sops.yaml
+& "$env:USERPROFILE\Documents\K3sLab\tools\sops.exe" edit clusters/k3s-lab/secrets/lab-tls.sops.yaml
 ```
 
 Values under `data` are base64-encoded, as in a normal Secret manifest. Commit the changed file through a merge request; Flux applies it after the merge. Pods read most of these values only at startup, so restart the affected workload when a credential changes.
@@ -39,7 +39,3 @@ A new cluster needs the age key before Flux can decrypt anything. `scripts\Initi
 ```bash
 sudo /usr/local/bin/k3s kubectl -n flux-system create secret generic sops-age --from-file=age.agekey=/dev/stdin < age.agekey
 ```
-
-## WordPress Initial Install
-
-The `wordpress/wordpress-install` Job (`clusters/k3s-lab/wordpress-install.yaml`) copies WordPress from the same pinned `wordpress` image the Deployment runs, then runs WP-CLI against the database. When WordPress is not installed yet, it installs it with the admin account from the `wordpress-admin` Secret. When it is already installed, it changes nothing. Change the admin password in WordPress after the first sign-in; the Secret is used only for a fresh install.
