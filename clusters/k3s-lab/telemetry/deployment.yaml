@@ -23,7 +23,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: ingester
-          image: registry.gitlab.com/ondrej-group/k3s-gitops/telemetry:latest
+          image: registry.gitlab.com/ondrej-group/k3s-gitops/telemetry:c7200c618593a04714eff789f872ebf4bec74a25@sha256:3aa4a1ae9362ef55a5945739b15ea61e15c4fdd6123257a4f4bc028dafb515b2
           command: ["python", "-m", "telemetry.ingester"]
           ports:
             - name: http
@@ -120,7 +120,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: worker
-          image: registry.gitlab.com/ondrej-group/k3s-gitops/telemetry:latest
+          image: registry.gitlab.com/ondrej-group/k3s-gitops/telemetry:c7200c618593a04714eff789f872ebf4bec74a25@sha256:3aa4a1ae9362ef55a5945739b15ea61e15c4fdd6123257a4f4bc028dafb515b2
           command: ["python", "-m", "telemetry.worker"]
           env:
             - name: REDIS_URL
@@ -189,7 +189,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: simulator
-          image: registry.gitlab.com/ondrej-group/k3s-gitops/telemetry:latest
+          image: registry.gitlab.com/ondrej-group/k3s-gitops/telemetry:c7200c618593a04714eff789f872ebf4bec74a25@sha256:3aa4a1ae9362ef55a5945739b15ea61e15c4fdd6123257a4f4bc028dafb515b2
           command: ["python", "-m", "telemetry.simulator", "live", "--interval", "10"]
           env:
             - name: INGEST_URL
@@ -234,7 +234,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: flows
-          image: registry.gitlab.com/ondrej-group/k3s-gitops/telemetry:latest
+          image: registry.gitlab.com/ondrej-group/k3s-gitops/telemetry:c7200c618593a04714eff789f872ebf4bec74a25@sha256:3aa4a1ae9362ef55a5945739b15ea61e15c4fdd6123257a4f4bc028dafb515b2
           command: ["python", "-m", "telemetry.flows"]
           env:
             - name: PREFECT_API_URL
