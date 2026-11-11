@@ -41,12 +41,14 @@ Operational notes for every service in the LabOps catalog. Each section is linke
 
 - URL: `https://192.168.93.10/labops/`
 - Status sync: the `labops-status-sync` CronJob runs `update_statuses` every five minutes.
-- Manual sync: `kubectl -n labops exec deployment/labops -- python manage.py update_statuses`
+- Manual sync: `kubectl -n labops create job --from=cronjob/labops-status-sync labops-status-sync-manual` (the web pod has no ServiceAccount token, so `exec` cannot reach the Kubernetes API). The Job is not cleaned up automatically: remove it with `kubectl -n labops delete job labops-status-sync-manual` before the next manual run.
 
 ## PostgreSQL HA
 
 - Check: `kubectl -n postgres-lab get cluster pg-ha-lab` (readyInstances should be 3).
 - Failover is automatic with CloudNativePG; restore from base backups only when instructed by the operator.
+- Probe timeouts in `clusters/k3s-lab/postgres-lab/cluster.yaml` are raised on purpose: the CNPG isolation check calls the Kubernetes API, and its 1 s default is shorter than the K3s API latency on this lab, which made the primary restart in a loop. Keep them when editing the cluster.
+- Any change to the `Cluster` spec that restarts instances rolls all three pods (about 5 minutes, with the read-write endpoint unavailable for about 3 minutes). Plan changes for a quiet moment.
 
 ## Semaphore
 
@@ -64,8 +66,9 @@ Operational notes for every service in the LabOps catalog. Each section is linke
 - Components: `kubectl -n telemetry get pods,helmreleases`
 - Pipeline: simulator → ingester (FastAPI) → Redis Stream `telemetry:raw` → worker → PostgreSQL `telemetry` (CNPG).
 - Database: partitioned `readings` table (monthly), `anomalies`, `reports`. Schema is created by the worker; partitions are maintained by the Prefect flow.
-- Backfill history: `kubectl -n telemetry exec deployment/worker -- python -m telemetry.simulator backfill --days 30` (uses the database directly).
-- Anomalies: streaming z-score detection in the worker (threshold 3.5); recent anomalies at `kubectl -n telemetry exec deployment/ingester -- curl -s localhost:8000/anomalies`.
+- Backfill history: the suspended `telemetry-backfill` CronJob writes 30 days of one-minute samples (about 520k rows, about 6 minutes) straight into the database. Start it with `kubectl -n telemetry create job --from=cronjob/telemetry-backfill telemetry-backfill-manual` and follow it with `kubectl -n telemetry logs -f job/telemetry-backfill-manual` (the Job is removed one hour after it finishes; delete it earlier with `kubectl -n telemetry delete job telemetry-backfill-manual` before a re-run). The pod is capped at 256Mi, so do not run the backfill inside the worker (128Mi).
+- Backfill writes readings only: it runs no anomaly detection, so historical days have no rows in `anomalies` (only the live worker fills it). Inserts use `ON CONFLICT DO NOTHING`, so a re-run keeps existing rows; to replace the data, run `TRUNCATE readings, anomalies, reports` on the `telemetry` database first.
+- Anomalies: streaming z-score detection in the worker (threshold 3.5, at least 10 samples per series). The simulator injects short episodes (5 minutes, about 2 per series per day); recent detections: `kubectl -n telemetry exec deployment/ingester -- python -c "import urllib.request; print(urllib.request.urlopen('http://localhost:8000/anomalies').read().decode())"` (the image has no `curl`).
 - Live stream: the `simulator-live` deployment posts every 10 seconds.
 
 ## Prefect
