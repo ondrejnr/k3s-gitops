@@ -2,6 +2,7 @@ import datetime as dt
 
 import psycopg
 from dateutil.relativedelta import relativedelta
+from psycopg import sql
 
 from . import config
 
@@ -59,9 +60,12 @@ def ensure_partitions(conn, from_months=-1, to_months=3):
             month_end = month_start + relativedelta(months=1)
             table = f"readings_y{month_start:%Y_%m}"
             cur.execute(
-                f"CREATE TABLE IF NOT EXISTS {table} "
-                "PARTITION OF readings FOR VALUES FROM (%s) TO (%s)",
-                (month_start, month_end),
+                sql.SQL("CREATE TABLE IF NOT EXISTS {} PARTITION OF readings "
+                        "FOR VALUES FROM ({}) TO ({})").format(
+                    sql.Identifier(table),
+                    sql.Literal(month_start),
+                    sql.Literal(month_end),
+                )
             )
 
 
