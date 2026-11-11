@@ -8,6 +8,7 @@ from django.test import TestCase, override_settings
 from django.urls import reverse
 from mozilla_django_oidc.auth import OIDCAuthenticationBackend
 
+from .management.commands.update_statuses import compute_status
 from .models import Service
 
 
@@ -39,6 +40,16 @@ class ServiceCatalogTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, "demo")
         self.assertContains(response, "Healthy")
+
+    def test_service_detail_shows_dashboard_and_runbook_links(self):
+        self.service.dashboard_url = "https://headlamp.example.test/demo"
+        self.service.runbook_url = "https://gitlab.example.test/runbooks#demo"
+        self.service.save()
+
+        response = self.client.get(self.service.get_absolute_url())
+
+        self.assertContains(response, "Dashboard")
+        self.assertContains(response, "Runbook")
 
     def test_health_endpoint_does_not_require_database(self):
         response = self.client.get("/healthz")
@@ -109,4 +120,36 @@ class ServiceCatalogTests(TestCase):
         self.assertEqual(userinfo, {"sub": "labops-admin"})
         self.assertEqual(
             request.call_args.kwargs["verify"], "/run/oidc-ca/ca.crt"
+        )
+
+
+class StatusComputationTests(TestCase):
+    def test_healthy_when_all_workloads_ready(self):
+        workloads = [
+            {"kind": "Deployment", "name": "one", "desired": 1, "ready": 1, "available": 1},
+            {"kind": "Deployment", "name": "two", "desired": 2, "ready": 2, "available": 2},
+        ]
+
+        self.assertEqual(compute_status(workloads), Service.Status.HEALTHY)
+
+    def test_degraded_when_a_replica_is_missing(self):
+        workloads = [
+            {"kind": "Deployment", "name": "one", "desired": 2, "ready": 1, "available": 1},
+        ]
+
+        self.assertEqual(compute_status(workloads), Service.Status.DEGRADED)
+
+    def test_degraded_without_workloads(self):
+        self.assertEqual(compute_status([]), Service.Status.DEGRADED)
+
+    def test_degraded_when_flux_or_database_is_unready(self):
+        workloads = [
+            {"kind": "Deployment", "name": "one", "desired": 1, "ready": 1, "available": 1},
+        ]
+
+        self.assertEqual(
+            compute_status(workloads, flux_ready=False), Service.Status.DEGRADED
+        )
+        self.assertEqual(
+            compute_status(workloads, database_ready=False), Service.Status.DEGRADED
         )
