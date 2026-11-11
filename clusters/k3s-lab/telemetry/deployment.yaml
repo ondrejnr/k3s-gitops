@@ -15,6 +15,8 @@ spec:
         app: ingester
     spec:
       automountServiceAccountToken: false
+      imagePullSecrets:
+        - name: gitlab-registry
       securityContext:
         runAsNonRoot: true
         runAsUser: 10001
@@ -112,6 +114,8 @@ spec:
         app: worker
     spec:
       automountServiceAccountToken: false
+      imagePullSecrets:
+        - name: gitlab-registry
       securityContext:
         runAsNonRoot: true
         runAsUser: 10001
@@ -181,6 +185,8 @@ spec:
         app: simulator-live
     spec:
       automountServiceAccountToken: false
+      imagePullSecrets:
+        - name: gitlab-registry
       securityContext:
         runAsNonRoot: true
         runAsUser: 10001
@@ -225,6 +231,8 @@ spec:
         app: flows
     spec:
       automountServiceAccountToken: false
+      imagePullSecrets:
+        - name: gitlab-registry
       securityContext:
         runAsNonRoot: true
         runAsUser: 10001
