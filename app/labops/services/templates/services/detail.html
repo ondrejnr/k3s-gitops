@@ -12,6 +12,8 @@
   <div><dt>Owner</dt><dd>{{ service.owner|default:"Unassigned" }}</dd></div>
   <div><dt>Last catalogue update</dt><dd>{{ service.updated_at|date:"Y-m-d H:i T" }}</dd></div>
   {% if service.url %}<div><dt>Service URL</dt><dd><a href="{{ service.url }}" rel="noreferrer">{{ service.url }}</a></dd></div>{% endif %}
+  {% if service.dashboard_url %}<div><dt>Dashboard</dt><dd><a href="{{ service.dashboard_url }}" rel="noreferrer">{{ service.dashboard_url }}</a></dd></div>{% endif %}
+  {% if service.runbook_url %}<div><dt>Runbook</dt><dd><a href="{{ service.runbook_url }}" rel="noreferrer">{{ service.runbook_url }}</a></dd></div>{% endif %}
   {% if service.repository %}<div><dt>Repository</dt><dd><a href="{{ service.repository }}" rel="noreferrer">{{ service.repository }}</a></dd></div>{% endif %}
   {% if service.notes %}<div class="detail-notes"><dt>Notes</dt><dd>{{ service.notes|linebreaksbr }}</dd></div>{% endif %}
 </dl>

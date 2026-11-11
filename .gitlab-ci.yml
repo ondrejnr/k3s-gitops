@@ -18,7 +18,7 @@ default:
 variables:
   KUBERNETES_VERSION: "1.36.0"
   APP_VERSION: "1.1.0"
-  LABOPS_VERSION: "0.2.0"
+  LABOPS_VERSION: "0.3.0"
 
 test-labops:
   stage: build

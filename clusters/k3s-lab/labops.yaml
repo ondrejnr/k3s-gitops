@@ -216,3 +216,131 @@ metadata:
 spec:
   defaultCertificate:
     secretName: lab-tls
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: labops-status-sync
+  namespace: labops
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: labops-status-reader
+rules:
+  - apiGroups:
+      - apps
+    resources:
+      - deployments
+      - statefulsets
+    verbs:
+      - get
+      - list
+      - watch
+  - apiGroups:
+      - ""
+    resources:
+      - pods
+    verbs:
+      - get
+      - list
+      - watch
+  - apiGroups:
+      - kustomize.toolkit.fluxcd.io
+    resources:
+      - kustomizations
+    verbs:
+      - get
+      - list
+      - watch
+  - apiGroups:
+      - helm.toolkit.fluxcd.io
+    resources:
+      - helmreleases
+    verbs:
+      - get
+      - list
+      - watch
+  - apiGroups:
+      - postgresql.cnpg.io
+    resources:
+      - clusters
+    verbs:
+      - get
+      - list
+      - watch
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: labops-status-sync
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: labops-status-reader
+subjects:
+  - kind: ServiceAccount
+    name: labops-status-sync
+    namespace: labops
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: labops-status-sync
+  namespace: labops
+spec:
+  schedule: "*/5 * * * *"
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 1
+      activeDeadlineSeconds: 300
+      template:
+        spec:
+          serviceAccountName: labops-status-sync
+          restartPolicy: Never
+          imagePullSecrets:
+            - name: gitlab-registry
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 10001
+            runAsGroup: 10001
+            seccompProfile:
+              type: RuntimeDefault
+          containers:
+            - name: status-sync
+              image: registry.gitlab.com/ondrej-group/k3s-gitops/labops:a1552520b02701785855b0320b11ed56b7425dc0@sha256:62becd6c81a8cf8e142f10ca97796c7c9d1dc79a066b5ab35dc56cc4806aa5ce
+              command:
+                - python
+                - manage.py
+                - update_statuses
+              env:
+                - name: HOME
+                  value: /tmp
+                - name: DJANGO_DEBUG
+                  value: "false"
+                - name: DATABASE_HOST
+                  value: pg-ha-lab-rw.postgres-lab.svc.cluster.local
+                - name: DATABASE_NAME
+                  value: labops
+                - name: DATABASE_USER
+                  value: labops
+                - name: DATABASE_PASSWORD
+                  valueFrom:
+                    secretKeyRef:
+                      name: labops-app-secrets
+                      key: DATABASE_PASSWORD
+                - name: DJANGO_SECRET_KEY
+                  valueFrom:
+                    secretKeyRef:
+                      name: labops-app-secrets
+                      key: DJANGO_SECRET_KEY
+              resources:
+                requests:
+                  cpu: 25m
+                  memory: 64Mi
+                limits:
+                  cpu: 200m
+                  memory: 128Mi

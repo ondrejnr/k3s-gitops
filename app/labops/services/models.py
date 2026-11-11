@@ -20,6 +20,8 @@ class Service(models.Model):
     namespace = models.CharField(max_length=63)
     url = models.URLField(blank=True)
     repository = models.URLField(blank=True)
+    dashboard_url = models.URLField(blank=True)
+    runbook_url = models.URLField(blank=True)
     owner = models.CharField(max_length=100, blank=True)
     deployed_version = models.CharField(max_length=100, blank=True)
     status = models.CharField(
