@@ -1,0 +1,42 @@
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: prefect-server
+  namespace: telemetry
+spec:
+  interval: 10m
+  timeout: 15m
+  chart:
+    spec:
+      chart: prefect-server
+      version: 2026.11.6211926
+      sourceRef:
+        kind: HelmRepository
+        name: prefecthq
+        namespace: telemetry
+  values:
+    postgresql:
+      enabled: false
+    redis:
+      enabled: false
+    messaging:
+      redis:
+        url: redis://telemetry-redis-master.telemetry.svc.cluster.local:6379/0
+    externalDatabase:
+      existingSecret: prefect-db-conn
+      driverSecretKey: driver
+      usernameSecretKey: username
+      passwordSecretKey: password
+      hostSecretKey: host
+      portSecretKey: port
+      nameSecretKey: name
+    server:
+      uiConfig:
+        prefectUiApiUrl: http://prefect.192.168.93.10.nip.io/api
+      resources:
+        requests:
+          cpu: 50m
+          memory: 256Mi
+        limits:
+          cpu: 500m
+          memory: 512Mi

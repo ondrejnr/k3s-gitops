@@ -18,6 +18,7 @@ resources:
   - demo.yaml
   - cnpg-operator.yaml
   - postgres-lab.yaml
+  - telemetry
   - semaphore.yaml
   - labops.yaml
   - authentik-namespace.yaml

@@ -58,3 +58,19 @@ Operational notes for every service in the LabOps catalog. Each section is linke
 
 - Check: `kubectl -n kube-system get pods -l app.kubernetes.io/name=traefik`
 - TLS: the default certificate comes from the `lab-tls` Secret in `labops`; rotate it together with `authentik-tls` and `headlamp-tls`.
+
+## Telemetry
+
+- Components: `kubectl -n telemetry get pods,helmreleases`
+- Pipeline: simulator → ingester (FastAPI) → Redis Stream `telemetry:raw` → worker → PostgreSQL `telemetry` (CNPG).
+- Database: partitioned `readings` table (monthly), `anomalies`, `reports`. Schema is created by the worker; partitions are maintained by the Prefect flow.
+- Backfill history: `kubectl -n telemetry exec deployment/worker -- python -m telemetry.simulator backfill --days 30` (uses the database directly).
+- Anomalies: streaming z-score detection in the worker (threshold 3.5); recent anomalies at `kubectl -n telemetry exec deployment/ingester -- curl -s localhost:8000/anomalies`.
+- Live stream: the `simulator-live` deployment posts every 10 seconds.
+
+## Prefect
+
+- UI: `http://prefect.192.168.93.10.nip.io/`
+- Server runs from the `prefecthq/prefect-server` chart with the `prefect` database in CNPG and the shared lab Redis.
+- The `flows` deployment serves the `telemetry-analytics` flow (schedule: 06:30 Europe/Prague) and writes daily reports to the `telemetry-reports` PVC.
+- If the UI shows no flow: check the `flows` pod logs, then restart it to re-register the deployment.

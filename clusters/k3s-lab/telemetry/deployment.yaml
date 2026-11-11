@@ -1,0 +1,287 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ingester
+  namespace: telemetry
+spec:
+  replicas: 1
+  revisionHistoryLimit: 2
+  selector:
+    matchLabels:
+      app: ingester
+  template:
+    metadata:
+      labels:
+        app: ingester
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: ingester
+          image: registry.gitlab.com/ondrej-group/k3s-gitops/telemetry:latest
+          command: ["python", "-m", "telemetry.ingester"]
+          ports:
+            - name: http
+              containerPort: 8000
+          env:
+            - name: REDIS_URL
+              value: redis://telemetry-redis-master.telemetry.svc.cluster.local:6379/0
+            - name: DB_HOST
+              valueFrom:
+                secretKeyRef:
+                  name: telemetry-db-conn
+                  key: host
+            - name: DB_PORT
+              valueFrom:
+                secretKeyRef:
+                  name: telemetry-db-conn
+                  key: port
+            - name: DB_NAME
+              valueFrom:
+                secretKeyRef:
+                  name: telemetry-db-conn
+                  key: name
+            - name: DB_USER
+              valueFrom:
+                secretKeyRef:
+                  name: telemetry-db-conn
+                  key: username
+            - name: DB_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: telemetry-db-conn
+                  key: password
+          resources:
+            requests:
+              cpu: 30m
+              memory: 48Mi
+            limits:
+              cpu: 200m
+              memory: 128Mi
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 5
+            timeoutSeconds: 5
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 15
+            timeoutSeconds: 5
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: ingester
+  namespace: telemetry
+spec:
+  selector:
+    app: ingester
+  ports:
+    - name: http
+      port: 8000
+      targetPort: http
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: worker
+  namespace: telemetry
+spec:
+  replicas: 1
+  revisionHistoryLimit: 2
+  selector:
+    matchLabels:
+      app: worker
+  template:
+    metadata:
+      labels:
+        app: worker
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: worker
+          image: registry.gitlab.com/ondrej-group/k3s-gitops/telemetry:latest
+          command: ["python", "-m", "telemetry.worker"]
+          env:
+            - name: REDIS_URL
+              value: redis://telemetry-redis-master.telemetry.svc.cluster.local:6379/0
+            - name: DB_HOST
+              valueFrom:
+                secretKeyRef:
+                  name: telemetry-db-conn
+                  key: host
+            - name: DB_PORT
+              valueFrom:
+                secretKeyRef:
+                  name: telemetry-db-conn
+                  key: port
+            - name: DB_NAME
+              valueFrom:
+                secretKeyRef:
+                  name: telemetry-db-conn
+                  key: name
+            - name: DB_USER
+              valueFrom:
+                secretKeyRef:
+                  name: telemetry-db-conn
+                  key: username
+            - name: DB_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: telemetry-db-conn
+                  key: password
+          resources:
+            requests:
+              cpu: 30m
+              memory: 48Mi
+            limits:
+              cpu: 200m
+              memory: 128Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: simulator-live
+  namespace: telemetry
+spec:
+  replicas: 1
+  revisionHistoryLimit: 2
+  selector:
+    matchLabels:
+      app: simulator-live
+  template:
+    metadata:
+      labels:
+        app: simulator-live
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: simulator
+          image: registry.gitlab.com/ondrej-group/k3s-gitops/telemetry:latest
+          command: ["python", "-m", "telemetry.simulator", "live", "--interval", "10"]
+          env:
+            - name: INGEST_URL
+              value: http://ingester.telemetry.svc.cluster.local:8000
+          resources:
+            requests:
+              cpu: 20m
+              memory: 32Mi
+            limits:
+              cpu: 200m
+              memory: 64Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: flows
+  namespace: telemetry
+spec:
+  replicas: 1
+  revisionHistoryLimit: 2
+  selector:
+    matchLabels:
+      app: flows
+  template:
+    metadata:
+      labels:
+        app: flows
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: flows
+          image: registry.gitlab.com/ondrej-group/k3s-gitops/telemetry:latest
+          command: ["python", "-m", "telemetry.flows"]
+          env:
+            - name: PREFECT_API_URL
+              value: http://prefect-server.telemetry.svc.cluster.local:4200/api
+            - name: REPORTS_DIR
+              value: /reports
+            - name: DB_HOST
+              valueFrom:
+                secretKeyRef:
+                  name: telemetry-db-conn
+                  key: host
+            - name: DB_PORT
+              valueFrom:
+                secretKeyRef:
+                  name: telemetry-db-conn
+                  key: port
+            - name: DB_NAME
+              valueFrom:
+                secretKeyRef:
+                  name: telemetry-db-conn
+                  key: name
+            - name: DB_USER
+              valueFrom:
+                secretKeyRef:
+                  name: telemetry-db-conn
+                  key: username
+            - name: DB_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: telemetry-db-conn
+                  key: password
+          resources:
+            requests:
+              cpu: 50m
+              memory: 96Mi
+            limits:
+              cpu: 300m
+              memory: 256Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+                - ALL
+          volumeMounts:
+            - name: reports
+              mountPath: /reports
+      volumes:
+        - name: reports
+          persistentVolumeClaim:
+            claimName: telemetry-reports

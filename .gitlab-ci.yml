@@ -19,6 +19,7 @@ variables:
   KUBERNETES_VERSION: "1.36.0"
   APP_VERSION: "1.1.0"
   LABOPS_VERSION: "0.3.0"
+  TELEMETRY_VERSION: "0.1.0"
 
 test-labops:
   stage: build
@@ -40,6 +41,21 @@ test-labops:
     - python manage.py makemigrations --check --dry-run
     - python manage.py test services.tests
     - python manage.py collectstatic --noinput
+
+test-telemetry:
+  stage: build
+  image: python:3.12-slim
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "web" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event" || $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+      changes:
+        - app/telemetry/**/*
+        - .gitlab-ci.yml
+    - when: never
+  script:
+    - python -m pip install --no-cache-dir -r app/telemetry/requirements.txt
+    - cd app/telemetry
+    - python -m pytest tests -q
 
 build-manifests:
   stage: build
@@ -212,6 +228,55 @@ build-labops-image:
       dotenv: build/labops-image.env
     paths:
       - build/labops-image.env
+    expire_in: 1 week
+
+build-telemetry-image:
+  stage: package
+  timeout: 10m
+  image: docker:28-cli
+  services:
+    - name: docker:28-dind
+      alias: docker
+      variables:
+        HEALTHCHECK_TCP_PORT: "2375"
+  variables:
+    DOCKER_HOST: tcp://docker:2375
+    DOCKER_TLS_CERTDIR: ""
+  needs:
+    - job: test-telemetry
+      artifacts: false
+    - job: validate-manifests
+      artifacts: false
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "web" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event" || $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+      changes:
+        - app/telemetry/**/*
+        - .gitlab-ci.yml
+    - when: never
+  script:
+    - IMAGE_REF="$CI_REGISTRY_IMAGE/telemetry:$CI_COMMIT_SHA"
+    - docker info
+    - docker build --pull --build-arg APP_VERSION="$TELEMETRY_VERSION" --build-arg VCS_REF="$CI_COMMIT_SHA" --tag "$IMAGE_REF" app/telemetry
+    - mkdir -p build
+    - |
+      docker run --rm --read-only --cap-drop ALL --security-opt no-new-privileges --tmpfs /tmp:rw,noexec,nosuid,size=32m --entrypoint python "$IMAGE_REF" -c "from telemetry.detect import SeriesStats; s=SeriesStats(); [s.update(x) for x in (1.0, 2.0, 3.0)]; assert s.count == 3; print('telemetry image smoke test passed')"
+    - |
+      if [ "$CI_COMMIT_BRANCH" = "$CI_DEFAULT_BRANCH" ]; then
+        set -o pipefail
+        printf '%s' "$CI_REGISTRY_PASSWORD" | docker login "$CI_REGISTRY" --username "$CI_REGISTRY_USER" --password-stdin
+        docker push "$IMAGE_REF" | tee build/telemetry-push.log
+        IMAGE_DIGEST=$(awk '/digest: sha256:/ {print $3; exit}' build/telemetry-push.log)
+        test -n "$IMAGE_DIGEST"
+        printf 'TELEMETRY_IMAGE_REF=%s@%s\n' "$IMAGE_REF" "$IMAGE_DIGEST" > build/telemetry-image.env
+      fi
+  after_script:
+    - docker logout "$CI_REGISTRY" >/dev/null 2>&1 || true
+  artifacts:
+    reports:
+      dotenv: build/telemetry-image.env
+    paths:
+      - build/telemetry-image.env
     expire_in: 1 week
 
 .vmware-integration:
