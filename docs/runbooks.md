@@ -70,6 +70,7 @@ Operational notes for every service in the LabOps catalog. Each section is linke
 - Backfill writes readings only: it runs no anomaly detection, so historical days have no rows in `anomalies` (only the live worker fills it). Inserts use `ON CONFLICT DO NOTHING`, so a re-run keeps existing rows; to replace the data, run `TRUNCATE readings, anomalies, reports` on the `telemetry` database first.
 - Anomalies: streaming z-score detection in the worker (threshold 3.5, at least 10 samples per series). The simulator injects short episodes (5 minutes, about 2 per series per day); recent detections: `kubectl -n telemetry exec deployment/ingester -- python -c "import urllib.request; print(urllib.request.urlopen('http://localhost:8000/anomalies').read().decode())"` (the image has no `curl`).
 - Live stream: the `simulator-live` deployment posts every 10 seconds.
+- Capacity: the nodes are small (`k3s-w1` has 1.2 GB RAM, no swap), so the telemetry Deployments roll out without surge (`maxSurge: 0`, the old pod stops first) and the stateless pods and the backfill Job prefer `k3s-w2`. `flows` stays on `k3s-w1` because the `telemetry-reports` local-path volume lives there. If a node starts thrashing (load average far above the CPU count, `NotReady`), suspend the `flux-system` Kustomization (Flux would restore the replicas), scale the telemetry Deployments to 0, let the node recover and bring them back one at a time.
 
 ## Prefect
 
@@ -77,3 +78,8 @@ Operational notes for every service in the LabOps catalog. Each section is linke
 - Server runs from the `prefecthq/prefect-server` chart with the `prefect` database in CNPG and the shared lab Redis.
 - The `flows` deployment serves the `telemetry-analytics` flow (schedule: 06:30 Europe/Prague) and writes daily reports to the `telemetry-reports` PVC.
 - If the UI shows no flow: check the `flows` pod logs, then restart it to re-register the deployment.
+
+## Nodes
+
+- Sizing: `k3s-cp` 2.2 GB, `k3s-w1` 1.2 GB and `k3s-w2` 2.2 GB RAM, no swap. A node that runs out of memory thrashes on its page cache (load average far above the CPU count) and goes `NotReady`; check `kubectl top nodes` before adding workloads.
+- Transparent huge pages are set to `madvise` on all nodes through `/etc/tmpfiles.d/transparent-hugepage.conf` (`w /sys/kernel/mm/transparent_hugepage/enabled - - - - madvise`). This is configured on the hosts, not by GitOps: repeat it on a rebuilt node and apply it with `sudo systemd-tmpfiles --create`.
