@@ -68,7 +68,7 @@ class ClusterClient:
                     continue
                 workloads.append(
                     {
-                        "kind": item["kind"],
+                        "kind": item.get("kind") or resource,
                         "name": item["metadata"]["name"],
                         "desired": desired,
                         "ready": _pick(item, replica_fields[1]) or 0,
