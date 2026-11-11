@@ -78,3 +78,8 @@ Operational notes for every service in the LabOps catalog. Each section is linke
 - Server runs from the `prefecthq/prefect-server` chart with the `prefect` database in CNPG and the shared lab Redis.
 - The `flows` deployment serves the `telemetry-analytics` flow (schedule: 06:30 Europe/Prague) and writes daily reports to the `telemetry-reports` PVC.
 - If the UI shows no flow: check the `flows` pod logs, then restart it to re-register the deployment.
+
+## Nodes
+
+- Sizing: `k3s-cp` 2.2 GB, `k3s-w1` 1.2 GB and `k3s-w2` 2.2 GB RAM, no swap. A node that runs out of memory thrashes on its page cache (load average far above the CPU count) and goes `NotReady`; check `kubectl top nodes` before adding workloads.
+- Transparent huge pages are set to `madvise` on all nodes through `/etc/tmpfiles.d/transparent-hugepage.conf` (`w /sys/kernel/mm/transparent_hugepage/enabled - - - - madvise`). This is configured on the hosts, not by GitOps: repeat it on a rebuilt node and apply it with `sudo systemd-tmpfiles --create`.
