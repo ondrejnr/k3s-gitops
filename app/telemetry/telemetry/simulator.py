@@ -20,7 +20,8 @@ METRICS = [
     ("pressure", "hPa"),
 ]
 
-ANOMALY_CHANCE = 0.0015
+LIVE_INTERVAL_S = 10
+ANOMALIES_PER_DAY = 2.0
 ANOMALY_DURATION_S = 300
 
 
@@ -54,15 +55,28 @@ def _anomaly_offset(metric):
     return 0.0
 
 
-def generate_points_at(ts, rng, anomaly_state):
+def _start_chance(interval_s):
+    return ANOMALIES_PER_DAY * interval_s / 86400.0
+
+
+def generate_points_at(ts, rng, anomaly_state, interval_s=LIVE_INTERVAL_S):
+    """Generate one point per series; anomaly_state maps a series to when its anomaly ends."""
+    start_chance = _start_chance(interval_s)
     points = []
     for sensor in SENSORS:
         for metric, unit in METRICS:
             value = sample_value(sensor, metric, ts, rng)
             key = (sensor, metric)
-            if key not in anomaly_state and rng.random() < ANOMALY_CHANCE:
-                anomaly_state[key] = ANOMALY_DURATION_S
-            if anomaly_state.get(key, 0) > 0:
+            # Always draw, so the random stream does not depend on the anomaly state.
+            roll = rng.random()
+            ends_at = anomaly_state.get(key)
+            if ends_at is not None and ts >= ends_at:
+                del anomaly_state[key]
+                ends_at = None
+            if ends_at is None and roll < start_chance:
+                ends_at = ts + dt.timedelta(seconds=ANOMALY_DURATION_S)
+                anomaly_state[key] = ends_at
+            if ends_at is not None:
                 value += _anomaly_offset(metric)
             points.append(
                 {
@@ -91,7 +105,7 @@ def backfill(days, interval_s, seed=7):
         rows = []
         t = cursor
         while t < segment_end:
-            for point in generate_points_at(t, rng, anomaly_state):
+            for point in generate_points_at(t, rng, anomaly_state, interval_s):
                 rows.append((t, point["sensor_id"], point["metric"], point["value"], point["unit"]))
             t += dt.timedelta(seconds=interval_s)
         db.insert_batch(conn, rows)
@@ -109,7 +123,7 @@ def live(interval_s):
     with httpx.Client(timeout=10) as client:
         while True:
             ts = dt.datetime.now(dt.timezone.utc)
-            points = generate_points_at(ts, rng, anomaly_state)
+            points = generate_points_at(ts, rng, anomaly_state, interval_s)
             response = client.post(f"{config.INGEST_URL}/ingest", json={"points": points})
             response.raise_for_status()
             print(f"sent {len(points)} points at {ts:%H:%M:%S} UTC", flush=True)
@@ -123,7 +137,7 @@ def main():
     back.add_argument("--days", type=int, default=30)
     back.add_argument("--interval", type=int, default=60)
     live_parser = sub.add_parser("live", help="stream live data into the ingester")
-    live_parser.add_argument("--interval", type=int, default=10)
+    live_parser.add_argument("--interval", type=int, default=LIVE_INTERVAL_S)
     args = parser.parse_args()
     if args.command == "backfill":
         backfill(args.days, args.interval)
