@@ -6,6 +6,12 @@ metadata:
 spec:
   replicas: 1
   revisionHistoryLimit: 2
+  # No surge: k3s-w1 has only 1.2 GB RAM and doubled pods during a rollout made it thrash.
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 0
+      maxUnavailable: 1
   selector:
     matchLabels:
       app: ingester
@@ -15,6 +21,16 @@ spec:
         app: ingester
     spec:
       automountServiceAccountToken: false
+      affinity:
+        nodeAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - weight: 100
+              preference:
+                matchExpressions:
+                  - key: kubernetes.io/hostname
+                    operator: In
+                    values:
+                      - k3s-w2
       imagePullSecrets:
         - name: gitlab-registry
       securityContext:
@@ -105,6 +121,11 @@ metadata:
 spec:
   replicas: 1
   revisionHistoryLimit: 2
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 0
+      maxUnavailable: 1
   selector:
     matchLabels:
       app: worker
@@ -114,6 +135,16 @@ spec:
         app: worker
     spec:
       automountServiceAccountToken: false
+      affinity:
+        nodeAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - weight: 100
+              preference:
+                matchExpressions:
+                  - key: kubernetes.io/hostname
+                    operator: In
+                    values:
+                      - k3s-w2
       imagePullSecrets:
         - name: gitlab-registry
       securityContext:
@@ -176,6 +207,11 @@ metadata:
 spec:
   replicas: 1
   revisionHistoryLimit: 2
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 0
+      maxUnavailable: 1
   selector:
     matchLabels:
       app: simulator-live
@@ -185,6 +221,16 @@ spec:
         app: simulator-live
     spec:
       automountServiceAccountToken: false
+      affinity:
+        nodeAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - weight: 100
+              preference:
+                matchExpressions:
+                  - key: kubernetes.io/hostname
+                    operator: In
+                    values:
+                      - k3s-w2
       imagePullSecrets:
         - name: gitlab-registry
       securityContext:
@@ -222,6 +268,12 @@ metadata:
 spec:
   replicas: 1
   revisionHistoryLimit: 2
+  # The telemetry-reports local-path volume lives on k3s-w1, so this pod is pinned there by the volume.
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 0
+      maxUnavailable: 1
   selector:
     matchLabels:
       app: flows
@@ -319,6 +371,16 @@ spec:
         spec:
           restartPolicy: Never
           automountServiceAccountToken: false
+          affinity:
+            nodeAffinity:
+              preferredDuringSchedulingIgnoredDuringExecution:
+                - weight: 100
+                  preference:
+                    matchExpressions:
+                      - key: kubernetes.io/hostname
+                        operator: In
+                        values:
+                          - k3s-w2
           imagePullSecrets:
             - name: gitlab-registry
           securityContext:
