@@ -6,3 +6,5 @@ resources:
   - semaphore-db.yaml
   - labops-db.yaml
   - authentik-db.yaml
+  - telemetry-db.yaml
+  - prefect-db.yaml

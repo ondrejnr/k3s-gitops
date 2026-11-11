@@ -1,0 +1,29 @@
+apiVersion: postgresql.cnpg.io/v1
+kind: DatabaseRole
+metadata:
+  name: telemetry
+  namespace: postgres-lab
+  annotations:
+    kustomize.toolkit.fluxcd.io/prune: disabled
+spec:
+  name: telemetry
+  cluster:
+    name: pg-ha-lab
+  login: true
+  connectionLimit: 20
+  passwordSecret:
+    name: telemetry-db-auth
+---
+apiVersion: postgresql.cnpg.io/v1
+kind: Database
+metadata:
+  name: telemetry
+  namespace: postgres-lab
+  annotations:
+    kustomize.toolkit.fluxcd.io/prune: disabled
+spec:
+  name: telemetry
+  owner: telemetry
+  cluster:
+    name: pg-ha-lab
+  databaseReclaimPolicy: retain
