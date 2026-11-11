@@ -2,6 +2,7 @@ import datetime as dt
 import os
 
 from prefect import flow, get_run_logger, task
+from prefect.schedules import Cron
 
 from . import config, db
 
@@ -83,6 +84,5 @@ def analytics():
 if __name__ == "__main__":
     analytics.serve(
         name="telemetry-analytics",
-        cron="30 6 * * *",
-        timezone="Europe/Prague",
+        schedules=[Cron("30 6 * * *", timezone="Europe/Prague")],
     )
