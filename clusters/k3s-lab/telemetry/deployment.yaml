@@ -25,7 +25,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: ingester
-          image: registry.gitlab.com/ondrej-group/k3s-gitops/telemetry:6c0d651125ab339f2a7804a505f21c8638e83c46@sha256:ee3915b50d002bd3bd1e5773b7557236869c7836d1b2fa4e207774aa629e4f70
+          image: registry.gitlab.com/ondrej-group/k3s-gitops/telemetry:59190632dd47a234039bbc4d2afae314518defd7@sha256:569a5bc3e50387edcab3fc458b4ae658a4ad5785134dd17872f6b2053bc6f9fe
           command: ["python", "-m", "telemetry.ingester"]
           ports:
             - name: http
@@ -124,7 +124,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: worker
-          image: registry.gitlab.com/ondrej-group/k3s-gitops/telemetry:6c0d651125ab339f2a7804a505f21c8638e83c46@sha256:ee3915b50d002bd3bd1e5773b7557236869c7836d1b2fa4e207774aa629e4f70
+          image: registry.gitlab.com/ondrej-group/k3s-gitops/telemetry:59190632dd47a234039bbc4d2afae314518defd7@sha256:569a5bc3e50387edcab3fc458b4ae658a4ad5785134dd17872f6b2053bc6f9fe
           command: ["python", "-m", "telemetry.worker"]
           env:
             - name: REDIS_URL
@@ -195,7 +195,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: simulator
-          image: registry.gitlab.com/ondrej-group/k3s-gitops/telemetry:6c0d651125ab339f2a7804a505f21c8638e83c46@sha256:ee3915b50d002bd3bd1e5773b7557236869c7836d1b2fa4e207774aa629e4f70
+          image: registry.gitlab.com/ondrej-group/k3s-gitops/telemetry:59190632dd47a234039bbc4d2afae314518defd7@sha256:569a5bc3e50387edcab3fc458b4ae658a4ad5785134dd17872f6b2053bc6f9fe
           command: ["python", "-m", "telemetry.simulator", "live", "--interval", "10"]
           env:
             - name: INGEST_URL
@@ -242,7 +242,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: flows
-          image: registry.gitlab.com/ondrej-group/k3s-gitops/telemetry:6c0d651125ab339f2a7804a505f21c8638e83c46@sha256:ee3915b50d002bd3bd1e5773b7557236869c7836d1b2fa4e207774aa629e4f70
+          image: registry.gitlab.com/ondrej-group/k3s-gitops/telemetry:59190632dd47a234039bbc4d2afae314518defd7@sha256:569a5bc3e50387edcab3fc458b4ae658a4ad5785134dd17872f6b2053bc6f9fe
           command: ["python", "-m", "telemetry.flows"]
           env:
             - name: PREFECT_API_URL
@@ -293,3 +293,80 @@ spec:
         - name: reports
           persistentVolumeClaim:
             claimName: telemetry-reports
+---
+# Suspended on purpose: start a run with
+#   kubectl -n telemetry create job --from=cronjob/telemetry-backfill telemetry-backfill-manual
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: telemetry-backfill
+  namespace: telemetry
+spec:
+  schedule: "0 0 1 1 *"
+  suspend: true
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 1
+  jobTemplate:
+    spec:
+      backoffLimit: 0
+      activeDeadlineSeconds: 1800
+      ttlSecondsAfterFinished: 3600
+      template:
+        metadata:
+          labels:
+            app: telemetry-backfill
+        spec:
+          restartPolicy: Never
+          automountServiceAccountToken: false
+          imagePullSecrets:
+            - name: gitlab-registry
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 10001
+            runAsGroup: 10001
+            seccompProfile:
+              type: RuntimeDefault
+          containers:
+            - name: backfill
+              image: registry.gitlab.com/ondrej-group/k3s-gitops/telemetry:59190632dd47a234039bbc4d2afae314518defd7@sha256:569a5bc3e50387edcab3fc458b4ae658a4ad5785134dd17872f6b2053bc6f9fe
+              command: ["python", "-m", "telemetry.simulator", "backfill", "--days", "30"]
+              env:
+                - name: DB_HOST
+                  valueFrom:
+                    secretKeyRef:
+                      name: telemetry-db-conn
+                      key: host
+                - name: DB_PORT
+                  valueFrom:
+                    secretKeyRef:
+                      name: telemetry-db-conn
+                      key: port
+                - name: DB_NAME
+                  valueFrom:
+                    secretKeyRef:
+                      name: telemetry-db-conn
+                      key: name
+                - name: DB_USER
+                  valueFrom:
+                    secretKeyRef:
+                      name: telemetry-db-conn
+                      key: username
+                - name: DB_PASSWORD
+                  valueFrom:
+                    secretKeyRef:
+                      name: telemetry-db-conn
+                      key: password
+              resources:
+                requests:
+                  cpu: 50m
+                  memory: 64Mi
+                limits:
+                  cpu: 300m
+                  memory: 256Mi
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities:
+                  drop:
+                    - ALL
