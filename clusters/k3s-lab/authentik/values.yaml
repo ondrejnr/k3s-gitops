@@ -71,8 +71,16 @@ worker:
     rollingUpdate:
       maxSurge: 0
       maxUnavailable: 1
-  nodeSelector:
-    kubernetes.io/hostname: k3s-w2
+  affinity:
+    nodeAffinity:
+      preferredDuringSchedulingIgnoredDuringExecution:
+        - weight: 100
+          preference:
+            matchExpressions:
+              - key: kubernetes.io/hostname
+                operator: In
+                values:
+                  - k3s-w1
   startupProbe:
     failureThreshold: 180
     timeoutSeconds: 10
