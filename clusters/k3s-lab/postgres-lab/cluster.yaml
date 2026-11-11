@@ -15,6 +15,12 @@ spec:
       owner: app
   imageName: ghcr.io/cloudnative-pg/postgresql:18.6-system-trixie
   instances: 3
+  probes:
+    liveness:
+      timeoutSeconds: 15
+      isolationCheck:
+        connectionTimeout: 10000
+        requestTimeout: 10000
   resources:
     limits:
       cpu: 500m
