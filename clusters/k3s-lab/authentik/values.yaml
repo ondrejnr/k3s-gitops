@@ -40,7 +40,7 @@ server:
     timeoutSeconds: 5
   livenessProbe:
     failureThreshold: 6
-    timeoutSeconds: 10
+    timeoutSeconds: 20
   readinessProbe:
     timeoutSeconds: 10
   resources:
@@ -86,7 +86,7 @@ worker:
     timeoutSeconds: 10
   livenessProbe:
     failureThreshold: 6
-    timeoutSeconds: 10
+    timeoutSeconds: 20
   readinessProbe:
     timeoutSeconds: 10
   resources:
