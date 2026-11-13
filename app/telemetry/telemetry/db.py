@@ -79,6 +79,33 @@ def insert_batch(conn, rows):
         )
 
 
+INSERT_NEW_READINGS_SQL = """
+WITH input AS (
+    SELECT *
+    FROM unnest(%s::timestamptz[], %s::text[], %s::text[], %s::float8[], %s::text[])
+        WITH ORDINALITY AS r(ts, sensor_id, metric, value, unit, idx)
+), inserted AS (
+    INSERT INTO readings (ts, sensor_id, metric, value, unit)
+    SELECT ts, sensor_id, metric, value, unit FROM input ORDER BY idx
+    ON CONFLICT (ts, sensor_id, metric) DO NOTHING
+    RETURNING ts, sensor_id, metric
+)
+SELECT min(input.idx)
+FROM input JOIN inserted USING (ts, sensor_id, metric)
+GROUP BY input.ts, input.sensor_id, input.metric
+"""
+
+
+def insert_new_readings(conn, rows):
+    """Insert readings and return the 0-based positions of rows that were not stored before."""
+    if not rows:
+        return set()
+    columns = [list(column) for column in zip(*rows)]
+    with conn.cursor() as cur:
+        cur.execute(INSERT_NEW_READINGS_SQL, columns)
+        return {idx - 1 for (idx,) in cur.fetchall()}
+
+
 def insert_anomalies(conn, rows):
     with conn.cursor() as cur:
         cur.executemany(
