@@ -298,7 +298,7 @@ spec:
           command: ["python", "-m", "telemetry.flows"]
           env:
             - name: PREFECT_API_URL
-              value: http://prefect-server.telemetry.svc.cluster.local:4200/api
+              value: http://prefect-server.telemetry.svc.cluster.local:4200/prefect/api
             - name: REPORTS_DIR
               value: /reports
             - name: DB_HOST
