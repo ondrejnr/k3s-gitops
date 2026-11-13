@@ -31,8 +31,14 @@ spec:
       portSecretKey: port
       nameSecretKey: name
     server:
+      # Served under /prefect on the node IP like the other apps, so no DNS name is needed:
+      # the home router returns no address for nip.io names that point to private IPs.
+      apiBasePath: /prefect/api
+      env:
+        - name: PREFECT_SERVER_UI_SERVE_BASE
+          value: /prefect
       uiConfig:
-        prefectUiApiUrl: http://prefect.192.168.93.10.nip.io/api
+        prefectUiApiUrl: https://192.168.93.10/prefect/api
       resources:
         requests:
           cpu: 50m

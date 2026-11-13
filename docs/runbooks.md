@@ -75,7 +75,7 @@ Operational notes for every service in the LabOps catalog. Each section is linke
 
 ## Prefect
 
-- UI: `http://prefect.192.168.93.10.nip.io/`
+- UI: `https://192.168.93.10/prefect/` (API under `/prefect/api`, in the cluster `http://prefect-server.telemetry.svc.cluster.local:4200/prefect/api`). It is served under a path of the node IP like the other apps because the home router (`192.168.0.1`) returns no address for `nip.io` names that point to a private IP, so the former `http://prefect.192.168.93.10.nip.io/` only worked with a public resolver.
 - Server runs from the `prefecthq/prefect-server` chart with the `prefect` database in CNPG and the shared lab Redis.
 - The `flows` deployment serves the `telemetry-analytics` flow (schedule: 06:30 Europe/Prague) and writes daily reports to the `telemetry-reports` PVC.
 - If the UI shows no flow: check the `flows` pod logs, then restart it to re-register the deployment.
