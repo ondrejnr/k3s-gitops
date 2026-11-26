@@ -1,0 +1,76 @@
+# Every open merge request with the GitLab label "preview" gets its own copy of
+# the demo app at http://192.168.93.10/preview/mr-<id>/, built from the MR's
+# head commit. Closing or merging the MR removes the copy.
+apiVersion: fluxcd.controlplane.io/v1
+kind: ResourceSetInputProvider
+metadata:
+  name: demo-merge-requests
+  namespace: preview
+  annotations:
+    # GitLab cannot reach the NAT-ed cluster with webhooks, so poll.
+    fluxcd.controlplane.io/reconcileEvery: "3m"
+spec:
+  type: GitLabMergeRequest
+  url: https://gitlab.com/ondrej-group/k3s-gitops
+  secretRef:
+    name: gitlab-token
+  filter:
+    limit: 5
+    labels:
+      - preview
+---
+apiVersion: fluxcd.controlplane.io/v1
+kind: ResourceSet
+metadata:
+  name: demo-previews
+  namespace: preview
+spec:
+  serviceAccountName: flux
+  inputsFrom:
+    - apiVersion: fluxcd.controlplane.io/v1
+      kind: ResourceSetInputProvider
+      name: demo-merge-requests
+  resources:
+    - apiVersion: source.toolkit.fluxcd.io/v1
+      kind: GitRepository
+      metadata:
+        name: demo-mr-<< inputs.id >>
+        namespace: preview
+      spec:
+        interval: 1h0m0s
+        url: https://gitlab.com/ondrej-group/k3s-gitops.git
+        ref:
+          branch: << inputs.branch | quote >>
+          commit: << inputs.sha >>
+        secretRef:
+          name: gitlab-token
+        sparseCheckout:
+          - deploy/preview/demo
+    - apiVersion: kustomize.toolkit.fluxcd.io/v1
+      kind: Kustomization
+      metadata:
+        name: demo-mr-<< inputs.id >>
+        namespace: preview
+        annotations:
+          event.toolkit.fluxcd.io/change_request: << inputs.id | quote >>
+          event.toolkit.fluxcd.io/commit: << inputs.sha | quote >>
+          event.toolkit.fluxcd.io/preview-url: "http://192.168.93.10/preview/mr-<< inputs.id >>/"
+          event.toolkit.fluxcd.io/branch: << inputs.branch | quote >>
+          event.toolkit.fluxcd.io/author: << inputs.author | quote >>
+      spec:
+        serviceAccountName: flux
+        interval: 10m0s
+        # CI may still be building the image when the preview is created.
+        retryInterval: 2m0s
+        timeout: 5m0s
+        prune: true
+        wait: true
+        targetNamespace: preview
+        path: ./deploy/preview/demo
+        sourceRef:
+          kind: GitRepository
+          name: demo-mr-<< inputs.id >>
+        postBuild:
+          substitute:
+            MR_ID: << inputs.id | quote >>
+            COMMIT_SHA: << inputs.sha | quote >>

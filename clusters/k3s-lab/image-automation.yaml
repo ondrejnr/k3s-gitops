@@ -1,0 +1,148 @@
+# Image automation: CI publishes main-<pipeline IID>-<short SHA> tags, Flux picks
+# the newest one per app and opens a merge request that updates the
+# {"$imagepolicy": ...} markers in clusters/k3s-lab. GitLab merges it after
+# its pipeline passes; Flux then deploys the digest-pinned image.
+#
+# ImageRepositories live next to the apps so they can use the existing
+# gitlab-registry pull secrets; ImagePolicies must share the automation's
+# namespace, so they reference the repositories across namespaces.
+apiVersion: image.toolkit.fluxcd.io/v1
+kind: ImageRepository
+metadata:
+  name: demo
+  namespace: demo
+spec:
+  image: registry.gitlab.com/ondrej-group/k3s-gitops/demo
+  interval: 3m0s
+  secretRef:
+    name: gitlab-registry
+  # Commit-SHA tags are only used by merge request previews.
+  exclusionList:
+    - '^[0-9a-f]{40}$'
+  accessFrom:
+    namespaceSelectors:
+      - matchLabels:
+          kubernetes.io/metadata.name: flux-system
+---
+apiVersion: image.toolkit.fluxcd.io/v1
+kind: ImageRepository
+metadata:
+  name: labops
+  namespace: labops
+spec:
+  image: registry.gitlab.com/ondrej-group/k3s-gitops/labops
+  interval: 3m0s
+  secretRef:
+    name: gitlab-registry
+  exclusionList:
+    - '^[0-9a-f]{40}$'
+  accessFrom:
+    namespaceSelectors:
+      - matchLabels:
+          kubernetes.io/metadata.name: flux-system
+---
+apiVersion: image.toolkit.fluxcd.io/v1
+kind: ImageRepository
+metadata:
+  name: telemetry
+  namespace: telemetry
+spec:
+  image: registry.gitlab.com/ondrej-group/k3s-gitops/telemetry
+  interval: 3m0s
+  secretRef:
+    name: gitlab-registry
+  exclusionList:
+    - '^[0-9a-f]{40}$'
+  accessFrom:
+    namespaceSelectors:
+      - matchLabels:
+          kubernetes.io/metadata.name: flux-system
+---
+apiVersion: image.toolkit.fluxcd.io/v1
+kind: ImagePolicy
+metadata:
+  name: demo
+  namespace: flux-system
+spec:
+  imageRepositoryRef:
+    name: demo
+    namespace: demo
+  filterTags:
+    pattern: '^main-(?P<pipeline>[0-9]+)-[0-9a-f]+$'
+    extract: '$pipeline'
+  policy:
+    numerical:
+      order: asc
+  digestReflectionPolicy: IfNotPresent
+---
+apiVersion: image.toolkit.fluxcd.io/v1
+kind: ImagePolicy
+metadata:
+  name: labops
+  namespace: flux-system
+spec:
+  imageRepositoryRef:
+    name: labops
+    namespace: labops
+  filterTags:
+    pattern: '^main-(?P<pipeline>[0-9]+)-[0-9a-f]+$'
+    extract: '$pipeline'
+  policy:
+    numerical:
+      order: asc
+  digestReflectionPolicy: IfNotPresent
+---
+apiVersion: image.toolkit.fluxcd.io/v1
+kind: ImagePolicy
+metadata:
+  name: telemetry
+  namespace: flux-system
+spec:
+  imageRepositoryRef:
+    name: telemetry
+    namespace: telemetry
+  filterTags:
+    pattern: '^main-(?P<pipeline>[0-9]+)-[0-9a-f]+$'
+    extract: '$pipeline'
+  policy:
+    numerical:
+      order: asc
+  digestReflectionPolicy: IfNotPresent
+---
+apiVersion: image.toolkit.fluxcd.io/v1
+kind: ImageUpdateAutomation
+metadata:
+  name: k3s-lab
+  namespace: flux-system
+spec:
+  # Long enough for the merge request pipeline to finish before the next run
+  # rewrites the branch; new images trigger a run immediately anyway.
+  interval: 10m0s
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+  git:
+    checkout:
+      ref:
+        branch: main
+    commit:
+      author:
+        name: fluxcdbot
+        email: fluxcdbot@k3s-lab.local
+      messageTemplate: |
+        chore(images): update app images
+
+        {{ range $_, $change := .Changed.Changes -}}
+        - {{ $change.OldValue }} -> {{ $change.NewValue }}
+        {{ end -}}
+    push:
+      branch: flux/image-updates
+      options:
+        merge_request.create: ""
+        merge_request.target: main
+        merge_request.title: "chore(images): update app images"
+        merge_request.merge_when_pipeline_succeeds: ""
+        merge_request.remove_source_branch: ""
+  update:
+    path: ./clusters/k3s-lab
+    strategy: Setters

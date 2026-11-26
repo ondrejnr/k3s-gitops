@@ -1,0 +1,28 @@
+# The lab nodes have little memory; cap what open merge requests can use.
+apiVersion: v1
+kind: ResourceQuota
+metadata:
+  name: preview
+  namespace: preview
+spec:
+  hard:
+    pods: "6"
+    requests.cpu: 300m
+    requests.memory: 256Mi
+    limits.cpu: "1"
+    limits.memory: 512Mi
+---
+apiVersion: v1
+kind: LimitRange
+metadata:
+  name: preview
+  namespace: preview
+spec:
+  limits:
+    - type: Container
+      defaultRequest:
+        cpu: 10m
+        memory: 32Mi
+      default:
+        cpu: 100m
+        memory: 64Mi

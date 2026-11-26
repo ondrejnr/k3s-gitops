@@ -1,0 +1,10 @@
+# Rendered per merge request by the preview ResourceSet
+# (clusters/k3s-lab/previews/merge-requests.yaml); Flux substitutes ${MR_ID}
+# and ${COMMIT_SHA}. CI pushes the demo image tagged with the MR head commit.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: preview
+resources:
+  - deployment.yaml
+  - service.yaml
+  - ingress.yaml

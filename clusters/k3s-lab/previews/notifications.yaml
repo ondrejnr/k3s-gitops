@@ -1,0 +1,49 @@
+# Preview results go back to the merge request: one comment that Flux keeps
+# updated, plus a commit status on the MR head commit.
+apiVersion: notification.toolkit.fluxcd.io/v1beta3
+kind: Provider
+metadata:
+  name: gitlab-mr-comment
+  namespace: preview
+spec:
+  type: gitlabmergerequestcomment
+  address: https://gitlab.com/ondrej-group/k3s-gitops
+  secretRef:
+    name: gitlab-token
+---
+apiVersion: notification.toolkit.fluxcd.io/v1beta3
+kind: Alert
+metadata:
+  name: gitlab-mr-comment
+  namespace: preview
+spec:
+  providerRef:
+    name: gitlab-mr-comment
+  eventSeverity: info
+  eventSources:
+    - kind: Kustomization
+      name: '*'
+---
+apiVersion: notification.toolkit.fluxcd.io/v1beta3
+kind: Provider
+metadata:
+  name: gitlab-status
+  namespace: preview
+spec:
+  type: gitlab
+  address: https://gitlab.com/ondrej-group/k3s-gitops
+  secretRef:
+    name: gitlab-token
+---
+apiVersion: notification.toolkit.fluxcd.io/v1beta3
+kind: Alert
+metadata:
+  name: gitlab-status
+  namespace: preview
+spec:
+  providerRef:
+    name: gitlab-status
+  eventSeverity: info
+  eventSources:
+    - kind: Kustomization
+      name: '*'

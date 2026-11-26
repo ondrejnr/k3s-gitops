@@ -64,7 +64,7 @@ build-manifests:
     entrypoint: [""]
   script:
     - mkdir -p build
-    - flux install --export --version=v2.9.6 --components=source-controller,kustomize-controller,helm-controller > build/flux-components.yaml
+    - flux install --export --version=v2.9.6 --components=source-controller,kustomize-controller,helm-controller,notification-controller --components-extra=image-reflector-controller,image-automation-controller > build/flux-components.yaml
     - diff -u clusters/k3s-lab/flux-system/gotk-components.yaml build/flux-components.yaml
     - kubectl kustomize clusters/k3s-lab > build/manifests.yaml
     - kubectl kustomize clusters/k3s-lab/authentik > build/authentik.yaml
@@ -82,15 +82,25 @@ build-manifests:
       fi
     - kubectl kustomize clusters/k3s-lab/cnpg-operator > build/cnpg-operator.yaml
     - kubectl kustomize clusters/k3s-lab/postgres-lab > build/postgres-lab.yaml
+    - kubectl kustomize clusters/k3s-lab/flux-operator > build/flux-operator.yaml
+    - kubectl kustomize clusters/k3s-lab/previews > build/previews.yaml
+    - kubectl kustomize deploy/preview/demo > build/preview-demo-template.yaml
+    - MR_ID=1 COMMIT_SHA=0123456789abcdef0123456789abcdef01234567 flux envsubst --strict < build/preview-demo-template.yaml > build/preview-demo.yaml
+    - grep -q 'demo:0123456789abcdef0123456789abcdef01234567$' build/preview-demo.yaml
     - printf '\n---\n' >> build/manifests.yaml
     - cat build/cnpg-operator.yaml >> build/manifests.yaml
     - printf '\n---\n' >> build/manifests.yaml
     - cat build/postgres-lab.yaml >> build/manifests.yaml
+    - printf '\n---\n' >> build/manifests.yaml
+    - cat build/flux-operator.yaml >> build/manifests.yaml
+    - printf '\n---\n' >> build/manifests.yaml
+    - cat build/previews.yaml >> build/manifests.yaml
     - test -s build/manifests.yaml
   artifacts:
     paths:
       - build/manifests.yaml
       - build/authentik.yaml
+      - build/preview-demo.yaml
       - build/ephemeral.yaml
       - build/ephemeral-bootstrap.yaml
       - build/ephemeral-semaphore-bootstrap.yaml
@@ -117,6 +127,7 @@ validate-manifests:
       -schema-location 'https://raw.githubusercontent.com/datreeio/CRDs-catalog/main/{{ .Group }}/{{ .ResourceKind }}_{{ .ResourceAPIVersion }}.json'
       build/manifests.yaml
       build/authentik.yaml
+      build/preview-demo.yaml
       build/ephemeral.yaml
       build/ephemeral-bootstrap.yaml
       build/ephemeral-semaphore-bootstrap.yaml
@@ -140,12 +151,15 @@ build-image:
       artifacts: false
   rules:
     - if: '$CI_PIPELINE_SOURCE == "web" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+    # Merge request previews need an image for every commit of a labelled MR.
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event" && $CI_MERGE_REQUEST_LABELS =~ /(^|,)preview(,|$)/'
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event" || $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
       changes:
         - app/**/*
         - .gitlab-ci.yml
   script:
     - IMAGE_REF="$CI_REGISTRY_IMAGE/demo:$CI_COMMIT_SHA"
+    - RELEASE_REF="$CI_REGISTRY_IMAGE/demo:main-$CI_PIPELINE_IID-$CI_COMMIT_SHORT_SHA"
     - docker info
     - docker build --pull --build-arg APP_VERSION="$APP_VERSION" --build-arg VCS_REF="$CI_COMMIT_SHA" --tag "$IMAGE_REF" app
     - |
@@ -169,6 +183,12 @@ build-image:
       NODE
     - |
       if [ "$CI_COMMIT_BRANCH" = "$CI_DEFAULT_BRANCH" ]; then
+        printf '%s' "$CI_REGISTRY_PASSWORD" | docker login "$CI_REGISTRY" --username "$CI_REGISTRY_USER" --password-stdin
+        docker push "$IMAGE_REF"
+        # Flux image automation deploys the newest main-<pipeline IID>-* tag.
+        docker tag "$IMAGE_REF" "$RELEASE_REF"
+        docker push "$RELEASE_REF"
+      elif printf ',%s,' "$CI_MERGE_REQUEST_LABELS" | grep -q ',preview,'; then
         printf '%s' "$CI_REGISTRY_PASSWORD" | docker login "$CI_REGISTRY" --username "$CI_REGISTRY_USER" --password-stdin
         docker push "$IMAGE_REF"
       fi
@@ -207,6 +227,7 @@ build-labops-image:
     - when: never
   script:
     - IMAGE_REF="$CI_REGISTRY_IMAGE/labops:$CI_COMMIT_SHA"
+    - RELEASE_REF="$CI_REGISTRY_IMAGE/labops:main-$CI_PIPELINE_IID-$CI_COMMIT_SHORT_SHA"
     - docker info
     - docker build --pull --build-arg APP_VERSION="$LABOPS_VERSION" --build-arg VCS_REF="$CI_COMMIT_SHA" --tag "$IMAGE_REF" app/labops
     - mkdir -p build
@@ -219,6 +240,8 @@ build-labops-image:
         docker push "$IMAGE_REF" | tee build/labops-push.log
         IMAGE_DIGEST=$(awk '/digest: sha256:/ {print $3; exit}' build/labops-push.log)
         test -n "$IMAGE_DIGEST"
+        docker tag "$IMAGE_REF" "$RELEASE_REF"
+        docker push "$RELEASE_REF"
         printf 'LABOPS_IMAGE_REF=%s@%s\n' "$IMAGE_REF" "$IMAGE_DIGEST" > build/labops-image.env
       fi
   after_script:
@@ -256,6 +279,7 @@ build-telemetry-image:
     - when: never
   script:
     - IMAGE_REF="$CI_REGISTRY_IMAGE/telemetry:$CI_COMMIT_SHA"
+    - RELEASE_REF="$CI_REGISTRY_IMAGE/telemetry:main-$CI_PIPELINE_IID-$CI_COMMIT_SHORT_SHA"
     - docker info
     - docker build --pull --build-arg APP_VERSION="$TELEMETRY_VERSION" --build-arg VCS_REF="$CI_COMMIT_SHA" --tag "$IMAGE_REF" app/telemetry
     - mkdir -p build
@@ -268,6 +292,8 @@ build-telemetry-image:
         docker push "$IMAGE_REF" | tee build/telemetry-push.log
         IMAGE_DIGEST=$(awk '/digest: sha256:/ {print $3; exit}' build/telemetry-push.log)
         test -n "$IMAGE_DIGEST"
+        docker tag "$IMAGE_REF" "$RELEASE_REF"
+        docker push "$RELEASE_REF"
         printf 'TELEMETRY_IMAGE_REF=%s@%s\n' "$IMAGE_REF" "$IMAGE_DIGEST" > build/telemetry-image.env
       fi
   after_script:

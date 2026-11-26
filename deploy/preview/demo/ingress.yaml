@@ -1,0 +1,21 @@
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: demo-mr-${MR_ID}
+  labels:
+    app.kubernetes.io/name: demo-preview
+    app.kubernetes.io/instance: mr-${MR_ID}
+  annotations:
+    traefik.ingress.kubernetes.io/router.middlewares: preview-strip-prefix@kubernetescrd
+spec:
+  ingressClassName: traefik
+  rules:
+    - http:
+        paths:
+          - path: /preview/mr-${MR_ID}
+            pathType: Prefix
+            backend:
+              service:
+                name: demo-mr-${MR_ID}
+                port:
+                  name: http

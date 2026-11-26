@@ -1,0 +1,27 @@
+# Reports the result of every Kustomization sync as a GitLab commit status on
+# the applied main commit. Needs the SOPS Secret flux-system/gitlab-flux-token.
+apiVersion: notification.toolkit.fluxcd.io/v1beta3
+kind: Provider
+metadata:
+  name: gitlab-status
+  namespace: flux-system
+spec:
+  type: gitlab
+  address: https://gitlab.com/ondrej-group/k3s-gitops
+  secretRef:
+    name: gitlab-flux-token
+---
+apiVersion: notification.toolkit.fluxcd.io/v1beta3
+kind: Alert
+metadata:
+  name: gitlab-status
+  namespace: flux-system
+spec:
+  providerRef:
+    name: gitlab-status
+  eventSeverity: info
+  eventSources:
+    - kind: Kustomization
+      name: '*'
+  eventMetadata:
+    cluster: k3s-lab

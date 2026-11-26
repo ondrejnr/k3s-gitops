@@ -1,0 +1,15 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: demo-mr-${MR_ID}
+  labels:
+    app.kubernetes.io/name: demo-preview
+    app.kubernetes.io/instance: mr-${MR_ID}
+spec:
+  selector:
+    app.kubernetes.io/name: demo-preview
+    app.kubernetes.io/instance: mr-${MR_ID}
+  ports:
+    - name: http
+      port: 80
+      targetPort: http
