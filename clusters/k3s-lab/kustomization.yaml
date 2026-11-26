@@ -24,3 +24,8 @@ resources:
   - authentik-namespace.yaml
   - authentik.yaml
   - gitlab-agent
+  - flux-notifications.yaml
+  - image-automation.yaml
+  - flux-operator.yaml
+  - preview-namespace.yaml
+  - previews.yaml

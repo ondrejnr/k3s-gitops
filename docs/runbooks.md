@@ -18,13 +18,16 @@ Operational notes for every service in the LabOps catalog. Each section is linke
 ## Demo website
 
 - URL: `http://192.168.93.10/demo`
-- Image built by the GitLab CI `build-image` job; redeploy by updating the image tag in `clusters/k3s-lab/demo.yaml`.
+- Image built by the GitLab CI `build-image` job; Flux image automation opens a `chore(images)` merge request that updates the pin in `clusters/k3s-lab/demo.yaml` and merges after its pipeline passes (see [gitops-delivery.md](gitops-delivery.md)).
+- Merge request previews: label the MR `preview`, then open `http://192.168.93.10/preview/mr-<id>/`.
 
 ## Flux
 
 - Check: `kubectl -n flux-system get kustomizations,gitrepositories,helmrepositories`
 - Suspended resources: `kubectl -n flux-system get kustomization -o custom-columns=NAME:.metadata.name,SUSPENDED:.spec.suspend`
 - Force reconcile: annotate the resource with `reconcile.fluxcd.io/requestedAt=<timestamp>`.
+- Image automation: `kubectl -n flux-system get imagepolicies,imageupdateautomations`; previews: `kubectl -n preview get resourcesets,kustomizations`.
+- Sync results appear as GitLab commit statuses; a missing status usually means the `flux-system/gitlab-flux-token` Secret is missing or expired (`kubectl -n flux-system logs deployment/notification-controller`).
 
 ## GitLab agent
 

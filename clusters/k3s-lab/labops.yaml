@@ -32,7 +32,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: labops
-          image: registry.gitlab.com/ondrej-group/k3s-gitops/labops:3e0ea128ab042eb8fa155a9800eb8a1d0a2f66ad@sha256:dfbd31b217ef1973be13e78ac56f43232aedcc1a84e16ddf37d1bf049ab3f416
+          image: registry.gitlab.com/ondrej-group/k3s-gitops/labops:3e0ea128ab042eb8fa155a9800eb8a1d0a2f66ad@sha256:dfbd31b217ef1973be13e78ac56f43232aedcc1a84e16ddf37d1bf049ab3f416 # {"$imagepolicy": "flux-system:labops"}
           ports:
             - name: http
               containerPort: 8000
@@ -311,7 +311,7 @@ spec:
               type: RuntimeDefault
           containers:
             - name: status-sync
-              image: registry.gitlab.com/ondrej-group/k3s-gitops/labops:3e0ea128ab042eb8fa155a9800eb8a1d0a2f66ad@sha256:dfbd31b217ef1973be13e78ac56f43232aedcc1a84e16ddf37d1bf049ab3f416
+              image: registry.gitlab.com/ondrej-group/k3s-gitops/labops:3e0ea128ab042eb8fa155a9800eb8a1d0a2f66ad@sha256:dfbd31b217ef1973be13e78ac56f43232aedcc1a84e16ddf37d1bf049ab3f416 # {"$imagepolicy": "flux-system:labops"}
               command:
                 - python
                 - manage.py

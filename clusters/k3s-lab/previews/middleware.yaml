@@ -1,0 +1,10 @@
+# Serves /preview/mr-<id>/... from the root of each preview pod.
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: strip-prefix
+  namespace: preview
+spec:
+  stripPrefixRegex:
+    regex:
+      - '^/preview/mr-[0-9]+'

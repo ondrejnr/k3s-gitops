@@ -1,0 +1,33 @@
+# Flux Operator is used only for its ResourceSet APIs (merge request previews).
+# No FluxInstance is created, so it does not manage the Flux controllers,
+# which stay defined by flux-system/gotk-components.yaml.
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: flux-operator
+  namespace: flux-system
+spec:
+  interval: 30m0s
+  releaseName: flux-operator
+  chartRef:
+    kind: OCIRepository
+    name: flux-operator
+  install:
+    crds: Create
+  upgrade:
+    crds: CreateReplace
+  values:
+    web:
+      enabled: false
+    # ResourceSets without spec.serviceAccountName impersonate this account
+    # in their own namespace instead of using the operator's cluster-admin.
+    multitenancy:
+      enabled: true
+      defaultServiceAccount: flux
+    resources:
+      requests:
+        cpu: 20m
+        memory: 64Mi
+      limits:
+        cpu: 500m
+        memory: 256Mi

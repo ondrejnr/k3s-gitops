@@ -17,6 +17,7 @@ These files are on the lab PC only. Back them up somewhere safe outside the PC. 
 | `secrets\flux-deploy-key\` | Flux SSH deploy key for the GitLab repository (`identity`, `identity.pub`, `known_hosts`) |
 | `secrets\admin-passwords.txt` | Initial Semaphore admin passwords |
 | `secrets\k3s-token` | K3s cluster join token; `scripts\New-LabNode.ps1` creates it with the first server |
+| `secrets\gitlab-flux-token.txt` | GitLab personal access token (scope `api`) for Flux commit statuses and merge request previews |
 | `tools\sops.exe`, `tools\age.exe` | SOPS 3.13.3 and age 1.3.2 for Windows |
 
 ## Edit a Secret
@@ -30,7 +31,9 @@ $env:SOPS_AGE_KEY_FILE = "$env:USERPROFILE\Documents\K3sLab\secrets\age.agekey"
 
 Values under `data` are base64-encoded, as in a normal Secret manifest. Commit the changed file through a merge request; Flux applies it after the merge. Pods read most of these values only at startup, so restart the affected workload when a credential changes.
 
-To replace the GitLab registry pull token, run `scripts\Set-RegistryCredential.ps1`. It asks for the token and rewrites `demo-gitlab-registry.sops.yaml` without printing it.
+To replace the GitLab registry pull token, run `scripts\Set-RegistryCredential.ps1`. It asks for the token and rewrites `demo-gitlab-registry.sops.yaml` and its merge request preview copy `preview-gitlab-registry.sops.yaml` without printing it.
+
+To replace the Flux GitLab token, save it to `secrets\gitlab-flux-token.txt` and run `scripts\Set-FluxGitLabToken.ps1` (without the file it asks for the token). It checks the token against the GitLab API and rewrites `flux-system-gitlab-flux-token.sops.yaml` and `preview-gitlab-token.sops.yaml` without printing it. See [gitops-delivery.md](gitops-delivery.md).
 
 ## Install the Key in a Cluster
 

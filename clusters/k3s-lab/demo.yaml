@@ -30,7 +30,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: whoami
-          image: registry.gitlab.com/ondrej-group/k3s-gitops/demo:ee1b0de00d20a2f944625dff81315efafd7d2d0a@sha256:8a2af0aac0e942d7c5d8f4bf1624c1855623f10c0eb763904ed3aeb932d74043
+          image: registry.gitlab.com/ondrej-group/k3s-gitops/demo:ee1b0de00d20a2f944625dff81315efafd7d2d0a@sha256:8a2af0aac0e942d7c5d8f4bf1624c1855623f10c0eb763904ed3aeb932d74043 # {"$imagepolicy": "flux-system:demo"}
           ports:
             - name: http
               containerPort: 8080
