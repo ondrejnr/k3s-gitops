@@ -1,0 +1,32 @@
+name: image-updates
+# Flux pushes image tag updates to flux/image-updates. ci-bot opens (or reuses) the
+# pull request and schedules it to merge once the required checks pass. A PAT is
+# used instead of GITEA_TOKEN so the pull request triggers its own workflows.
+on:
+  push:
+    branches: [flux/image-updates]
+
+jobs:
+  pull-request:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Open pull request and merge when checks succeed
+        env:
+          API: ${{ gitea.server_url }}/api/v1/repos/${{ gitea.repository }}
+          TOKEN: ${{ secrets.CI_BOT_TOKEN }}
+          SHA: ${{ gitea.sha }}
+        run: |
+          set -euo pipefail
+          c() { curl -fsS --cacert /lab-ca/ca.crt -H "Authorization: token $TOKEN" -H 'Content-Type: application/json' "$@"; }
+          num=$(c "$API/pulls?state=open&limit=50" | jq -r '[.[] | select(.head.ref == "flux/image-updates")][0].number // empty')
+          if [ -z "$num" ]; then
+            num=$(c -X POST "$API/pulls" \
+              -d '{"base":"main","head":"flux/image-updates","title":"chore(images): update app images"}' | jq -r .number)
+            echo "Opened pull request #$num"
+          fi
+          # Flux rewrites the branch on every run; reschedule for the new head commit.
+          c -X DELETE "$API/pulls/$num/merge" >/dev/null 2>&1 || true
+          c -X POST "$API/pulls/$num/merge" \
+            -d "{\"Do\":\"squash\",\"merge_when_checks_succeed\":true,\"delete_branch_after_merge\":true,\"head_commit_id\":\"$SHA\"}"
+          echo "Pull request #$num merges when its checks succeed"
