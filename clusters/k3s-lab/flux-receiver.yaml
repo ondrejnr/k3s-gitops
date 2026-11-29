@@ -1,0 +1,20 @@
+# Gitea calls this on every push so Flux syncs main without waiting for the
+# 1m poll. Gitea sends GitHub-compatible headers and HMAC signatures.
+# The Gitea webhook targets
+# http://webhook-receiver.flux-system.svc.cluster.local<status.webhookPath>.
+apiVersion: notification.toolkit.fluxcd.io/v1
+kind: Receiver
+metadata:
+  name: gitea
+  namespace: flux-system
+spec:
+  type: github
+  events:
+    - ping
+    - push
+  secretRef:
+    name: gitea-webhook-token
+  resources:
+    - apiVersion: source.toolkit.fluxcd.io/v1
+      kind: GitRepository
+      name: flux-system

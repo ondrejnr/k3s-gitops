@@ -1,0 +1,33 @@
+name: preview
+# Pull requests labelled "preview" get a demo image tagged with their head commit;
+# Flux deploys it to https://192.168.93.10/preview/mr-<number>/.
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, labeled]
+
+env:
+  APP_VERSION: "1.1.0"
+
+jobs:
+  image:
+    if: contains(github.event.pull_request.labels.*.name, 'preview')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      IMAGE: ${{ vars.IMAGE_PREFIX }}/demo
+      HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+      - name: Build, smoke test and push
+        env:
+          REGISTRY_TOKEN: ${{ secrets.CI_BOT_TOKEN }}
+        run: |
+          set -euo pipefail
+          docker build --pull --build-arg APP_VERSION="$APP_VERSION" --build-arg VCS_REF="$HEAD_SHA" --tag "$IMAGE:$HEAD_SHA" app
+          docker run --rm --read-only --cap-drop ALL --security-opt no-new-privileges --memory 64m --entrypoint node "$IMAGE:$HEAD_SHA" \
+            -e "import('./server.mjs').then(m => { if (typeof m.createApp !== 'function') process.exit(1); console.log('preview image smoke test passed'); })"
+          printf '%s' "$REGISTRY_TOKEN" | docker login "${{ vars.REGISTRY }}" --username ci-bot --password-stdin
+          trap 'docker logout "${{ vars.REGISTRY }}" >/dev/null 2>&1 || true' EXIT
+          docker push "$IMAGE:$HEAD_SHA"

@@ -1,10 +1,11 @@
-# Image automation: CI publishes main-<pipeline IID>-<short SHA> tags, Flux picks
-# the newest one per app and opens a merge request that updates the
-# {"$imagepolicy": ...} markers in clusters/k3s-lab. GitLab merges it after
-# its pipeline passes; Flux then deploys the digest-pinned image.
+# Image automation: Gitea Actions publishes main-<UTC timestamp>-<short SHA>
+# tags, Flux picks the newest one per app and pushes the updated
+# {"$imagepolicy": ...} markers to the flux/image-updates branch. The
+# image-updates workflow opens a pull request for it that Gitea merges once
+# its checks pass; Flux then deploys the digest-pinned image.
 #
-# ImageRepositories live next to the apps so they can use the existing
-# gitlab-registry pull secrets; ImagePolicies must share the automation's
+# ImageRepositories live next to the apps so they can use the gitea-registry
+# pull secrets and the lab CA; ImagePolicies must share the automation's
 # namespace, so they reference the repositories across namespaces.
 apiVersion: image.toolkit.fluxcd.io/v1
 kind: ImageRepository
@@ -12,11 +13,13 @@ metadata:
   name: demo
   namespace: demo
 spec:
-  image: registry.gitlab.com/ondrej-group/k3s-gitops/demo
+  image: 192.168.93.10/ondrej-group/demo
   interval: 3m0s
   secretRef:
-    name: gitlab-registry
-  # Commit-SHA tags are only used by merge request previews.
+    name: gitea-registry
+  certSecretRef:
+    name: lab-ca
+  # Commit-SHA tags are only used by pull request previews.
   exclusionList:
     - '^[0-9a-f]{40}$'
   accessFrom:
@@ -30,10 +33,12 @@ metadata:
   name: labops
   namespace: labops
 spec:
-  image: registry.gitlab.com/ondrej-group/k3s-gitops/labops
+  image: 192.168.93.10/ondrej-group/labops
   interval: 3m0s
   secretRef:
-    name: gitlab-registry
+    name: gitea-registry
+  certSecretRef:
+    name: lab-ca
   exclusionList:
     - '^[0-9a-f]{40}$'
   accessFrom:
@@ -47,10 +52,12 @@ metadata:
   name: telemetry
   namespace: telemetry
 spec:
-  image: registry.gitlab.com/ondrej-group/k3s-gitops/telemetry
+  image: 192.168.93.10/ondrej-group/telemetry
   interval: 3m0s
   secretRef:
-    name: gitlab-registry
+    name: gitea-registry
+  certSecretRef:
+    name: lab-ca
   exclusionList:
     - '^[0-9a-f]{40}$'
   accessFrom:
@@ -68,8 +75,8 @@ spec:
     name: demo
     namespace: demo
   filterTags:
-    pattern: '^main-(?P<pipeline>[0-9]+)-[0-9a-f]+$'
-    extract: '$pipeline'
+    pattern: '^main-(?P<build>[0-9]+)-[0-9a-f]+$'
+    extract: '$build'
   policy:
     numerical:
       order: asc
@@ -85,8 +92,8 @@ spec:
     name: labops
     namespace: labops
   filterTags:
-    pattern: '^main-(?P<pipeline>[0-9]+)-[0-9a-f]+$'
-    extract: '$pipeline'
+    pattern: '^main-(?P<build>[0-9]+)-[0-9a-f]+$'
+    extract: '$build'
   policy:
     numerical:
       order: asc
@@ -102,8 +109,8 @@ spec:
     name: telemetry
     namespace: telemetry
   filterTags:
-    pattern: '^main-(?P<pipeline>[0-9]+)-[0-9a-f]+$'
-    extract: '$pipeline'
+    pattern: '^main-(?P<build>[0-9]+)-[0-9a-f]+$'
+    extract: '$build'
   policy:
     numerical:
       order: asc
@@ -115,7 +122,7 @@ metadata:
   name: k3s-lab
   namespace: flux-system
 spec:
-  # Long enough for the merge request pipeline to finish before the next run
+  # Long enough for the pull request checks to finish before the next run
   # rewrites the branch; new images trigger a run immediately anyway.
   interval: 10m0s
   sourceRef:
@@ -137,12 +144,6 @@ spec:
         {{ end -}}
     push:
       branch: flux/image-updates
-      options:
-        merge_request.create: ""
-        merge_request.target: main
-        merge_request.title: "chore(images): update app images"
-        merge_request.merge_when_pipeline_succeeds: ""
-        merge_request.remove_source_branch: ""
   update:
     path: ./clusters/k3s-lab
     strategy: Setters
