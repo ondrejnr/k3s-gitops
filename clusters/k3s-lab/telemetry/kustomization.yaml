@@ -4,8 +4,4 @@ resources:
   - namespace.yaml
   - helmrepository-bitnami.yaml
   - helmrelease-redis.yaml
-  - helmrepository-prefecthq.yaml
-  - helmrelease-prefect-server.yaml
   - deployment.yaml
-  - pvc.yaml
-  - ingress-prefect.yaml

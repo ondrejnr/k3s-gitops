@@ -13,7 +13,6 @@ GROUP = env("TELEMETRY_GROUP", "telemetry-workers")
 DEAD_LETTER_STREAM = env("TELEMETRY_DEAD_LETTER_STREAM", "telemetry:dead")
 REDIS_URL = env("REDIS_URL", "redis://localhost:6379/0")
 INGEST_URL = env("INGEST_URL", "http://localhost:8000")
-REPORTS_DIR = env("REPORTS_DIR", "/reports")
 
 
 def db_conninfo():

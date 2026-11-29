@@ -1,29 +1,29 @@
 apiVersion: postgresql.cnpg.io/v1
 kind: DatabaseRole
 metadata:
-  name: prefect
+  name: gitea
   namespace: postgres-lab
   annotations:
     kustomize.toolkit.fluxcd.io/prune: disabled
 spec:
-  name: prefect
+  name: gitea
   cluster:
     name: pg-ha-lab
   login: true
   connectionLimit: 20
   passwordSecret:
-    name: prefect-db-auth
+    name: gitea-db-auth
 ---
 apiVersion: postgresql.cnpg.io/v1
 kind: Database
 metadata:
-  name: prefect
+  name: gitea
   namespace: postgres-lab
   annotations:
     kustomize.toolkit.fluxcd.io/prune: disabled
 spec:
-  name: prefect
-  owner: prefect
+  name: gitea
+  owner: gitea
   cluster:
     name: pg-ha-lab
   databaseReclaimPolicy: retain

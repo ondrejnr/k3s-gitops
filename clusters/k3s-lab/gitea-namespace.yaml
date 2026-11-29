@@ -1,0 +1,7 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: gitea
+  annotations:
+    # The namespace holds the Gitea data volume; never let Flux delete it.
+    kustomize.toolkit.fluxcd.io/prune: disabled

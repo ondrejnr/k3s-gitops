@@ -84,6 +84,7 @@ build-manifests:
     - kubectl kustomize clusters/k3s-lab/postgres-lab > build/postgres-lab.yaml
     - kubectl kustomize clusters/k3s-lab/flux-operator > build/flux-operator.yaml
     - kubectl kustomize clusters/k3s-lab/previews > build/previews.yaml
+    - kubectl kustomize clusters/k3s-lab/gitea > build/gitea.yaml
     - kubectl kustomize deploy/preview/demo > build/preview-demo-template.yaml
     - MR_ID=1 COMMIT_SHA=0123456789abcdef0123456789abcdef01234567 flux envsubst --strict < build/preview-demo-template.yaml > build/preview-demo.yaml
     - grep -q 'demo:0123456789abcdef0123456789abcdef01234567$' build/preview-demo.yaml
@@ -95,6 +96,8 @@ build-manifests:
     - cat build/flux-operator.yaml >> build/manifests.yaml
     - printf '\n---\n' >> build/manifests.yaml
     - cat build/previews.yaml >> build/manifests.yaml
+    - printf '\n---\n' >> build/manifests.yaml
+    - cat build/gitea.yaml >> build/manifests.yaml
     - test -s build/manifests.yaml
   artifacts:
     paths:

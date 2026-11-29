@@ -9,6 +9,10 @@ configMapGenerator:
     namespace: labops
     files:
       - ca.crt=authentik-ca.crt
+  - name: lab-ca
+    namespace: gitea
+    files:
+      - ca.crt=authentik-ca.crt
 generatorOptions:
   disableNameSuffixHash: true
 resources:
@@ -23,6 +27,8 @@ resources:
   - labops.yaml
   - authentik-namespace.yaml
   - authentik.yaml
+  - gitea-namespace.yaml
+  - gitea.yaml
   - gitlab-agent
   - flux-notifications.yaml
   - image-automation.yaml
