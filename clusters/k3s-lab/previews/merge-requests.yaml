@@ -1,19 +1,19 @@
-# Every open merge request with the GitLab label "preview" gets its own copy of
-# the demo app at http://192.168.93.10/preview/mr-<id>/, built from the MR's
-# head commit. Closing or merging the MR removes the copy.
+# Every open pull request with the Gitea label "preview" gets its own copy of
+# the demo app at http://192.168.93.10/preview/mr-<id>/, built from the PR's
+# head commit. Closing or merging the PR removes the copy.
 apiVersion: fluxcd.controlplane.io/v1
 kind: ResourceSetInputProvider
 metadata:
   name: demo-merge-requests
   namespace: preview
   annotations:
-    # GitLab cannot reach the NAT-ed cluster with webhooks, so poll.
+    # Gitea runs in the cluster, so polling it is cheap.
     fluxcd.controlplane.io/reconcileEvery: "3m"
 spec:
-  type: GitLabMergeRequest
-  url: https://gitlab.com/ondrej-group/k3s-gitops
+  type: GiteaPullRequest
+  url: http://gitea-http.gitea.svc.cluster.local:3000/ondrej-group/k3s-gitops
   secretRef:
-    name: gitlab-token
+    name: gitea-token
   filter:
     limit: 5
     labels:
@@ -38,12 +38,12 @@ spec:
         namespace: preview
       spec:
         interval: 1h0m0s
-        url: https://gitlab.com/ondrej-group/k3s-gitops.git
+        url: http://gitea-http.gitea.svc.cluster.local:3000/ondrej-group/k3s-gitops.git
         ref:
           branch: << inputs.branch | quote >>
           commit: << inputs.sha >>
         secretRef:
-          name: gitlab-token
+          name: gitea-token
         sparseCheckout:
           - deploy/preview/demo
     - apiVersion: kustomize.toolkit.fluxcd.io/v1
