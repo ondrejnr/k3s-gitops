@@ -47,7 +47,7 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\Invoke-Ephemer
 
 `-TestFlux` needs `GITEA_TOKEN`, so local runs require a Gitea token with repository read access in that variable (`$env:GITEA_TOKEN`); delete the token afterwards. The runner's own job timeout must be at least 50 minutes.
 
-To start the Semaphore test without a manual run, merge a pull request with a merge commit whose message contains `[run-vmware-semaphore]`. Gitea's default merge commit message includes the pull request title, so putting the marker in the title is enough; squash merges must keep it in the message. Only users who can merge to `main` can trigger it. A push to `main` without the marker does not start a VM.
+To start the Semaphore test without a manual run, merge a pull request with a merge commit whose message contains `[run-vmware-semaphore]`. Gitea's default merge commit message includes the pull request title, so putting the marker in the title is enough; squash merges must keep it in the message. Only users who can merge to `main` can trigger it. A push to `main` without the marker does not start a VM: the small `gate` job on the cluster runner checks the condition and is skipped, so Gitea also skips the VMware job instead of leaving it queued for a runner.
 
 ## Host Memory Budget
 
