@@ -17,7 +17,6 @@ These files are on the lab PC only. Back them up somewhere safe outside the PC. 
 | `secrets\flux-deploy-key\` | Read-only SSH deploy key for the GitLab mirror (`identity`, `identity.pub`, `known_hosts`); `Initialize-LabFlux.ps1` uses it to start Flux on a rebuilt cluster |
 | `secrets\admin-passwords.txt` | Initial Semaphore admin passwords |
 | `secrets\k3s-token` | K3s cluster join token; `scripts\New-LabNode.ps1` creates it with the first server |
-| `secrets\gitlab-flux-token.txt` | Legacy GitLab personal access token from before the move to Gitea; delete it after the token is revoked |
 | `backups\gitea\` | Gitea backups from `scripts\Backup-Gitea.ps1`; they contain the Gitea database and keys (see [gitea.md](gitea.md#backup)) |
 | `tools\sops.exe`, `tools\age.exe` | SOPS 3.13.3 and age 1.3.2 for Windows |
 
