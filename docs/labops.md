@@ -10,7 +10,7 @@ From `app/labops`, create a virtual environment and install `requirements.txt`. 
 
 ## Deployment
 
-GitLab CI runs Django checks, verifies migration consistency, executes application tests, and builds the non-root image. The default-branch image is published with the commit SHA and a `main-<pipeline IID>-<short SHA>` tag, and the pipeline exports its immutable registry digest. Flux deploys only the digest-pinned image; its image automation updates the pin through an auto-merged `chore(images)` merge request (see [gitops-delivery.md](gitops-delivery.md)).
+The `labops` Gitea Actions workflow runs Django checks, verifies migration consistency, executes application tests, and builds the non-root image. On `main` it publishes the image to the Gitea registry with the commit SHA and a `main-<UTC timestamp>-<short SHA>` tag. Flux deploys only the digest-pinned image; its image automation updates the pin through an auto-merged `chore(images)` pull request (see [gitops-delivery.md](gitops-delivery.md)).
 
 In the cluster, LabOps runs in its own namespace and uses a separate retained database and login in the existing CloudNativePG cluster. Django applies migrations at container startup, then creates the initial administrator from the SOPS-encrypted bootstrap Secret if that account does not already exist. The bootstrap password is not reset on later restarts.
 

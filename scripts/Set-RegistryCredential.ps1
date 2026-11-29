@@ -1,69 +1,52 @@
 param(
-    [string]$RegistryUser = 'k3s-demo-pull',
+    [switch]$RemoveOldTokens,
     [string]$SopsExe = "$env:USERPROFILE\Documents\K3sLab\tools\sops.exe"
 )
 
-# The gitlab-registry Secrets in demo and preview (merge request previews pull the
-# same demo image) are managed by Flux from SOPS-encrypted files.
-# This script only rewrites those files; commit them through a merge request afterwards.
+# Rotates the flux-bot token (scope read:package) that kubelet and the Flux image
+# reflector use to pull from the Gitea registry at 192.168.93.10. It rewrites
+# gitea-registry.sops.yaml with one gitea-registry Secret per namespace (demo, labops,
+# telemetry, and preview for PR previews). The new token is created inside the Gitea
+# pod and never printed. Commit the file through a Gitea pull request. The previous
+# token stays valid until Flux has applied the new Secrets and you run this script
+# again with -RemoveOldTokens.
 $ErrorActionPreference = 'Stop'
+Import-Module (Join-Path $PSScriptRoot 'GiteaBotToken.psm1') -Force
 $repoRoot = Split-Path -Parent $PSScriptRoot
-$targets = @(
-    @{ Path = 'clusters/k3s-lab/secrets/demo-gitlab-registry.sops.yaml'; Namespace = 'demo' },
-    @{ Path = 'clusters/k3s-lab/secrets/preview-gitlab-registry.sops.yaml'; Namespace = 'preview' }
-)
-if (-not (Test-Path $SopsExe)) {
-    throw "sops was not found at $SopsExe."
-}
-if (-not (Test-Path (Join-Path $repoRoot '.sops.yaml'))) {
-    throw 'The repository .sops.yaml was not found.'
+$user = 'flux-bot'
+$prefix = 'registry-pull'
+$registry = '192.168.93.10'
+$namespaces = @('demo', 'labops', 'telemetry', 'preview')
+
+if ($RemoveOldTokens) {
+    $live = foreach ($namespace in $namespaces) {
+        $config = Get-LiveSecretValue -Namespace $namespace -Name gitea-registry -Key '.dockerconfigjson' | ConvertFrom-Json
+        $config.auths.$registry.password
+    }
+    Remove-StaleGiteaBotTokens -User $user -Prefix $prefix -LiveValues $live
+    return
 }
 
-$secureToken = Read-Host 'GitLab read_registry deploy token (hidden)' -AsSecureString
-$pointer = [IntPtr]::Zero
-$plainToken = $null
+foreach ($path in @($SopsExe, (Join-Path $repoRoot '.sops.yaml'))) {
+    if (-not (Test-Path -LiteralPath $path)) {
+        throw "Required file was not found: $path"
+    }
+}
+
+$token = New-GiteaBotToken -User $user -Prefix $prefix -Scopes 'read:package'
 $config = $null
-$auth = $null
-$manifest = $null
-
 try {
-    if ($secureToken.Length -eq 0) {
-        throw 'The token must not be empty.'
+    $auth = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes("${user}:$($token.Value)"))
+    $config = @{ auths = @{ $registry = [ordered]@{ username = $user; password = $token.Value; auth = $auth } } } | ConvertTo-Json -Depth 5 -Compress
+    $documents = foreach ($namespace in $namespaces) {
+        New-SecretDocument -Namespace $namespace -Name gitea-registry -Type 'kubernetes.io/dockerconfigjson' -StringData ([ordered]@{ '.dockerconfigjson' = $config })
     }
-    $pointer = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($secureToken)
-    $plainToken = [Runtime.InteropServices.Marshal]::PtrToStringBSTR($pointer)
-    $auth = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes("${RegistryUser}:$plainToken"))
-    $config = @{ auths = @{ 'registry.gitlab.com' = @{ auth = $auth } } } | ConvertTo-Json -Depth 5 -Compress
-    $encodedConfig = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($config))
-
-    foreach ($target in $targets) {
-        $manifest = "apiVersion: v1`nkind: Secret`nmetadata:`n  name: gitlab-registry`n  namespace: $($target.Namespace)`ntype: kubernetes.io/dockerconfigjson`ndata:`n  .dockerconfigjson: $encodedConfig`n"
-
-        $psi = New-Object System.Diagnostics.ProcessStartInfo
-        $psi.FileName = $SopsExe
-        $psi.WorkingDirectory = $repoRoot
-        $psi.Arguments = "--disable-version-check encrypt --filename-override $($target.Path) --input-type yaml --output-type yaml --output $($target.Path)"
-        $psi.UseShellExecute = $false
-        $psi.RedirectStandardInput = $true
-        $psi.RedirectStandardError = $true
-        $process = [Diagnostics.Process]::Start($psi)
-        $process.StandardInput.Write($manifest)
-        $process.StandardInput.Close()
-        $null = $process.StandardError.ReadToEnd()
-        $process.WaitForExit()
-        if ($process.ExitCode -ne 0) {
-            throw "sops could not encrypt $($target.Path). No credentials were printed."
-        }
-        Write-Host "Encrypted $($target.Path)."
-    }
-    Write-Host 'Commit the files through a merge request; Flux applies them after the merge.'
-} finally {
-    if ($pointer -ne [IntPtr]::Zero) {
-        [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($pointer)
-    }
-    $secureToken.Dispose()
-    $plainToken = $null
-    $config = $null
-    $auth = $null
-    $manifest = $null
+    Write-SopsFile -SopsExe $SopsExe -RepoRoot $repoRoot -Path 'clusters/k3s-lab/secrets/gitea-registry.sops.yaml' -Documents $documents
 }
+finally {
+    $token = $null
+    $auth = $null
+    $config = $null
+    $documents = $null
+}
+Write-Host 'Commit the file through a Gitea pull request. After Flux applies it, run this script with -RemoveOldTokens.'

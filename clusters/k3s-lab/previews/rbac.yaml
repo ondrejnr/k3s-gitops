@@ -1,5 +1,5 @@
-# The ResourceSet and the per-MR Kustomizations impersonate this account, so
-# manifests from merge request branches can only change the preview namespace.
+# The ResourceSet and the per-PR Kustomizations impersonate this account, so
+# manifests from pull request branches can only change the preview namespace.
 apiVersion: v1
 kind: ServiceAccount
 metadata:

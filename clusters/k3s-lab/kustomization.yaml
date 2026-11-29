@@ -43,7 +43,6 @@ resources:
   - authentik.yaml
   - gitea-namespace.yaml
   - gitea.yaml
-  - gitlab-agent
   - flux-notifications.yaml
   - flux-receiver.yaml
   - image-automation.yaml

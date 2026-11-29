@@ -1,7 +1,7 @@
 [CmdletBinding()]
 param(
     [ValidatePattern('^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,40}$')]
-    [string]$RunId = $(if ($env:CI_PIPELINE_ID) { "$($env:CI_PIPELINE_ID)-$($env:CI_JOB_ID)" } else { Get-Date -Format 'yyyyMMddHHmmss' }),
+    [string]$RunId = (Get-Date -Format 'yyyyMMddHHmmss'),
     [string]$BaseVmdk = "$env:USERPROFILE\Documents\K3sLab\noble-server-cloudimg-amd64.vmdk",
     [ValidateRange(1, 4)]
     [int]$CpuCount = 1,
@@ -11,6 +11,9 @@ param(
     [int]$TimeoutMinutes = 20,
     [ValidateRange(0, 30)]
     [int]$MemoryWaitMinutes = 10,
+    # Timeout of the CI job that runs this script; 0 means no job limit.
+    [ValidateRange(0, 240)]
+    [int]$JobTimeoutMinutes = 0,
     [string]$K3sVersion = 'v1.36.5+k3s1',
     [switch]$TestFlux,
     [switch]$TestSemaphore,
@@ -21,7 +24,7 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $transcriptPath = $null
-# GitLab job logs need a sign-in, so keep a local copy on the runner host for diagnosis.
+# CI job logs need a sign-in, so keep a local copy on the runner host for diagnosis.
 if (-not $CleanupOnly -and $LogDirectory) {
     New-Item -ItemType Directory -Force -Path $LogDirectory | Out-Null
     Get-ChildItem -LiteralPath $LogDirectory -Filter 'k3s-ci-*.log' -File |
@@ -45,12 +48,12 @@ trap {
     break
 }
 $workDeadline = $null
-$jobTimeoutSeconds = 0
-if ([int]::TryParse([string]$env:CI_JOB_TIMEOUT, [ref]$jobTimeoutSeconds) -and $jobTimeoutSeconds -gt 0 -and -not $CleanupOnly) {
+$jobTimeoutSeconds = $JobTimeoutMinutes * 60
+if ($jobTimeoutSeconds -gt 0 -and -not $CleanupOnly) {
     if ($jobTimeoutSeconds -le 600) {
-        throw "The effective GitLab job timeout of $jobTimeoutSeconds seconds is too short."
+        throw "The job timeout of $jobTimeoutSeconds seconds is too short."
     }
-    # Stop work early enough to collect diagnostics and remove the VM before GitLab kills the job.
+    # Stop work early enough to collect diagnostics and remove the VM before the runner kills the job.
     $workDeadline = (Get-Date).AddSeconds($jobTimeoutSeconds - 300)
     Write-Host "Effective job timeout is $jobTimeoutSeconds seconds; test work must finish by $($workDeadline.ToString('HH:mm:ss'))."
 }
@@ -71,6 +74,8 @@ $seedGenerator = Join-Path $PSScriptRoot 'New-NoCloudSeed.py'
 $repoRoot = Split-Path $PSScriptRoot -Parent
 $fluxComponentsPath = Join-Path $repoRoot 'clusters\k3s-lab\flux-system\gotk-components.yaml'
 $fluxBootstrapPath = Join-Path $repoRoot 'clusters\ephemeral\bootstrap\git-source.yaml'
+# The ephemeral cluster clones from Gitea behind the lab Traefik, whose certificate this CA signs.
+$labCaPath = Join-Path $repoRoot 'clusters\k3s-lab\authentik-ca.crt'
 $fluxSemaphoreBootstrapPath = Join-Path $repoRoot 'clusters\ephemeral\bootstrap-semaphore\flux-stack.yaml'
 $vmRoot = Join-Path $env:TEMP 'k3s-ephemeral'
 $vmName = "k3s-ci-$RunId".ToLowerInvariant()
@@ -121,7 +126,7 @@ function Invoke-OpenSsh {
     if ($TimeoutSeconds -le 0 -and $script:workDeadline) {
         $TimeoutSeconds = [int][math]::Floor(($script:workDeadline - (Get-Date)).TotalSeconds)
         if ($TimeoutSeconds -le 0) {
-            throw 'The GitLab job time budget is exhausted.'
+            throw 'The job time budget is exhausted.'
         }
     }
 
@@ -202,14 +207,14 @@ if ($CleanupOnly) {
 if (-not (Test-Path -LiteralPath $BaseVmdk) -or -not (Test-Path -LiteralPath $seedGenerator)) {
     throw 'The clean Ubuntu cloud disk or NoCloud seed generator was not found.'
 }
-if ($TestFlux -and [string]::IsNullOrWhiteSpace($env:CI_JOB_TOKEN)) {
-    throw 'TestFlux requires the short-lived CI_JOB_TOKEN environment variable.'
+if ($TestFlux -and [string]::IsNullOrWhiteSpace($env:GITEA_TOKEN)) {
+    throw 'TestFlux requires a Gitea token with repository read access in the GITEA_TOKEN environment variable.'
 }
-if ($TestFlux -and $env:CI_COMMIT_BRANCH -and $env:CI_DEFAULT_BRANCH -and $env:CI_COMMIT_BRANCH -ne $env:CI_DEFAULT_BRANCH) {
-    throw 'Flux integration is restricted to the protected default branch.'
+if ($TestFlux -and $env:GITHUB_REF -and $env:GITHUB_REF -ne 'refs/heads/main') {
+    throw 'Flux integration is restricted to the protected main branch.'
 }
-if ($TestFlux -and (-not (Test-Path -LiteralPath $fluxComponentsPath) -or -not (Test-Path -LiteralPath $fluxBootstrapPath))) {
-    throw 'Flux components or ephemeral bootstrap manifest were not found.'
+if ($TestFlux -and (-not (Test-Path -LiteralPath $fluxComponentsPath) -or -not (Test-Path -LiteralPath $fluxBootstrapPath) -or -not (Test-Path -LiteralPath $labCaPath))) {
+    throw 'Flux components, the ephemeral bootstrap manifest or the lab CA certificate were not found.'
 }
 if ($TestSemaphore -and -not $TestFlux) {
     throw 'TestSemaphore requires TestFlux.'
@@ -378,13 +383,23 @@ sound.present = "FALSE"
             throw "Flux controllers did not become ready: $($sshResult.Error)"
         }
 
-        $token = $env:CI_JOB_TOKEN
-        $secretCommand = 'sudo k3s kubectl create secret generic ephemeral-gitlab-auth -n flux-system --from-literal=username=gitlab-ci-token --from-file=password=/dev/stdin --dry-run=client -o yaml | sudo k3s kubectl apply --server-side --field-manager=flux-ephemeral -f -'
-        $sshResult = Invoke-OpenSsh -Executable $ssh -BaseArguments $sshArgs -RemoteCommand $secretCommand -StandardInput $token
+        # Gitea ignores the user name when the password is an access or job token.
+        $gitAuthManifest = [ordered]@{
+            apiVersion = 'v1'
+            kind = 'Secret'
+            metadata = [ordered]@{ name = 'ephemeral-git-auth'; namespace = 'flux-system' }
+            type = 'Opaque'
+            data = ConvertTo-SecretData -Values ([ordered]@{
+                username = 'x-access-token'
+                password = $env:GITEA_TOKEN
+                'ca.crt' = [IO.File]::ReadAllText($labCaPath)
+            })
+        } | ConvertTo-Json -Depth 4
+        $sshResult = Invoke-OpenSsh -Executable $ssh -BaseArguments $sshArgs -RemoteCommand 'sudo k3s kubectl apply --server-side --field-manager=flux-ephemeral -f -' -StandardInput $gitAuthManifest
+        $gitAuthManifest = $null
         if ($sshResult.ExitCode -ne 0) {
             throw "Could not create ephemeral Flux authentication Secret: $($sshResult.Error)"
         }
-        $token = $null
         $sshResult.Output | ForEach-Object { Write-Host $_ }
 
         $fluxBootstrap = Get-Content -LiteralPath $fluxBootstrapPath -Raw
