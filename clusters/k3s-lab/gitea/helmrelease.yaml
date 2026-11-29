@@ -77,11 +77,17 @@ spec:
         cpu: "1"
         memory: 768Mi
     # Gitea fetches the Authentik OIDC discovery document over https://192.168.93.10, signed by the lab CA.
+    # The configure-gitea init container already does so when it registers the OAuth source.
     extraVolumes:
       - name: lab-ca
         configMap:
           name: lab-ca
     extraContainerVolumeMounts:
+      - name: lab-ca
+        mountPath: /etc/ssl/certs/lab-ca.crt
+        subPath: ca.crt
+        readOnly: true
+    extraInitVolumeMounts:
       - name: lab-ca
         mountPath: /etc/ssl/certs/lab-ca.crt
         subPath: ca.crt
