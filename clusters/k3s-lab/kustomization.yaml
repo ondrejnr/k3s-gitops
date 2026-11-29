@@ -13,6 +13,20 @@ configMapGenerator:
     namespace: gitea
     files:
       - ca.crt=authentik-ca.crt
+# Image reflector reads tags from the Gitea registry at https://192.168.93.10.
+secretGenerator:
+  - name: lab-ca
+    namespace: demo
+    files:
+      - ca.crt=authentik-ca.crt
+  - name: lab-ca
+    namespace: labops
+    files:
+      - ca.crt=authentik-ca.crt
+  - name: lab-ca
+    namespace: telemetry
+    files:
+      - ca.crt=authentik-ca.crt
 generatorOptions:
   disableNameSuffixHash: true
 resources:

@@ -1,0 +1,98 @@
+apiVersion: source.toolkit.fluxcd.io/v1
+kind: OCIRepository
+metadata:
+  name: gitea-actions
+  namespace: gitea
+spec:
+  interval: 12h0m0s
+  url: oci://docker.gitea.com/charts/actions
+  ref:
+    tag: 0.1.4
+  layerSelector:
+    mediaType: application/vnd.cncf.helm.chart.content.v1.tar+gzip
+    operation: copy
+---
+# Gitea Actions runner with a Docker-in-Docker sidecar. Jobs reach Gitea and its
+# registry through https://192.168.93.10, so they get the lab CA:
+# - git (actions/checkout) through GIT_CONFIG_* for that URL only,
+# - JavaScript actions through runner.ca_file (NODE_EXTRA_CA_CERTS),
+# - docker push/pull through /etc/docker/certs.d in the DinD daemon.
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: gitea-actions
+  namespace: gitea
+spec:
+  interval: 10m0s
+  timeout: 10m0s
+  dependsOn:
+    - name: gitea
+  chartRef:
+    kind: OCIRepository
+    name: gitea-actions
+  install:
+    remediation:
+      retries: 3
+  upgrade:
+    remediation:
+      retries: 3
+  values:
+    enabled: true
+    existingSecret: gitea-runner-token
+    existingSecretKey: token
+    giteaRootURL: http://gitea-http.gitea.svc.cluster.local:3000
+    statefulset:
+      # Builds need the memory headroom that k3s-w2 has; Gitea itself stays on k3s-w1.
+      nodeSelector:
+        kubernetes.io/hostname: k3s-w2
+      extraVolumes:
+        - name: lab-ca
+          configMap:
+            name: lab-ca
+      runner:
+        resources:
+          requests:
+            cpu: 20m
+            memory: 32Mi
+          limits:
+            memory: 128Mi
+        extraVolumeMounts:
+          - name: lab-ca
+            mountPath: /lab-ca
+            readOnly: true
+        config: |
+          log:
+            level: info
+          runner:
+            capacity: 1
+            timeout: 1h
+            ca_file: /lab-ca/ca.crt
+            envs:
+              GIT_CONFIG_COUNT: "1"
+              GIT_CONFIG_KEY_0: http.https://192.168.93.10/.sslCAInfo
+              GIT_CONFIG_VALUE_0: /lab-ca/ca.crt
+            labels:
+              - "ubuntu-latest:docker://docker.gitea.com/runner-images:ubuntu-latest"
+          cache:
+            enabled: false
+          container:
+            require_docker: true
+            docker_timeout: 300s
+            # The source path lives in the DinD container, which mounts the lab CA there.
+            volumes:
+              - /lab-ca:/lab-ca:ro
+      dind:
+        resources:
+          requests:
+            cpu: 100m
+            memory: 256Mi
+          limits:
+            memory: 1Gi
+        extraVolumeMounts:
+          - name: lab-ca
+            mountPath: /lab-ca
+            readOnly: true
+          - name: lab-ca
+            mountPath: /etc/docker/certs.d/192.168.93.10/ca.crt
+            subPath: ca.crt
+            readOnly: true
