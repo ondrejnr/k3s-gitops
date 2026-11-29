@@ -7,4 +7,4 @@ resources:
   - labops-db.yaml
   - authentik-db.yaml
   - telemetry-db.yaml
-  - prefect-db.yaml
+  - gitea-db.yaml

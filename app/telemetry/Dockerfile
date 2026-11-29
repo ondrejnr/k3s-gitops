@@ -11,9 +11,7 @@ RUN pip install --no-cache-dir -r requirements.txt
 
 COPY telemetry ./telemetry
 
-RUN useradd --uid 10001 --create-home --shell /usr/sbin/nologin telemetry \
-    && mkdir -p /reports \
-    && chown telemetry:telemetry /reports
+RUN useradd --uid 10001 --create-home --shell /usr/sbin/nologin telemetry
 
 USER telemetry
 

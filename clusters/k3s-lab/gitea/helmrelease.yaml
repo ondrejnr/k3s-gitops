@@ -1,0 +1,152 @@
+apiVersion: source.toolkit.fluxcd.io/v1
+kind: OCIRepository
+metadata:
+  name: gitea
+  namespace: gitea
+spec:
+  interval: 12h0m0s
+  url: oci://docker.gitea.com/charts/gitea
+  ref:
+    tag: 12.7.0
+  layerSelector:
+    mediaType: application/vnd.cncf.helm.chart.content.v1.tar+gzip
+    operation: copy
+---
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: gitea
+  namespace: gitea
+spec:
+  interval: 10m0s
+  timeout: 15m0s
+  chartRef:
+    kind: OCIRepository
+    name: gitea
+  install:
+    remediation:
+      retries: 3
+  upgrade:
+    remediation:
+      retries: 3
+  values:
+    # The data volume is ReadWriteOnce, so the old pod must stop before the new one starts.
+    strategy:
+      type: Recreate
+    valkey-cluster:
+      enabled: false
+    valkey:
+      enabled: false
+    postgresql-ha:
+      enabled: false
+    postgresql:
+      enabled: false
+    test:
+      enabled: false
+    persistence:
+      enabled: true
+      size: 10Gi
+      storageClass: local-path
+    # Own Ingress objects in ingress.yaml (sub-path /git plus the registry on /v2).
+    ingress:
+      enabled: false
+    # The local-path volume stays on the node of the first start. Never the memory-tight control plane;
+    # prefer k3s-w1 because k3s-w2 runs the CI builds.
+    affinity:
+      nodeAffinity:
+        requiredDuringSchedulingIgnoredDuringExecution:
+          nodeSelectorTerms:
+            - matchExpressions:
+                - key: kubernetes.io/hostname
+                  operator: NotIn
+                  values:
+                    - k3s-cp
+        preferredDuringSchedulingIgnoredDuringExecution:
+          - weight: 100
+            preference:
+              matchExpressions:
+                - key: kubernetes.io/hostname
+                  operator: In
+                  values:
+                    - k3s-w1
+    resources:
+      requests:
+        cpu: 100m
+        memory: 256Mi
+      limits:
+        cpu: "1"
+        memory: 768Mi
+    # Gitea fetches the Authentik OIDC discovery document over https://192.168.93.10, signed by the lab CA.
+    extraVolumes:
+      - name: lab-ca
+        configMap:
+          name: lab-ca
+    extraContainerVolumeMounts:
+      - name: lab-ca
+        mountPath: /etc/ssl/certs/lab-ca.crt
+        subPath: ca.crt
+        readOnly: true
+    gitea:
+      admin:
+        existingSecret: gitea-admin
+        email: ondrej@k3s-lab.local
+        passwordMode: initialOnlyNoReset
+      oauth:
+        - name: authentik
+          provider: openidConnect
+          existingSecret: gitea-oidc
+          autoDiscoverUrl: https://192.168.93.10/auth/application/o/gitea/.well-known/openid-configuration
+          scopes: "openid email profile"
+          groupClaimName: groups
+          adminGroup: labops-sso-admins
+      additionalConfigSources:
+        - secret:
+            secretName: gitea-db-config
+      config:
+        APP_NAME: K3s Lab Git
+        server:
+          ROOT_URL: https://192.168.93.10/git/
+          DOMAIN: 192.168.93.10
+          DISABLE_SSH: true
+          START_SSH_SERVER: false
+          LFS_START_SERVER: true
+        # HOST, NAME, USER and PASSWD come from the gitea-db-config secret (additionalConfigSources).
+        database:
+          DB_TYPE: postgres
+          SSL_MODE: require
+          MAX_OPEN_CONNS: 10
+          MAX_IDLE_CONNS: 2
+        session:
+          PROVIDER: db
+        cache:
+          ADAPTER: memory
+        queue:
+          TYPE: level
+        indexer:
+          ISSUE_INDEXER_TYPE: db
+        service:
+          DISABLE_REGISTRATION: false
+          ALLOW_ONLY_EXTERNAL_REGISTRATION: true
+          SHOW_REGISTRATION_BUTTON: false
+          REQUIRE_SIGNIN_VIEW: true
+        # Authentik sends preferred_username "labops-admin" for the lab admin ("admin" is reserved in Gitea).
+        oauth2_client:
+          ENABLE_AUTO_REGISTRATION: true
+          USERNAME: preferred_username
+          ACCOUNT_LINKING: login
+        openid:
+          ENABLE_OPENID_SIGNIN: false
+          ENABLE_OPENID_SIGNUP: false
+        actions:
+          ENABLED: true
+          DEFAULT_ACTIONS_URL: github
+        packages:
+          ENABLED: true
+        webhook:
+          ALLOWED_HOST_LIST: webhook-receiver.flux-system.svc.cluster.local
+        repository:
+          DEFAULT_BRANCH: main
+        cron.update_checker:
+          ENABLED: false
+      livenessProbe:
+        initialDelaySeconds: 60

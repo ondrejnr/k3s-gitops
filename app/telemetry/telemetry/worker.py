@@ -14,6 +14,9 @@ BATCH = 200
 # and are never returned by ">" again; claim them back once they are this idle.
 RECLAIM_MIN_IDLE_MS = 60_000
 RECLAIM_INTERVAL_S = 60
+# init_schema creates partitions up to three months ahead; refresh them daily so a long-running
+# worker never meets a month without a partition.
+PARTITION_INTERVAL_S = 24 * 60 * 60
 DEAD_LETTER_MAXLEN = 1000
 
 
@@ -119,7 +122,12 @@ def main():
     signal.signal(signal.SIGINT, _stop)
 
     next_reclaim = 0.0
+    next_partitions = time.monotonic() + PARTITION_INTERVAL_S
     while not stopping:
+        if time.monotonic() >= next_partitions:
+            db.ensure_partitions(conn)
+            conn.commit()
+            next_partitions = time.monotonic() + PARTITION_INTERVAL_S
         if time.monotonic() >= next_reclaim:
             reclaim_stale(client, conn, stats)
             next_reclaim = time.monotonic() + RECLAIM_INTERVAL_S
