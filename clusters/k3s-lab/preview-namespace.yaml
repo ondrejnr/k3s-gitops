@@ -1,4 +1,4 @@
-# Shared namespace for merge request previews. It is part of the root
+# Shared namespace for pull request previews. It is part of the root
 # Kustomization so the SOPS Secrets for it can be applied before the
 # previews Kustomization (which waits for Flux Operator) runs.
 apiVersion: v1

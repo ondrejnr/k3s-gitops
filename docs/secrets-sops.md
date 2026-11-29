@@ -14,10 +14,11 @@ These files are on the lab PC only. Back them up somewhere safe outside the PC. 
 | File under `%USERPROFILE%\Documents\K3sLab\` | Purpose |
 | --- | --- |
 | `secrets\age.agekey` | age private key for SOPS and the `sops-age` cluster Secret |
-| `secrets\flux-deploy-key\` | Flux SSH deploy key for the GitLab repository (`identity`, `identity.pub`, `known_hosts`) |
+| `secrets\flux-deploy-key\` | Read-only SSH deploy key for the GitLab mirror (`identity`, `identity.pub`, `known_hosts`); `Initialize-LabFlux.ps1` uses it to start Flux on a rebuilt cluster |
 | `secrets\admin-passwords.txt` | Initial Semaphore admin passwords |
 | `secrets\k3s-token` | K3s cluster join token; `scripts\New-LabNode.ps1` creates it with the first server |
-| `secrets\gitlab-flux-token.txt` | GitLab personal access token (scope `api`) for Flux commit statuses and merge request previews |
+| `secrets\gitlab-flux-token.txt` | Legacy GitLab personal access token from before the move to Gitea; delete it after the token is revoked |
+| `backups\gitea\` | Gitea backups from `scripts\Backup-Gitea.ps1`; they contain the Gitea database and keys (see [gitea.md](gitea.md#backup)) |
 | `tools\sops.exe`, `tools\age.exe` | SOPS 3.13.3 and age 1.3.2 for Windows |
 
 ## Edit a Secret
@@ -29,11 +30,14 @@ $env:SOPS_AGE_KEY_FILE = "$env:USERPROFILE\Documents\K3sLab\secrets\age.agekey"
 & "$env:USERPROFILE\Documents\K3sLab\tools\sops.exe" edit clusters/k3s-lab/secrets/lab-tls.sops.yaml
 ```
 
-Values under `data` are base64-encoded, as in a normal Secret manifest. Commit the changed file through a merge request; Flux applies it after the merge. Pods read most of these values only at startup, so restart the affected workload when a credential changes.
+Values under `data` are base64-encoded, as in a normal Secret manifest. Commit the changed file through a pull request; Flux applies it after the merge. Pods read most of these values only at startup, so restart the affected workload when a credential changes.
 
-To replace the GitLab registry pull token, run `scripts\Set-RegistryCredential.ps1`. It asks for the token and rewrites `demo-gitlab-registry.sops.yaml` and its merge request preview copy `preview-gitlab-registry.sops.yaml` without printing it.
+The Gitea tokens are rotated by scripts that create a new token for `flux-bot` in the running Gitea and rewrite the SOPS files without printing it:
 
-To replace the Flux GitLab token, save it to `secrets\gitlab-flux-token.txt` and run `scripts\Set-FluxGitLabToken.ps1` (without the file it asks for the token). It checks the token against the GitLab API and rewrites `flux-system-gitlab-flux-token.sops.yaml` and `preview-gitlab-token.sops.yaml` without printing it. See [gitops-delivery.md](gitops-delivery.md).
+- `scripts\Set-RegistryCredential.ps1`: registry pull token (`read:package`) in `gitea-registry.sops.yaml` for the `demo`, `labops`, `telemetry`, and `preview` namespaces.
+- `scripts\Set-FluxGiteaToken.ps1`: Flux token in `flux-system-gitea-git.sops.yaml` and `preview-gitea-token.sops.yaml`.
+
+Merge the changed files, wait until Flux applies them, then run the same script with `-RemoveOldTokens` to delete the older tokens. See [gitea.md](gitea.md#sign-in-and-accounts).
 
 ## Install the Key in a Cluster
 

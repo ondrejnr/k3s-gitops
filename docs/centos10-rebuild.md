@@ -1,6 +1,6 @@
 # CentOS Stream 10 Lab Nodes
 
-The lab cluster runs on three VMware Workstation VMs. Each VM runs CentOS Stream 10 with SELinux enforcing and K3s `v1.36.5+k3s1`. Apart from database contents, everything the cluster needs is in Git or in the off-Git secrets folder. To rebuild the cluster, delete the VMs, create new ones with the scripts below, and let Flux install everything from `clusters/k3s-lab`. Databases are not backed up by this process; the CloudNativePG cluster starts empty.
+The lab cluster runs on three VMware Workstation VMs. Each VM runs CentOS Stream 10 with SELinux enforcing and K3s `v1.36.5+k3s1`. Apart from database contents, everything the cluster needs is in Git or in the off-Git secrets folder. To rebuild the cluster, delete the VMs, create new ones with the scripts below, and let Flux install everything from `clusters/k3s-lab`. Databases are not backed up by this process; the CloudNativePG cluster starts empty. Gitea is the exception: restore it from its own backup (see [gitea.md](gitea.md#disaster-recovery)).
 
 | Node | Role | IP | MAC | RAM | vCPU |
 | --- | --- | --- | --- | --- | --- |
@@ -57,11 +57,13 @@ You need this once per CentOS image. The scripts need Python with `pycdlib` (`pi
    powershell -ExecutionPolicy Bypass -File scripts\New-LabNode.ps1 -Name k3s-w2 -Role agent -IpAddress 192.168.93.12 -MacAddress 00:50:56:23:93:12 -MemoryMB 1280
    ```
 
-3. Install Flux. The script waits for K3s and Traefik, applies `clusters/k3s-lab/flux-system`, creates the deploy key and `sops-age` Secrets from `secrets\`, and waits until Flux syncs `main`:
+3. Install Flux. The script waits for K3s and Traefik, applies `clusters/k3s-lab/flux-system`, creates the deploy key and `sops-age` Secrets from `secrets\`, and waits until Flux syncs `main` from the read-only GitLab mirror (`-Source GitLabMirror`, the default). The first sync switches Flux to the in-cluster Gitea:
 
    ```powershell
    powershell -ExecutionPolicy Bypass -File scripts\Initialize-LabFlux.ps1
    ```
+
+   When the `gitea` Kustomization is Ready, restore the newest Gitea backup ([gitea.md](gitea.md#restore)). Until then, Flux keeps the revision it fetched from GitLab, and pods that pull images from the Gitea registry stay in `ImagePullBackOff`.
 
 4. After about ten minutes, check that the cluster has converged:
 

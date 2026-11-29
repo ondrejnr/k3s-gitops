@@ -1,6 +1,6 @@
 # Ephemeral VMware K3s Smoke Test
 
-This workflow creates one isolated Ubuntu VM from the clean cloud image, installs a pinned K3s release, checks that its node is Ready and the API `/readyz` endpoint responds, installs Flux, reconciles the isolated `clusters/ephemeral` overlay from GitLab, checks the Nginx endpoint, then stops the VM and deletes its temporary files. It does not modify the three long-running lab VMs or the production GitOps cluster.
+This workflow creates one isolated Ubuntu VM from the clean cloud image, installs a pinned K3s release, checks that its node is Ready and the API `/readyz` endpoint responds, installs Flux, reconciles the isolated `clusters/ephemeral` overlay from Gitea, checks the Nginx endpoint, then stops the VM and deletes its temporary files. It does not modify the three long-running lab VMs or the production GitOps cluster.
 
 ## Prerequisites
 
@@ -17,21 +17,21 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\Invoke-Ephemer
 
 The execution-policy bypass applies only to that PowerShell process. On success or failure, the VM is stopped and temporary files are removed. `-KeepOnFailure` retains the isolated VM files, including its temporary private SSH key, for manual diagnosis; remove that directory after debugging.
 
-Every run except `-CleanupOnly` also writes its log to `%LOCALAPPDATA%\k3s-ephemeral\logs\k3s-ci-<RunId>.log` on the host and keeps the newest 20 files. GitLab job logs require a sign-in, so this copy lets you read failures directly on the runner PC. Use `-LogDirectory` to choose another folder. The log contains the same text as the job log; the script never prints the test passwords or the CI token.
+Every run except `-CleanupOnly` also writes its log to `%LOCALAPPDATA%\k3s-ephemeral\logs\k3s-ci-<RunId>.log` on the host and keeps the newest 20 files. Gitea job logs require a sign-in, so this copy lets you read failures directly on the runner PC. Use `-LogDirectory` to choose another folder. The log contains the same text as the job log; the script never prints the test passwords or the Gitea token.
 
-## GitLab Job
+## Gitea Workflow
 
-The optional `vmware-k3s-smoke` job is manual and uses the `vmware-workstation` runner tag. It must run on a self-hosted Windows Shell runner installed on the same PC as VMware Workstation and the cloud image. Lock the runner to this project and mark it protected: it has VM-management access and the job is intentionally available only on protected `main`, not on merge-request branches. The job is allowed to be skipped, so ordinary GitLab CI pipelines do not depend on this runner.
+The `vmware` workflow (`.gitea/workflows/vmware.yml`) runs on a runner with the label `vmware-workstation`. It must be a Gitea `act_runner` in host mode, installed on the same Windows PC as VMware Workstation and the cloud image, and registered only for this repository. No such runner is installed yet, so a started job waits in the queue until you add one. The runner has VM-management access on the PC, and Gitea gives any workflow that asks for its label to it, including workflows changed in a pull request branch. Register it only if everyone who can push branches to this repository is trusted. The workflow itself runs only on `main`.
 
-In `-TestFlux` mode, the job uses its short-lived `CI_JOB_TOKEN` to authenticate Flux to this repository over HTTPS. The token is streamed over SSH stdin into a Secret inside the disposable cluster; it is not placed in process arguments, files, artifacts, or logs. The cluster and Secret are deleted when the job exits.
+In `-TestFlux` mode, the job passes its short-lived job token in `GITEA_TOKEN` to authenticate Flux to this repository over HTTPS (`https://192.168.93.10/git/...`, with the lab CA). The token is streamed over SSH stdin into the Secret `ephemeral-git-auth` inside the disposable cluster; it is not placed in process arguments, files, artifacts, or logs. The cluster and Secret are deleted when the job exits.
 
-In GitLab, the script reads the effective job timeout from `CI_JOB_TIMEOUT`, which already includes the runner's maximum timeout. All waits and remote commands stop 5 minutes before that limit, so the script still has time to print diagnostics and remove the VM. If a job is canceled, `after_script` runs the script with `-CleanupOnly` to stop and delete that job's VM.
+The workflow passes its timeout (50 minutes) to the script as `-JobTimeoutMinutes`. All waits and remote commands stop 5 minutes before that limit, so the script still has time to print diagnostics and remove the VM. The last step runs with `if: always()` and calls the script with `-CleanupOnly`, so the VM is also removed when the test fails or the run is canceled.
 
 The default test applies only the dedicated Nginx smoke overlay. It does not install production applications or data services.
 
 ## Semaphore Stack Test
 
-The optional `vmware-k3s-semaphore` job runs the script with `-TestFlux -TestSemaphore`. After the Nginx smoke test passes, Flux reconciles a safe subset of the real GitOps configuration from `main`:
+Start the workflow by hand (Actions → `vmware` → Run workflow) and choose `semaphore` to run the script with `-TestFlux -TestSemaphore`. After the Nginx smoke test passes, Flux reconciles a safe subset of the real GitOps configuration from `main`:
 
 - `ephemeral-cnpg-operator` applies the production CloudNativePG operator manifests from `clusters/k3s-lab/cnpg-operator`.
 - `ephemeral-postgres-lab` applies `clusters/ephemeral/postgres-lab`, which reuses the production PostgreSQL manifests with one instance instead of three. Flux waits for the CNPG `Cluster` to be Ready and for the `semaphore` role and database to be applied.
@@ -45,9 +45,9 @@ The Semaphore test uses 2 vCPUs and 2048 MB RAM by default, so the host needs at
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\Invoke-EphemeralK3s.ps1 -RunId local-semaphore -TestFlux -TestSemaphore
 ```
 
-`-TestFlux` needs `CI_JOB_TOKEN`, so local runs require a short-lived GitLab token with repository read access in that variable. The GitLab job timeout is 50 minutes, but the runner's maximum job timeout setting also limits it. Set the runner limit to at least 3600 seconds before running this job. Both VMware jobs are non-interruptible, so a newer pipeline cannot kill a running job before it removes its VM.
+`-TestFlux` needs `GITEA_TOKEN`, so local runs require a Gitea token with repository read access in that variable (`$env:GITEA_TOKEN`); delete the token afterwards. The runner's own job timeout must be at least 50 minutes.
 
-To start the Semaphore test without clicking Play, merge a merge request whose title contains `[run-vmware-semaphore]`. GitLab's default merge commit message includes the merge request title, so the push pipeline on `main` starts the job automatically. Squash or custom merge commit messages must keep that marker. Only users who can merge or push to `main` can trigger it, the same users who can press Play. When triggered this way, a failed test fails the pipeline. Without the marker, the job stays manual.
+To start the Semaphore test without a manual run, merge a pull request with a merge commit whose message contains `[run-vmware-semaphore]`. Gitea's default merge commit message includes the pull request title, so putting the marker in the title is enough; squash merges must keep it in the message. Only users who can merge to `main` can trigger it. A push to `main` without the marker does not start a VM.
 
 ## Host Memory Budget
 

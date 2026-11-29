@@ -18,21 +18,24 @@ Operational notes for every service in the LabOps catalog. Each section is linke
 ## Demo website
 
 - URL: `http://192.168.93.10/demo`
-- Image built by the GitLab CI `build-image` job; Flux image automation opens a `chore(images)` merge request that updates the pin in `clusters/k3s-lab/demo.yaml` and merges after its pipeline passes (see [gitops-delivery.md](gitops-delivery.md)).
-- Merge request previews: label the MR `preview`, then open `http://192.168.93.10/preview/mr-<id>/`.
+- Image built by the Gitea Actions `demo` workflow; Flux image automation pushes `flux/image-updates`, and the `image-updates` workflow opens a `chore(images)` pull request that updates the pin in `clusters/k3s-lab/demo.yaml` and merges after its checks pass (see [gitops-delivery.md](gitops-delivery.md)).
+- Pull request previews: label the PR `preview`, then open `http://192.168.93.10/preview/mr-<number>/`.
 
 ## Flux
 
-- Check: `kubectl -n flux-system get kustomizations,gitrepositories,helmrepositories`
+- Check: `kubectl -n flux-system get kustomizations,gitrepositories,ocirepositories,helmrepositories`
 - Suspended resources: `kubectl -n flux-system get kustomization -o custom-columns=NAME:.metadata.name,SUSPENDED:.spec.suspend`
 - Force reconcile: annotate the resource with `reconcile.fluxcd.io/requestedAt=<timestamp>`.
+- Source: the `flux-system` GitRepository reads the in-cluster Gitea; every push reaches Flux through the `gitea` Receiver. If it is not Ready, check Gitea first (see [gitea.md](gitea.md)).
 - Image automation: `kubectl -n flux-system get imagepolicies,imageupdateautomations`; previews: `kubectl -n preview get resourcesets,kustomizations`.
-- Sync results appear as GitLab commit statuses; a missing status usually means the `flux-system/gitlab-flux-token` Secret is missing or expired (`kubectl -n flux-system logs deployment/notification-controller`).
+- Sync results appear as Gitea commit statuses; a missing status usually means the `flux-system/gitea-flux-token` Secret is missing or its token was revoked (`kubectl -n flux-system logs deployment/notification-controller`).
 
-## GitLab agent
+## Gitea
 
-- Check: `kubectl -n gitlab-agent get pods` and GitLab → Operate → Kubernetes clusters.
-- Token lives in the Secret `gitlab-agent-token`; the Helm chart manages the deployment.
+- URL: `https://192.168.93.10/git/`; registry `192.168.93.10`.
+- Check: `kubectl -n gitea get pods,helmreleases`; Actions runner: `kubectl -n gitea logs gitea-actions-runner-0 -c runner`.
+- GitLab mirror: the `mirror` workflow pushes every change to `gitlab.com/ondrej-group/k3s-gitops`; rerun it in Actions if a run failed.
+- Backup: `scripts\Backup-Gitea.ps1` (hourly Scheduled Task, one backup per day). Restore and disaster recovery: [gitea.md](gitea.md).
 
 ## Headlamp
 
