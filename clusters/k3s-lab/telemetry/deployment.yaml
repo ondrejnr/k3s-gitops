@@ -41,7 +41,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: ingester
-          image: registry.gitlab.com/ondrej-group/k3s-gitops/telemetry:main-186-46065300@sha256:351fa324ea8f49fa8e29d72de132a0ca49f87f9e110758419d6dbc5ec6a03ccb # {"$imagepolicy": "flux-system:telemetry"}
+          image: registry.gitlab.com/ondrej-group/k3s-gitops/telemetry:main-192-f81322ba@sha256:413cdda333cac2a4920fa0a96d84f0ae6ae4b1c5a3a634258c7c5bc6ec39541d # {"$imagepolicy": "flux-system:telemetry"}
           command: ["python", "-m", "telemetry.ingester"]
           ports:
             - name: http
@@ -155,7 +155,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: worker
-          image: registry.gitlab.com/ondrej-group/k3s-gitops/telemetry:main-186-46065300@sha256:351fa324ea8f49fa8e29d72de132a0ca49f87f9e110758419d6dbc5ec6a03ccb # {"$imagepolicy": "flux-system:telemetry"}
+          image: registry.gitlab.com/ondrej-group/k3s-gitops/telemetry:main-192-f81322ba@sha256:413cdda333cac2a4920fa0a96d84f0ae6ae4b1c5a3a634258c7c5bc6ec39541d # {"$imagepolicy": "flux-system:telemetry"}
           command: ["python", "-m", "telemetry.worker"]
           env:
             - name: REDIS_URL
@@ -241,7 +241,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: simulator
-          image: registry.gitlab.com/ondrej-group/k3s-gitops/telemetry:main-186-46065300@sha256:351fa324ea8f49fa8e29d72de132a0ca49f87f9e110758419d6dbc5ec6a03ccb # {"$imagepolicy": "flux-system:telemetry"}
+          image: registry.gitlab.com/ondrej-group/k3s-gitops/telemetry:main-192-f81322ba@sha256:413cdda333cac2a4920fa0a96d84f0ae6ae4b1c5a3a634258c7c5bc6ec39541d # {"$imagepolicy": "flux-system:telemetry"}
           command: ["python", "-m", "telemetry.simulator", "live", "--interval", "10"]
           env:
             - name: INGEST_URL
@@ -305,7 +305,7 @@ spec:
               type: RuntimeDefault
           containers:
             - name: backfill
-              image: registry.gitlab.com/ondrej-group/k3s-gitops/telemetry:main-186-46065300@sha256:351fa324ea8f49fa8e29d72de132a0ca49f87f9e110758419d6dbc5ec6a03ccb # {"$imagepolicy": "flux-system:telemetry"}
+              image: registry.gitlab.com/ondrej-group/k3s-gitops/telemetry:main-192-f81322ba@sha256:413cdda333cac2a4920fa0a96d84f0ae6ae4b1c5a3a634258c7c5bc6ec39541d # {"$imagepolicy": "flux-system:telemetry"}
               command: ["python", "-m", "telemetry.simulator", "backfill", "--days", "30"]
               env:
                 - name: DB_HOST
