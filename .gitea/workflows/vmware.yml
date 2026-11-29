@@ -15,10 +15,20 @@ on:
     branches: [main]
 
 jobs:
-  vmware-k3s:
+  # Gitea evaluates job conditions on the runner. A condition on vmware-k3s itself
+  # would leave the job queued on every push to main while no vmware-workstation
+  # runner is online. The condition is checked here instead; when this job is
+  # skipped, Gitea skips vmware-k3s without waiting for a runner.
+  gate:
     if: >-
       github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' ||
       contains(github.event.head_commit.message, '[run-vmware-semaphore]'))
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "VMware test requested"
+
+  vmware-k3s:
+    needs: gate
     runs-on: vmware-workstation
     timeout-minutes: 50
     env:
