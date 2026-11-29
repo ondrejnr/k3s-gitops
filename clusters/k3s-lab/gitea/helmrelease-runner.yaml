@@ -50,6 +50,8 @@ spec:
           configMap:
             name: lab-ca
       runner:
+        # 5.4 adds runner.ca_file and container.volumes used below.
+        tag: 5.4.1
         resources:
           requests:
             cpu: 20m
