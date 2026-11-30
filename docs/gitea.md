@@ -24,7 +24,7 @@ The certificate is signed by the lab CA (`clusters/k3s-lab/authentik-ca.crt`). W
 
 ## Sign-in and Accounts
 
-- Users sign in with Authentik SSO. The lab admin `admin` arrives as `labops-admin` (Gitea reserves `admin`) and is a Gitea administrator through the `labops-sso-admins` group. Self-registration is limited to SSO, and every page requires sign-in.
+- Users sign in with Authentik SSO. The lab admin `admin` arrives as `labops-admin` (Gitea reserves `admin`) and is a Gitea administrator through the `labops-sso-admins` group. The same group puts the user in the `Owners` team of `ondrej-group` at every sign-in (`groupTeamMap`); without it the private organization and its repository do not appear on the dashboard. Self-registration is limited to SSO, and every page requires sign-in.
 - `ondrej` is the local break-glass administrator from the `gitea/gitea-admin` Secret. The chart sets its password only at the first start (`initialOnlyNoReset`).
 - `flux-bot` and `ci-bot` are bot users in the `ondrej-group` organization. Their tokens never leave the cluster or the SOPS files:
 
