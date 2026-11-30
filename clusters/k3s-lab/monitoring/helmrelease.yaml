@@ -38,10 +38,10 @@ spec:
           jsonData:
             maxLines: 1000
 
-    # Placement: the k3s API server alone grows to about 1 GB on this 3.4 GB control-plane node, and the node
-    # went into swap when the stack also ran there. Everything except the node-exporter DaemonSet therefore
-    # stays off k3s-cp, including the small stateless parts. vmsingle and Grafana also keep a local-path volume,
-    # which pins them to the node of the first start.
+    # Placement: the two workers have the least memory (2 GB and 2.5 GB) and also run Gitea, Authentik,
+    # PostgreSQL and Grafana, so only the small stateless parts and the node-exporter go to k3s-cp; they add
+    # about 300Mi next to the 1 GB the k3s API server needs. vmsingle and Grafana keep a local-path volume,
+    # which pins them to the node of the first start, so they must stay on a worker.
     victoria-metrics-operator:
       resources:
         requests:
@@ -52,13 +52,6 @@ spec:
           memory: 256Mi
       affinity:
         nodeAffinity:
-          requiredDuringSchedulingIgnoredDuringExecution:
-            nodeSelectorTerms:
-              - matchExpressions:
-                  - key: kubernetes.io/hostname
-                    operator: NotIn
-                    values:
-                      - k3s-cp
           preferredDuringSchedulingIgnoredDuringExecution:
             - weight: 100
               preference:
@@ -66,7 +59,7 @@ spec:
                   - key: kubernetes.io/hostname
                     operator: In
                     values:
-                      - k3s-w2
+                      - k3s-cp
       operator:
         # No prometheus-operator CRDs in this cluster: use VMServiceScrape, VMPodScrape and VMRule directly.
         disable_prometheus_converter: true
@@ -112,7 +105,7 @@ spec:
                     - key: kubernetes.io/hostname
                       operator: In
                       values:
-                        - k3s-w1
+                        - k3s-w2
 
     vmagent:
       spec:
@@ -129,13 +122,6 @@ spec:
             memory: 256Mi
         affinity:
           nodeAffinity:
-            requiredDuringSchedulingIgnoredDuringExecution:
-              nodeSelectorTerms:
-                - matchExpressions:
-                    - key: kubernetes.io/hostname
-                      operator: NotIn
-                      values:
-                        - k3s-cp
             preferredDuringSchedulingIgnoredDuringExecution:
               - weight: 100
                 preference:
@@ -143,7 +129,7 @@ spec:
                     - key: kubernetes.io/hostname
                       operator: In
                       values:
-                        - k3s-w2
+                        - k3s-cp
 
     vmalert:
       spec:
@@ -157,13 +143,6 @@ spec:
             memory: 128Mi
         affinity:
           nodeAffinity:
-            requiredDuringSchedulingIgnoredDuringExecution:
-              nodeSelectorTerms:
-                - matchExpressions:
-                    - key: kubernetes.io/hostname
-                      operator: NotIn
-                      values:
-                        - k3s-cp
             preferredDuringSchedulingIgnoredDuringExecution:
               - weight: 100
                 preference:
@@ -171,7 +150,7 @@ spec:
                     - key: kubernetes.io/hostname
                       operator: In
                       values:
-                        - k3s-w2
+                        - k3s-cp
 
     # No Telegram, Slack or e-mail credentials exist yet: alerts stay in Alertmanager (receiver blackhole)
     # and are visible in Grafana (Alerting, Alertmanager data source).
@@ -186,13 +165,6 @@ spec:
             memory: 96Mi
         affinity:
           nodeAffinity:
-            requiredDuringSchedulingIgnoredDuringExecution:
-              nodeSelectorTerms:
-                - matchExpressions:
-                    - key: kubernetes.io/hostname
-                      operator: NotIn
-                      values:
-                        - k3s-cp
             preferredDuringSchedulingIgnoredDuringExecution:
               - weight: 100
                 preference:
@@ -200,7 +172,7 @@ spec:
                     - key: kubernetes.io/hostname
                       operator: In
                       values:
-                        - k3s-w2
+                        - k3s-cp
 
     grafana:
       testFramework:
@@ -335,13 +307,6 @@ spec:
           memory: 128Mi
       affinity:
         nodeAffinity:
-          requiredDuringSchedulingIgnoredDuringExecution:
-            nodeSelectorTerms:
-              - matchExpressions:
-                  - key: kubernetes.io/hostname
-                    operator: NotIn
-                    values:
-                      - k3s-cp
           preferredDuringSchedulingIgnoredDuringExecution:
             - weight: 100
               preference:
@@ -349,7 +314,7 @@ spec:
                   - key: kubernetes.io/hostname
                     operator: In
                     values:
-                      - k3s-w2
+                      - k3s-cp
 
     # K3s runs the controller manager, scheduler and kube-proxy inside the k3s process with metrics bound to
     # 127.0.0.1, and the single server uses SQLite (kine) instead of etcd: there is nothing to scrape.
