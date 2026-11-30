@@ -1,0 +1,70 @@
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: alloy
+  namespace: logging
+spec:
+  interval: 10m0s
+  timeout: 10m0s
+  chart:
+    spec:
+      chart: alloy
+      version: 1.16.0
+      interval: 12h
+      sourceRef:
+        kind: HelmRepository
+        name: grafana
+        namespace: logging
+  install:
+    remediation:
+      retries: 3
+  upgrade:
+    remediation:
+      retries: 3
+  values:
+    # loki.source.kubernetes reads logs through the API server, so a single Alloy can tail every pod in the
+    # cluster: one Deployment instead of three DaemonSets that would each read all pod logs.
+    controller:
+      type: deployment
+      replicas: 1
+      affinity:
+        nodeAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - weight: 100
+              preference:
+                matchExpressions:
+                  - key: kubernetes.io/hostname
+                    operator: In
+                    values:
+                      - k3s-cp
+    crds:
+      # The chart's PodLogs CRD is not used: the configuration below selects pods with discovery.kubernetes.
+      create: false
+    serviceMonitor:
+      enabled: false
+    alloy:
+      resources:
+        requests:
+          cpu: 30m
+          memory: 64Mi
+        limits:
+          cpu: 200m
+          memory: 256Mi
+      configMap:
+        content: |-
+          // Tail the log stream of every container in the cluster through the API server and push it
+          // to the local Loki. Pod logs are 7 days old at most, like the metrics.
+          discovery.kubernetes "pods" {
+            role = "pod"
+          }
+
+          loki.source.kubernetes "pods" {
+            targets    = discovery.kubernetes.pods.targets
+            forward_to = [loki.write.local.receiver]
+          }
+
+          loki.write "local" {
+            endpoint {
+              url = "http://loki.logging.svc.cluster.local:3100/loki/api/v1/push"
+            }
+          }

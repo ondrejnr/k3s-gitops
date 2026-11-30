@@ -23,6 +23,8 @@ Metrics, dashboards and alerts for the lab run in the `monitoring` namespace. Fl
 | kube-state-metrics | Kubernetes object state (pods, deployments, PVCs) | prefers `k3s-cp` |
 | node-exporter | Node CPU, memory, disk and network (DaemonSet, host port 9100) | every node |
 
+Logs are collected separately: see [logging.md](logging.md).
+
 `k3s-cp` got 1 GB more RAM before this stack was added and has the most free memory, so the small stateless components prefer it. A `local-path` volume stays on the node where it was created, so vmsingle and Grafana keep to the workers like the other stateful apps and are never tied to the control plane.
 
 Kubernetes control plane: K3s runs the controller manager, the scheduler and kube-proxy inside the `k3s` process with their metrics bound to `127.0.0.1`, and the single server uses SQLite (kine), not etcd. These scrape jobs, their dashboards and their alert groups are disabled. The API server, kubelet, cAdvisor and CoreDNS are scraped; the API server only every 60 s because it has many histogram series.

@@ -27,6 +27,17 @@ spec:
   values:
     fullnameOverride: vmks
 
+    # Loki in the logging namespace (see clusters/k3s-lab/logging and docs/logging.md).
+    defaultDatasources:
+      extra:
+        - name: Loki
+          type: loki
+          access: proxy
+          uid: Loki
+          url: http://loki.logging.svc.cluster.local:3100
+          jsonData:
+            maxLines: 1000
+
     # Placement: k3s-cp got 1 GB more RAM for the monitoring stack and has the most free memory, so the small
     # stateless components prefer it. vmsingle and Grafana keep data on a local-path volume, which pins them to the
     # node of the first start; they stay on the workers like the other stateful apps.
@@ -163,6 +174,10 @@ spec:
     grafana:
       testFramework:
         enabled: false
+      # The data source list is read by an init container, so changing it needs a new pod template.
+      # Bump this value whenever defaultDatasources changes.
+      podAnnotations:
+        lab/datasources-rev: "2"
       admin:
         existingSecret: grafana-admin
       # GF_AUTH_GENERIC_OAUTH_CLIENT_ID and GF_AUTH_GENERIC_OAUTH_CLIENT_SECRET for the Authentik login.

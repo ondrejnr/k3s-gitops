@@ -1,0 +1,121 @@
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: loki
+  namespace: logging
+spec:
+  interval: 10m0s
+  timeout: 15m0s
+  chart:
+    spec:
+      chart: loki
+      version: 7.7.0
+      interval: 12h
+      sourceRef:
+        kind: HelmRepository
+        name: grafana
+        namespace: logging
+  install:
+    remediation:
+      retries: 3
+  upgrade:
+    remediation:
+      retries: 3
+  values:
+    # One Loki process in a single pod. The lab has no object storage, so chunks and the index live on a
+    # local-path volume; the parts needed by the simple-scalable and distributed modes are switched off.
+    deploymentMode: SingleBinary
+    loki:
+      auth_enabled: false
+      commonConfig:
+        replication_factor: 1
+      schemaConfig:
+        configs:
+          - from: "2024-04-01"
+            store: tsdb
+            object_store: filesystem
+            schema: v13
+            index:
+              prefix: loki_index_
+              period: 24h
+      storage:
+        type: filesystem
+      limits_config:
+        retention_period: 168h
+        # Keep queries cheap on a 2 vCPU node: the lab logs are small, but a bad query can scan everything.
+        max_query_series: 5000
+        reject_old_samples: true
+        reject_old_samples_max_age: 168h
+      compactor:
+        retention_enabled: true
+        delete_request_store: filesystem
+      pattern_ingester:
+        enabled: false
+      tracing:
+        enabled: false
+      extraEnv:
+        # Leave room for the Go runtime below the container limit.
+        - name: GOMEMLIMIT
+          value: 400MiB
+    singleBinary:
+      replicas: 1
+      resources:
+        requests:
+          cpu: 50m
+          memory: 192Mi
+        limits:
+          cpu: 500m
+          memory: 512Mi
+      persistence:
+        enabled: true
+        storageClass: local-path
+        size: 5Gi
+        accessModes:
+          - ReadWriteOnce
+      affinity:
+        nodeAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - weight: 100
+              preference:
+                matchExpressions:
+                  - key: kubernetes.io/hostname
+                    operator: In
+                    values:
+                      - k3s-cp
+    # Everything that needs a cache, an object store or a second deployment is off: the lab runs without them.
+    chunksCache:
+      enabled: false
+    resultsCache:
+      enabled: false
+    gateway:
+      enabled: false
+    lokiCanary:
+      enabled: false
+    minio:
+      enabled: false
+    test:
+      enabled: false
+    backend:
+      replicas: 0
+    read:
+      replicas: 0
+    write:
+      replicas: 0
+    ingester:
+      replicas: 0
+    querier:
+      replicas: 0
+    queryFrontend:
+      replicas: 0
+    queryScheduler:
+      replicas: 0
+    distributor:
+      replicas: 0
+    compactor:
+      replicas: 0
+    indexGateway:
+      replicas: 0
+    bloomCompactor:
+      replicas: 0
+    bloomGateway:
+      replicas: 0
