@@ -216,8 +216,10 @@ spec:
             memory: 160Mi
         datasources:
           # Load the data sources once at start (init container) instead of running a second sidecar.
+          # The init container uses watchMethod too: with the default WATCH it never exits.
           # After a data source change Grafana needs a restart (see docs/monitoring.md).
           initDatasources: true
+          watchMethod: LIST
         dashboards:
           # Other namespaces can ship dashboards as ConfigMaps labelled grafana_dashboard=1.
           searchNamespace: ALL
