@@ -16,11 +16,11 @@ Metrics, dashboards and alerts for the lab run in the `monitoring` namespace. Fl
 | --- | --- | --- |
 | VictoriaMetrics operator | Turns the `VM*` custom resources into deployments and scrape configuration | workers only, prefers `k3s-w2` |
 | vmagent | Scrapes all targets every 60 s and adds the label `cluster="k3s-lab"` | workers only, prefers `k3s-w2` |
-| vmsingle | Time series database, 7 days retention, 5Gi `local-path` volume | workers only, prefers `k3s-w1` |
+| vmsingle | Time series database, 3 days retention, 5Gi `local-path` volume | workers only, prefers `k3s-w1` |
 | vmalert | Evaluates the alert and recording rules every 30 s | workers only, prefers `k3s-w2` |
-| Alertmanager | Groups and routes alerts | workers only, prefers `k3s-w1` |
+| Alertmanager | Groups and routes alerts | workers only, prefers `k3s-w2` |
 | Grafana | Dashboards, Explore, alert view; 1Gi `local-path` volume | workers only, prefers `k3s-w2` |
-| kube-state-metrics | Kubernetes object state (pods, deployments, PVCs) | workers only, prefers `k3s-w1` |
+| kube-state-metrics | Kubernetes object state (pods, deployments, PVCs) | workers only, prefers `k3s-w2` |
 | node-exporter | Node CPU, memory, disk and network (DaemonSet, host port 9100) | every node |
 
 Logs are collected separately: see [logging.md](logging.md).
@@ -93,7 +93,7 @@ Every reboot of `k3s-cp` makes CloudNativePG fail over, so expect `CNPGFailoverD
 
 ## Resources
 
-Requests and limits are set for every component in the chart values. The chart requests about 0.9 GiB of memory in total, all of it on `k3s-w1` and `k3s-w2`. Grafana needs the most: the first start installs its bundled apps and reached about 480Mi here, so its limit is 768Mi and the probes wait several minutes. Check the real use with `kubectl top pods -n monitoring` and the node headroom with `kubectl top nodes` before raising retention or adding targets.
+Requests and limits are set for every component in the chart values. The chart requests about 0.8 GiB of memory in total, all of it on `k3s-w1` and `k3s-w2`. Retention is 3 days: `k3s-w1` has 2 GB and also runs Gitea and an Authentik worker, so the database is kept near 250Mi (limit 384Mi). Grafana needs the most: its limit is 768Mi and its probes wait several minutes, and `plugins.preinstall_disabled` stops it from downloading the bundled apps at start. Check the real use with `kubectl top pods -n monitoring` and the node headroom with `kubectl top nodes` before raising retention or adding targets.
 
 ## Troubleshooting
 

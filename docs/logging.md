@@ -12,14 +12,14 @@ Container logs of every pod in the cluster are stored in Loki and visible in Gra
 
 | Component | Role | Placement |
 | --- | --- | --- |
-| Loki (`SingleBinary`) | Stores logs for 7 days in a 5Gi `local-path` volume; no object store, no caches, no gateway | workers only, prefers `k3s-w1` |
+| Loki (`SingleBinary`) | Stores logs for 3 days in a 5Gi `local-path` volume; no object store, no caches, no gateway | workers only, prefers `k3s-w1` |
 | Alloy | DaemonSet that reads `/var/log/pods` of its own node and pushes it to Loki | every node |
 
 Alloy reads the log files from the node's disk (`loki.source.file`) instead of tailing them through the Kubernetes API (`loki.source.kubernetes`). Tailing through the API server put every container's log stream on the control plane's API server, which on this 3.4 GB `k3s-cp` pushed it into swap and made the k3s datastore fail with `Transaction commit failed`. With one DaemonSet per node the log text never touches the API server; only a cheap pod watch is used to build the stream labels.
 
 Loki also stays off the control plane: its chunks are written to the same disk that holds the k3s SQLite datastore, and the volume is pinned to the node of the first start. Moving Loki to another node needs a new volume, so delete the StatefulSet and the PVC (`kubectl -n logging delete statefulset loki`, `kubectl -n logging delete pvc storage-loki-0`) and let Flux recreate them.
 
-Loki labels each stream with `namespace`, `pod`, `container`, `node` and, when the pod template sets `app.kubernetes.io/name`, `app`. Retention is 168h and the compactor deletes older chunks by itself. The `singleBinary.persistence` volume is deleted with the StatefulSet by the chart's default policy; the logs of the last 7 days survive pod and node restarts, not a `kubectl delete` of the release.
+Loki labels each stream with `namespace`, `pod`, `container`, `node` and, when the pod template sets `app.kubernetes.io/name`, `app`. Retention is 72h (limit 384Mi, `GOMEMLIMIT` 300MiB) and the compactor deletes older chunks by itself. The `singleBinary.persistence` volume is deleted with the StatefulSet by the chart's default policy; the logs of the last 3 days survive pod and node restarts, not a `kubectl delete` of the release.
 
 ## Queries
 

@@ -82,7 +82,8 @@ spec:
 
     vmsingle:
       spec:
-        retentionPeriod: 7d
+        # 3 days keeps the database around 250Mi: k3s-w1 has 2 GB and also runs Gitea and an Authentik worker.
+        retentionPeriod: 3d
         storage:
           storageClassName: local-path
           resources:
@@ -91,10 +92,10 @@ spec:
         resources:
           requests:
             cpu: 50m
-            memory: 192Mi
+            memory: 128Mi
           limits:
             cpu: "1"
-            memory: 512Mi
+            memory: 384Mi
         affinity:
           nodeAffinity:
             requiredDuringSchedulingIgnoredDuringExecution:
@@ -199,7 +200,7 @@ spec:
                     - key: kubernetes.io/hostname
                       operator: In
                       values:
-                        - k3s-w1
+                        - k3s-w2
 
     grafana:
       testFramework:
@@ -223,11 +224,11 @@ spec:
         type: Recreate
       resources:
         requests:
-          cpu: 150m
-          memory: 256Mi
+          cpu: 100m
+          memory: 192Mi
         limits:
           cpu: "1"
-          memory: 768Mi
+          memory: 640Mi
       # Grafana 13 installs its bundled apps through a background installer on first start, which took over
       # 5 minutes on this lab and made the default 3-failure readiness probe and the 384Mi limit too tight.
       readinessProbe:
@@ -294,6 +295,10 @@ spec:
         analytics:
           check_for_updates: false
           reporting_enabled: false
+        plugins:
+          # Do not download the bundled apps (advisor, metrics drilldown, ...) on start: the lab has no
+          # reachable plugin catalog and the downloads added several minutes to the first start.
+          preinstall_disabled: true
         auth:
           signout_redirect_url: https://192.168.93.10/auth/application/o/grafana/end-session/
         auth.generic_oauth:
@@ -344,7 +349,7 @@ spec:
                   - key: kubernetes.io/hostname
                     operator: In
                     values:
-                      - k3s-w1
+                      - k3s-w2
 
     # K3s runs the controller manager, scheduler and kube-proxy inside the k3s process with metrics bound to
     # 127.0.0.1, and the single server uses SQLite (kine) instead of etcd: there is nothing to scrape.
