@@ -74,6 +74,15 @@ spec:
           - ReadWriteOnce
       affinity:
         nodeAffinity:
+          # Loki writes chunks to a local-path volume on the same disk that holds the k3s datastore,
+          # so it stays off the control plane.
+          requiredDuringSchedulingIgnoredDuringExecution:
+            nodeSelectorTerms:
+              - matchExpressions:
+                  - key: kubernetes.io/hostname
+                    operator: NotIn
+                    values:
+                      - k3s-cp
           preferredDuringSchedulingIgnoredDuringExecution:
             - weight: 100
               preference:
@@ -81,7 +90,7 @@ spec:
                   - key: kubernetes.io/hostname
                     operator: In
                     values:
-                      - k3s-cp
+                      - k3s-w1
     # Everything that needs a cache, an object store or a second deployment is off: the lab runs without them.
     chunksCache:
       enabled: false
