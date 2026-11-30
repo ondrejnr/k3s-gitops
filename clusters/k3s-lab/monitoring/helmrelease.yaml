@@ -1,0 +1,296 @@
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: vmks
+  namespace: monitoring
+spec:
+  interval: 10m0s
+  # The post-install sync job downloads dashboards and rules from GitHub, so the first install can be slow.
+  timeout: 15m0s
+  chart:
+    spec:
+      chart: victoria-metrics-k8s-stack
+      version: 0.99.1
+      interval: 12h
+      sourceRef:
+        kind: HelmRepository
+        name: victoriametrics
+        namespace: monitoring
+  install:
+    crds: Create
+    remediation:
+      retries: 3
+  upgrade:
+    crds: CreateReplace
+    remediation:
+      retries: 3
+  values:
+    fullnameOverride: vmks
+
+    # Placement: k3s-cp got 1 GB more RAM for the monitoring stack and has the most free memory, so the small
+    # stateless components prefer it. vmsingle and Grafana keep data on a local-path volume, which pins them to the
+    # node of the first start; they stay on the workers like the other stateful apps.
+    victoria-metrics-operator:
+      resources:
+        requests:
+          cpu: 20m
+          memory: 64Mi
+        limits:
+          cpu: 500m
+          memory: 256Mi
+      affinity:
+        nodeAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - weight: 100
+              preference:
+                matchExpressions:
+                  - key: kubernetes.io/hostname
+                    operator: In
+                    values:
+                      - k3s-cp
+      operator:
+        # No prometheus-operator CRDs in this cluster: use VMServiceScrape, VMPodScrape and VMRule directly.
+        disable_prometheus_converter: true
+
+    defaultDashboards:
+      sources:
+        cloudnative-pg:
+          url: https://raw.githubusercontent.com/cloudnative-pg/grafana-dashboards/main/charts/cluster/grafana-dashboard.json
+        traefik:
+          url: https://raw.githubusercontent.com/traefik/traefik/master/contrib/grafana/traefik-kubernetes.json
+        flux-control-plane:
+          url: https://raw.githubusercontent.com/fluxcd/flux2-monitoring-example/main/monitoring/configs/dashboards/control-plane.json
+
+    vmsingle:
+      spec:
+        retentionPeriod: 7d
+        storage:
+          storageClassName: local-path
+          resources:
+            requests:
+              storage: 5Gi
+        resources:
+          requests:
+            cpu: 50m
+            memory: 192Mi
+          limits:
+            cpu: "1"
+            memory: 512Mi
+        affinity:
+          nodeAffinity:
+            requiredDuringSchedulingIgnoredDuringExecution:
+              nodeSelectorTerms:
+                - matchExpressions:
+                    - key: kubernetes.io/hostname
+                      operator: NotIn
+                      values:
+                        - k3s-cp
+            preferredDuringSchedulingIgnoredDuringExecution:
+              - weight: 100
+                preference:
+                  matchExpressions:
+                    - key: kubernetes.io/hostname
+                      operator: In
+                      values:
+                        - k3s-w1
+
+    vmagent:
+      spec:
+        scrapeInterval: 30s
+        externalLabels:
+          cluster: k3s-lab
+        resources:
+          requests:
+            cpu: 50m
+            memory: 96Mi
+          limits:
+            cpu: 500m
+            memory: 256Mi
+        affinity:
+          nodeAffinity:
+            preferredDuringSchedulingIgnoredDuringExecution:
+              - weight: 100
+                preference:
+                  matchExpressions:
+                    - key: kubernetes.io/hostname
+                      operator: In
+                      values:
+                        - k3s-cp
+
+    vmalert:
+      spec:
+        evaluationInterval: 30s
+        resources:
+          requests:
+            cpu: 20m
+            memory: 48Mi
+          limits:
+            cpu: 200m
+            memory: 128Mi
+        affinity:
+          nodeAffinity:
+            preferredDuringSchedulingIgnoredDuringExecution:
+              - weight: 100
+                preference:
+                  matchExpressions:
+                    - key: kubernetes.io/hostname
+                      operator: In
+                      values:
+                        - k3s-cp
+
+    # No Telegram, Slack or e-mail credentials exist yet: alerts stay in Alertmanager (receiver blackhole)
+    # and are visible in Grafana (Alerting, Alertmanager data source).
+    alertmanager:
+      spec:
+        resources:
+          requests:
+            cpu: 10m
+            memory: 32Mi
+          limits:
+            cpu: 100m
+            memory: 96Mi
+        affinity:
+          nodeAffinity:
+            preferredDuringSchedulingIgnoredDuringExecution:
+              - weight: 100
+                preference:
+                  matchExpressions:
+                    - key: kubernetes.io/hostname
+                      operator: In
+                      values:
+                        - k3s-cp
+
+    grafana:
+      testFramework:
+        enabled: false
+      admin:
+        existingSecret: grafana-admin
+      # GF_AUTH_GENERIC_OAUTH_CLIENT_ID and GF_AUTH_GENERIC_OAUTH_CLIENT_SECRET for the Authentik login.
+      envFromSecrets:
+        - name: grafana-oidc
+      persistence:
+        enabled: true
+        type: pvc
+        storageClassName: local-path
+        size: 1Gi
+      # The data volume is ReadWriteOnce, so the old pod must stop before the new one starts.
+      deploymentStrategy:
+        type: Recreate
+      resources:
+        requests:
+          cpu: 50m
+          memory: 160Mi
+        limits:
+          cpu: "1"
+          memory: 384Mi
+      affinity:
+        nodeAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            nodeSelectorTerms:
+              - matchExpressions:
+                  - key: kubernetes.io/hostname
+                    operator: NotIn
+                    values:
+                      - k3s-cp
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - weight: 100
+              preference:
+                matchExpressions:
+                  - key: kubernetes.io/hostname
+                    operator: In
+                    values:
+                      - k3s-w2
+      # Grafana calls the Authentik token and userinfo endpoints over https://192.168.93.10 (lab CA).
+      extraConfigmapMounts:
+        - name: lab-ca
+          configMap: lab-ca
+          mountPath: /etc/grafana/lab-ca
+          readOnly: true
+      sidecar:
+        resources:
+          requests:
+            cpu: 10m
+            memory: 48Mi
+          limits:
+            cpu: 200m
+            memory: 160Mi
+        datasources:
+          # Load the data sources once at start (init container) instead of running a second sidecar.
+          # After a data source change Grafana needs a restart (see docs/monitoring.md).
+          initDatasources: true
+        dashboards:
+          # Other namespaces can ship dashboards as ConfigMaps labelled grafana_dashboard=1.
+          searchNamespace: ALL
+      grafana.ini:
+        server:
+          domain: 192.168.93.10
+          root_url: https://192.168.93.10/grafana/
+          serve_from_sub_path: true
+        analytics:
+          check_for_updates: false
+          reporting_enabled: false
+        auth:
+          signout_redirect_url: https://192.168.93.10/auth/application/o/grafana/end-session/
+        auth.generic_oauth:
+          enabled: true
+          name: Authentik
+          allow_sign_up: true
+          scopes: openid email profile
+          auth_url: https://192.168.93.10/auth/application/o/authorize/
+          token_url: https://192.168.93.10/auth/application/o/token/
+          api_url: https://192.168.93.10/auth/application/o/userinfo/
+          use_pkce: true
+          login_attribute_path: preferred_username
+          email_attribute_path: email
+          name_attribute_path: name
+          role_attribute_path: contains(groups[*], 'labops-sso-admins') && 'Admin' || 'Viewer'
+          tls_client_ca: /etc/grafana/lab-ca/ca.crt
+
+    prometheus-node-exporter:
+      resources:
+        requests:
+          cpu: 10m
+          memory: 24Mi
+        limits:
+          cpu: 200m
+          memory: 64Mi
+
+    kube-state-metrics:
+      resources:
+        requests:
+          cpu: 10m
+          memory: 48Mi
+        limits:
+          cpu: 200m
+          memory: 128Mi
+      affinity:
+        nodeAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - weight: 100
+              preference:
+                matchExpressions:
+                  - key: kubernetes.io/hostname
+                    operator: In
+                    values:
+                      - k3s-cp
+
+    # K3s runs the controller manager, scheduler and kube-proxy inside the k3s process with metrics bound to
+    # 127.0.0.1, and the single server uses SQLite (kine) instead of etcd: there is nothing to scrape.
+    kubeControllerManager:
+      enabled: false
+    kubeScheduler:
+      enabled: false
+    kubeEtcd:
+      enabled: false
+    kubeApiServer:
+      vmScrape:
+        spec:
+          endpoints:
+            # The API server exposes many histogram series; scrape it less often to spare k3s-cp.
+            - bearerTokenFile: /var/run/secrets/kubernetes.io/serviceaccount/token
+              port: https
+              scheme: https
+              interval: 60s
+              tlsConfig:
+                caFile: /var/run/secrets/kubernetes.io/serviceaccount/ca.crt
+                serverName: kubernetes

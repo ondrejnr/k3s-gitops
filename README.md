@@ -13,6 +13,7 @@ GitOps configuration for a three-node K3s lab on VMware Workstation. Flux CD app
 | Gitea | `https://192.168.93.10/git/` |
 | Authentik (SSO) | `https://192.168.93.10/auth/` |
 | Headlamp | `https://192.168.93.10/headlamp/` |
+| Grafana | `https://192.168.93.10/grafana/` |
 | Semaphore | `https://192.168.93.10/ansible` |
 | LabOps | `https://192.168.93.10/labops` |
 | Demo app | `http://192.168.93.10/demo` |
@@ -22,7 +23,7 @@ GitOps configuration for a three-node K3s lab on VMware Workstation. Flux CD app
 
 | Path | Content |
 | --- | --- |
-| `clusters/k3s-lab/` | Production cluster: Flux, Authentik, CloudNativePG, Gitea, apps, previews |
+| `clusters/k3s-lab/` | Production cluster: Flux, Authentik, CloudNativePG, Gitea, monitoring, apps, previews |
 | `clusters/k3s-lab/secrets/` | SOPS-encrypted Secrets |
 | `clusters/ephemeral/` | Overlays for the disposable VMware test cluster |
 | `deploy/preview/` | Manifests rendered per pull request preview |
@@ -38,6 +39,7 @@ GitOps configuration for a three-node K3s lab on VMware Workstation. Flux CD app
 - [docs/runbooks.md](docs/runbooks.md): checks and fixes for each component
 - [docs/secrets-sops.md](docs/secrets-sops.md): encrypted Secrets and off-Git files
 - [docs/authentik-sso.md](docs/authentik-sso.md): single sign-on
+- [docs/monitoring.md](docs/monitoring.md): metrics, Grafana dashboards, alerts
 - [docs/labops.md](docs/labops.md): LabOps app
 - [docs/centos10-rebuild.md](docs/centos10-rebuild.md): rebuild the lab nodes and the cluster
 - [docs/vmware-ephemeral-k3s.md](docs/vmware-ephemeral-k3s.md): disposable VMware K3s test
