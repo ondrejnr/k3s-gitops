@@ -178,11 +178,29 @@ spec:
         type: Recreate
       resources:
         requests:
-          cpu: 50m
-          memory: 160Mi
+          cpu: 150m
+          memory: 256Mi
         limits:
           cpu: "1"
-          memory: 384Mi
+          memory: 768Mi
+      # Grafana 13 installs its bundled apps through a background installer on first start, which took over
+      # 5 minutes on this lab and made the default 3-failure readiness probe and the 384Mi limit too tight.
+      readinessProbe:
+        httpGet:
+          path: /api/health
+          port: grafana
+        initialDelaySeconds: 30
+        timeoutSeconds: 10
+        periodSeconds: 10
+        failureThreshold: 6
+      livenessProbe:
+        httpGet:
+          path: /api/health
+          port: grafana
+        initialDelaySeconds: 120
+        timeoutSeconds: 30
+        periodSeconds: 10
+        failureThreshold: 20
       affinity:
         nodeAffinity:
           requiredDuringSchedulingIgnoredDuringExecution:

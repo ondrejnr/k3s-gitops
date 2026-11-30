@@ -89,7 +89,7 @@ Every reboot of `k3s-cp` makes CloudNativePG fail over, so expect `CNPGFailoverD
 
 ## Resources
 
-Requests and limits are set for every component in the chart values. The chart requests about 0.8 GiB of memory in total. Check the real use with `kubectl top pods -n monitoring` and the node headroom with `kubectl top nodes` before raising retention or adding targets.
+Requests and limits are set for every component in the chart values. The chart requests about 0.9 GiB of memory in total. Grafana needs the most: the first start installs its bundled apps and reached about 480Mi here, so its limit is 768Mi and the probes wait several minutes. Check the real use with `kubectl top pods -n monitoring` and the node headroom with `kubectl top nodes` before raising retention or adding targets.
 
 ## Troubleshooting
 
