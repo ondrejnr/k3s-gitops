@@ -56,3 +56,5 @@ resources:
   - previews.yaml
   - monitoring-namespace.yaml
   - monitoring.yaml
+  - logging-namespace.yaml
+  - logging.yaml

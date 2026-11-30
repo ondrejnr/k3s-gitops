@@ -49,6 +49,11 @@ Operational notes for every service in the LabOps catalog. Each section is linke
 - Status sync: the `labops-status-sync` CronJob runs `update_statuses` every five minutes.
 - Manual sync: `kubectl -n labops create job --from=cronjob/labops-status-sync labops-status-sync-manual` (the web pod has no ServiceAccount token, so `exec` cannot reach the Kubernetes API). The Job is not cleaned up automatically: remove it with `kubectl -n labops delete job labops-status-sync-manual` before the next manual run.
 
+## Logs
+
+- Loki and Alloy in the `logging` namespace; query in Grafana → Explore → `Loki`.
+- Check: `kubectl -n logging get pods,pvc`; details in [logging.md](logging.md).
+
 ## Monitoring
 
 - URL: `https://192.168.93.10/grafana/` (Sign in with Authentik; local `admin` as break-glass).
