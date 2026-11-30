@@ -54,6 +54,16 @@ Operational notes for every service in the LabOps catalog. Each section is linke
 - Loki and Alloy in the `logging` namespace; query in Grafana → Explore → `Loki`.
 - Check: `kubectl -n logging get pods,pvc`; details in [logging.md](logging.md).
 
+## Control plane stability
+
+`k3s-cp` runs the API server, the controller manager, the scheduler and the SQLite datastore (kine) in one Go process that grows to about 1 GB under load. Three host-level settings keep it stable; none of them is in Git, because they live on the VM:
+
+- `Environment=GOMEMLIMIT=800MiB` in `/etc/systemd/system/k3s.service.d/gomemlimit.conf` caps the Go heap, so the process is collected before the node swaps. Without it the process reached 1.1 GB and the node thrashed.
+- Swap is disabled (`swapoff -a`, `vm.swappiness=1` in `/etc/sysctl.d/99-lab-swap.conf`). With zram swap the SQLite writes slowed down under pressure and k3s exited with `Transaction commit failed: sql: transaction has already been committed or rolled back`; systemd restarted it and every restart cost minutes.
+- `setroubleshootd` is masked (`systemctl mask setroubleshootd`). SELinux troubleshooting was burning about a third of a vCPU on every node after a container access denial, which raised the load average to 20-30 on its own.
+
+After a change to any of them: `sudo systemctl daemon-reload && sudo systemctl restart k3s`. A k3s restart makes CloudNativePG fail over, so the PostgreSQL write endpoint is unavailable for about a minute.
+
 ## Monitoring
 
 - URL: `https://192.168.93.10/grafana/` (Sign in with Authentik; local `admin` as break-glass).

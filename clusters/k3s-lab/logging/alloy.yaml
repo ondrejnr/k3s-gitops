@@ -22,10 +22,22 @@ spec:
     remediation:
       retries: 3
   values:
-    # One Alloy per node. Each pod reads only its own node's /var/log/pods, so no log data travels
-    # through the API server: the control plane stays free for Kubernetes.
+    # One Alloy Deployment tails the logs of every pod through the Kubernetes API. Reading /var/log/pods from a
+    # DaemonSet would avoid the API traffic, but the container cannot read the host directory: the lab nodes run
+    # SELinux in enforcing mode and the pod does not run as root.
     controller:
-      type: daemonset
+      type: deployment
+      replicas: 1
+      affinity:
+        nodeAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - weight: 100
+              preference:
+                matchExpressions:
+                  - key: kubernetes.io/hostname
+                    operator: In
+                    values:
+                      - k3s-w2
     crds:
       # The chart's PodLogs CRD is not used: the configuration below selects pods with discovery.kubernetes.
       create: false
@@ -35,9 +47,6 @@ spec:
       # The config only changes with a Helm release.
       enabled: false
     alloy:
-      mounts:
-        # Host /var/log, which holds the k3s pod logs in /var/log/pods.
-        varlog: true
       resources:
         requests:
           cpu: 30m
@@ -47,11 +56,12 @@ spec:
           memory: 192Mi
       configMap:
         content: |-
-          // discovery.kubernetes only watches pods; the log text itself is read from the node's disk.
           discovery.kubernetes "pods" {
             role = "pod"
           }
 
+          // loki.source.kubernetes drops the __ meta labels, so the streams would only carry job and instance.
+          // Copy namespace, pod, container, node and app so queries look like kubectl.
           discovery.relabel "pods" {
             targets = discovery.kubernetes.pods.targets
 
@@ -79,25 +89,10 @@ spec:
               source_labels = ["__meta_kubernetes_pod_label_app_kubernetes_io_name"]
               target_label  = "app"
             }
-
-            // /var/log/pods/<namespace>_<pod>_<uid>/<container>/<restart>.log. The uid keeps the match unique
-            // when a pod is recreated with the same name.
-            rule {
-              source_labels = ["__meta_kubernetes_pod_uid", "__meta_kubernetes_pod_container_name"]
-              separator     = ";"
-              regex         = "(.+);(.+)"
-              target_label  = "__path__"
-              replacement   = "/var/log/pods/*$1/$2/*.log"
-            }
           }
 
-          local.file_match "pods" {
-            path_targets = discovery.relabel.pods.output
-            sync_period  = "10s"
-          }
-
-          loki.source.file "pods" {
-            targets    = local.file_match.pods.targets
+          loki.source.kubernetes "pods" {
+            targets    = discovery.relabel.pods.output
             forward_to = [loki.write.local.receiver]
           }
 
