@@ -14,18 +14,20 @@ Metrics, dashboards and alerts for the lab run in the `monitoring` namespace. Fl
 
 | Component | Role | Placement |
 | --- | --- | --- |
-| VictoriaMetrics operator | Turns the `VM*` custom resources into deployments and scrape configuration | prefers `k3s-cp` |
-| vmagent | Scrapes all targets every 30 s and adds the label `cluster="k3s-lab"` | prefers `k3s-cp` |
+| VictoriaMetrics operator | Turns the `VM*` custom resources into deployments and scrape configuration | workers only, prefers `k3s-w2` |
+| vmagent | Scrapes all targets every 60 s and adds the label `cluster="k3s-lab"` | workers only, prefers `k3s-w2` |
 | vmsingle | Time series database, 7 days retention, 5Gi `local-path` volume | workers only, prefers `k3s-w1` |
-| vmalert | Evaluates the alert and recording rules every 30 s | prefers `k3s-cp` |
-| Alertmanager | Groups and routes alerts | prefers `k3s-cp` |
+| vmalert | Evaluates the alert and recording rules every 30 s | workers only, prefers `k3s-w2` |
+| Alertmanager | Groups and routes alerts | workers only, prefers `k3s-w1` |
 | Grafana | Dashboards, Explore, alert view; 1Gi `local-path` volume | workers only, prefers `k3s-w2` |
-| kube-state-metrics | Kubernetes object state (pods, deployments, PVCs) | prefers `k3s-cp` |
+| kube-state-metrics | Kubernetes object state (pods, deployments, PVCs) | workers only, prefers `k3s-w1` |
 | node-exporter | Node CPU, memory, disk and network (DaemonSet, host port 9100) | every node |
 
 Logs are collected separately: see [logging.md](logging.md).
 
-`k3s-cp` got 1 GB more RAM before this stack was added and has the most free memory, so the small stateless components prefer it. A `local-path` volume stays on the node where it was created, so vmsingle and Grafana keep to the workers like the other stateful apps and are never tied to the control plane.
+Nothing but the node-exporter DaemonSet runs on `k3s-cp`. The k3s API server alone grows to about 1 GB on this cluster (it hosts the API server, the controller manager, the scheduler and the SQLite datastore in one process), and when the stack also ran there the node went into swap, the k3s datastore failed with `Transaction commit failed` and the API server restarted. vmsingle and Grafana also keep a `local-path` volume, which pins them to the node of the first start.
+
+Scrapes run every 60 s instead of the chart default 30 s to halve the load on the API server and on the kubelets, which are part of the k3s process. Alert rules still evaluate every 30 s, so the reaction time to a firing condition grows by at most one scrape interval.
 
 Kubernetes control plane: K3s runs the controller manager, the scheduler and kube-proxy inside the `k3s` process with their metrics bound to `127.0.0.1`, and the single server uses SQLite (kine), not etcd. These scrape jobs, their dashboards and their alert groups are disabled. The API server, kubelet, cAdvisor and CoreDNS are scraped; the API server only every 60 s because it has many histogram series.
 
@@ -91,7 +93,7 @@ Every reboot of `k3s-cp` makes CloudNativePG fail over, so expect `CNPGFailoverD
 
 ## Resources
 
-Requests and limits are set for every component in the chart values. The chart requests about 0.9 GiB of memory in total. Grafana needs the most: the first start installs its bundled apps and reached about 480Mi here, so its limit is 768Mi and the probes wait several minutes. Check the real use with `kubectl top pods -n monitoring` and the node headroom with `kubectl top nodes` before raising retention or adding targets.
+Requests and limits are set for every component in the chart values. The chart requests about 0.9 GiB of memory in total, all of it on `k3s-w1` and `k3s-w2`. Grafana needs the most: the first start installs its bundled apps and reached about 480Mi here, so its limit is 768Mi and the probes wait several minutes. Check the real use with `kubectl top pods -n monitoring` and the node headroom with `kubectl top nodes` before raising retention or adding targets.
 
 ## Troubleshooting
 
