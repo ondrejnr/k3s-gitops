@@ -105,6 +105,8 @@ spec:
           scopes: "openid email profile"
           groupClaimName: groups
           adminGroup: labops-sso-admins
+          # Synced at every SSO sign-in, so SSO admins see the private ondrej-group repositories.
+          groupTeamMap: '{"labops-sso-admins": {"ondrej-group": ["Owners"]}}'
       additionalConfigSources:
         - secret:
             secretName: gitea-db-config
