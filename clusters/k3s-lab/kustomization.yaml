@@ -13,6 +13,11 @@ configMapGenerator:
     namespace: gitea
     files:
       - ca.crt=authentik-ca.crt
+  # Grafana validates the Authentik token endpoint at https://192.168.93.10.
+  - name: lab-ca
+    namespace: monitoring
+    files:
+      - ca.crt=authentik-ca.crt
 # Image reflector reads tags from the Gitea registry at https://192.168.93.10.
 secretGenerator:
   - name: lab-ca
@@ -49,3 +54,5 @@ resources:
   - flux-operator.yaml
   - preview-namespace.yaml
   - previews.yaml
+  - monitoring-namespace.yaml
+  - monitoring.yaml
