@@ -65,6 +65,10 @@ Operational notes for every service in the LabOps catalog. Each section is linke
 
 After a change to any of them: `sudo systemctl daemon-reload && sudo systemctl restart k3s` (`k3s-agent` on the workers). A k3s restart on `k3s-cp` stops the API for about a minute and can restart the PostgreSQL instance there.
 
+CoreDNS runs with two replicas (`kubectl -n kube-system scale deploy coredns --replicas=2`); the topology spread constraint of the K3s manifest puts them on different nodes. K3s manages the Deployment from `/var/lib/rancher/k3s/server/manifests/coredns.yaml`, which sets no `replicas`, so the scale survives a k3s restart; it is not in Git, so check it again after a K3s upgrade. With the single default replica on the loaded `k3s-w2`, the 1 s liveness probe timed out, the kubelet restarted CoreDNS 24 times in 8 hours, and every restart was a cluster-wide DNS outage (`Temporary failure in name resolution` in the LabOps status sync and the telemetry simulator). Check: `kubectl -n kube-system get pods -l k8s-app=kube-dns -o wide` shows two Running pods on different nodes.
+
+Released local-path volumes: the provisioner deletes the directory of a deleted PVC with a `helper-pod-delete-pvc-*` pod and gives up after 15 failures (`VolumeFailedDelete`, `create process timeout after 120 seconds` while the node is overloaded). Then the PV stays `Released` and its data keeps using the node disk. Make sure no PVC uses it (`kubectl get pvc -A`), remove `/var/lib/rancher/k3s/storage/<pv-name>_*` on the node from `spec.nodeAffinity` as root (the directory is `0700`), delete the PV and the failed helper pod.
+
 ## Monitoring
 
 - URL: `https://192.168.93.10/grafana/` (Sign in with Authentik; local `admin` as break-glass).
