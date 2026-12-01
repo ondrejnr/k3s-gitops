@@ -50,25 +50,6 @@ spec:
     # Own Ingress objects in ingress.yaml (sub-path /git plus the registry on /v2).
     ingress:
       enabled: false
-    # The local-path volume stays on the node of the first start. Never the memory-tight control plane;
-    # prefer k3s-w1 because k3s-w2 runs the CI builds.
-    affinity:
-      nodeAffinity:
-        requiredDuringSchedulingIgnoredDuringExecution:
-          nodeSelectorTerms:
-            - matchExpressions:
-                - key: kubernetes.io/hostname
-                  operator: NotIn
-                  values:
-                    - k3s-cp
-        preferredDuringSchedulingIgnoredDuringExecution:
-          - weight: 100
-            preference:
-              matchExpressions:
-                - key: kubernetes.io/hostname
-                  operator: In
-                  values:
-                    - k3s-w1
     resources:
       requests:
         cpu: 100m

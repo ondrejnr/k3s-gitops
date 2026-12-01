@@ -38,8 +38,6 @@ spec:
           jsonData:
             maxLines: 1000
 
-    # Keep K3s and its datastore on the control-plane. The small stateless monitoring components prefer
-    # k3s-w2; vmsingle and Grafana use local-path volumes and stay on workers.
     victoria-metrics-operator:
       resources:
         requests:
@@ -48,16 +46,6 @@ spec:
         limits:
           cpu: 500m
           memory: 256Mi
-      affinity:
-        nodeAffinity:
-          preferredDuringSchedulingIgnoredDuringExecution:
-            - weight: 100
-              preference:
-                matchExpressions:
-                  - key: kubernetes.io/hostname
-                    operator: In
-                    values:
-                      - k3s-w2
       operator:
         # No prometheus-operator CRDs in this cluster: use VMServiceScrape, VMPodScrape and VMRule directly.
         disable_prometheus_converter: true
@@ -89,23 +77,6 @@ spec:
           limits:
             cpu: "1"
             memory: 640Mi
-        affinity:
-          nodeAffinity:
-            requiredDuringSchedulingIgnoredDuringExecution:
-              nodeSelectorTerms:
-                - matchExpressions:
-                    - key: kubernetes.io/hostname
-                      operator: NotIn
-                      values:
-                        - k3s-cp
-            preferredDuringSchedulingIgnoredDuringExecution:
-              - weight: 100
-                preference:
-                  matchExpressions:
-                    - key: kubernetes.io/hostname
-                      operator: In
-                      values:
-                        - k3s-w2
 
     vmagent:
       spec:
@@ -120,16 +91,6 @@ spec:
           limits:
             cpu: 500m
             memory: 256Mi
-        affinity:
-          nodeAffinity:
-            preferredDuringSchedulingIgnoredDuringExecution:
-              - weight: 100
-                preference:
-                  matchExpressions:
-                    - key: kubernetes.io/hostname
-                      operator: In
-                      values:
-                        - k3s-w2
 
     vmalert:
       spec:
@@ -141,17 +102,6 @@ spec:
           limits:
             cpu: 200m
             memory: 128Mi
-        # vmalert and Alertmanager prefer k3s-w1 to leave k3s-w2 room for Grafana, the Authentik server and CI.
-        affinity:
-          nodeAffinity:
-            preferredDuringSchedulingIgnoredDuringExecution:
-              - weight: 100
-                preference:
-                  matchExpressions:
-                    - key: kubernetes.io/hostname
-                      operator: In
-                      values:
-                        - k3s-w1
 
     # No Telegram, Slack or e-mail credentials exist yet: alerts stay in Alertmanager (receiver blackhole)
     # and are visible in Grafana (Alerting, Alertmanager data source).
@@ -164,16 +114,6 @@ spec:
           limits:
             cpu: 100m
             memory: 96Mi
-        affinity:
-          nodeAffinity:
-            preferredDuringSchedulingIgnoredDuringExecution:
-              - weight: 100
-                preference:
-                  matchExpressions:
-                    - key: kubernetes.io/hostname
-                      operator: In
-                      values:
-                        - k3s-w1
 
     grafana:
       testFramework:
@@ -202,7 +142,7 @@ spec:
         limits:
           cpu: "1"
           memory: 640Mi
-      # Without a soft limit the Go heap grew to about 270Mi on k3s-w2, which then thrashed with the
+      # Without a soft limit the Go heap grew to about 270Mi, which made a 2.5 GB node thrash with the
       # Authentik server next to it. The limit makes the garbage collector return memory sooner.
       env:
         GOMEMLIMIT: 200MiB
@@ -224,23 +164,6 @@ spec:
         timeoutSeconds: 30
         periodSeconds: 10
         failureThreshold: 20
-      affinity:
-        nodeAffinity:
-          requiredDuringSchedulingIgnoredDuringExecution:
-            nodeSelectorTerms:
-              - matchExpressions:
-                  - key: kubernetes.io/hostname
-                    operator: NotIn
-                    values:
-                      - k3s-cp
-          preferredDuringSchedulingIgnoredDuringExecution:
-            - weight: 100
-              preference:
-                matchExpressions:
-                  - key: kubernetes.io/hostname
-                    operator: In
-                    values:
-                      - k3s-w2
       # Grafana calls the Authentik token and userinfo endpoints over https://192.168.93.10 (lab CA).
       extraConfigmapMounts:
         - name: lab-ca
@@ -310,16 +233,6 @@ spec:
         limits:
           cpu: 200m
           memory: 128Mi
-      affinity:
-        nodeAffinity:
-          preferredDuringSchedulingIgnoredDuringExecution:
-            - weight: 100
-              preference:
-                matchExpressions:
-                  - key: kubernetes.io/hostname
-                    operator: In
-                    values:
-                      - k3s-w2
 
     # K3s runs the controller manager, scheduler and kube-proxy inside the k3s process with metrics bound to
     # 127.0.0.1, and the single server uses SQLite (kine) instead of etcd: there is nothing to scrape.

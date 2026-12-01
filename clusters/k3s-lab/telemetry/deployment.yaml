@@ -6,7 +6,7 @@ metadata:
 spec:
   replicas: 1
   revisionHistoryLimit: 2
-  # No surge: k3s-w1 has only 1.2 GB RAM and doubled pods during a rollout made it thrash.
+  # No surge: doubled pods during a rollout made a small node thrash.
   strategy:
     type: RollingUpdate
     rollingUpdate:
@@ -21,16 +21,6 @@ spec:
         app: ingester
     spec:
       automountServiceAccountToken: false
-      affinity:
-        nodeAffinity:
-          preferredDuringSchedulingIgnoredDuringExecution:
-            - weight: 100
-              preference:
-                matchExpressions:
-                  - key: kubernetes.io/hostname
-                    operator: In
-                    values:
-                      - k3s-w2
       imagePullSecrets:
         - name: gitea-registry
       securityContext:
@@ -135,16 +125,6 @@ spec:
         app: worker
     spec:
       automountServiceAccountToken: false
-      affinity:
-        nodeAffinity:
-          preferredDuringSchedulingIgnoredDuringExecution:
-            - weight: 100
-              preference:
-                matchExpressions:
-                  - key: kubernetes.io/hostname
-                    operator: In
-                    values:
-                      - k3s-w2
       imagePullSecrets:
         - name: gitea-registry
       securityContext:
@@ -221,16 +201,6 @@ spec:
         app: simulator-live
     spec:
       automountServiceAccountToken: false
-      affinity:
-        nodeAffinity:
-          preferredDuringSchedulingIgnoredDuringExecution:
-            - weight: 100
-              preference:
-                matchExpressions:
-                  - key: kubernetes.io/hostname
-                    operator: In
-                    values:
-                      - k3s-w2
       imagePullSecrets:
         - name: gitea-registry
       securityContext:
@@ -285,16 +255,6 @@ spec:
         spec:
           restartPolicy: Never
           automountServiceAccountToken: false
-          affinity:
-            nodeAffinity:
-              preferredDuringSchedulingIgnoredDuringExecution:
-                - weight: 100
-                  preference:
-                    matchExpressions:
-                      - key: kubernetes.io/hostname
-                        operator: In
-                        values:
-                          - k3s-w2
           imagePullSecrets:
             - name: gitea-registry
           securityContext:

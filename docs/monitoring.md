@@ -14,22 +14,18 @@ Metrics, dashboards and alerts for the lab run in the `monitoring` namespace. Fl
 
 | Component | Role | Placement |
 | --- | --- | --- |
-| VictoriaMetrics operator | Turns the `VM*` custom resources into deployments and scrape configuration | prefers `k3s-w2` |
-| vmagent | Scrapes all targets every 60 s and adds the label `cluster="k3s-lab"` | prefers `k3s-w2` |
-| vmsingle | Time series database, 3 days retention, 5Gi `local-path` volume | workers only, prefers `k3s-w2` |
-| vmalert | Evaluates the alert and recording rules every 30 s | prefers `k3s-w1` |
-| Alertmanager | Groups and routes alerts | prefers `k3s-w1` |
-| Grafana | Dashboards, Explore, alert view; 1Gi `local-path` volume | workers only, prefers `k3s-w2` |
-| kube-state-metrics | Kubernetes object state (pods, deployments, PVCs) | prefers `k3s-w2` |
-| node-exporter | Node CPU, memory, disk and network (DaemonSet, host port 9100) | every node |
+| VictoriaMetrics operator | Turns the `VM*` custom resources into deployments and scrape configuration | `k3s-cp` |
+| vmagent | Scrapes all targets every 60 s and adds the label `cluster="k3s-lab"` | `k3s-cp` |
+| vmsingle | Time series database, 3 days retention, 5Gi `local-path` volume | `k3s-cp` |
+| vmalert | Evaluates the alert and recording rules every 30 s | `k3s-cp` |
+| Alertmanager | Groups and routes alerts | `k3s-cp` |
+| Grafana | Dashboards, Explore, alert view; 1Gi `local-path` volume | `k3s-cp` |
+| kube-state-metrics | Kubernetes object state (pods, deployments, PVCs) | `k3s-cp` |
+| node-exporter | Node CPU, memory, disk and network (DaemonSet, host port 9100) | `k3s-cp` |
 
 Logs are collected separately: see [logging.md](logging.md).
 
-Placement was the hardest part of this stack on a three-node lab with 8 GB of VM memory:
-
-- The two workers are the small nodes (2 GB and 2.5 GB) and already run Gitea, Authentik, PostgreSQL and Grafana there, so they are the most loaded.
-- `k3s-cp` has 3.4 GB, but the k3s process alone grows to about 1 GB (API server, controller manager, scheduler and the SQLite datastore). Adding the whole stack there pushed the node into swap and the datastore failed with `Transaction commit failed`, which restarted the API server.
-- The small stateless components prefer `k3s-w2` to leave more room for the control plane; vmalert and Alertmanager prefer `k3s-w1`, because `k3s-w2` also runs the Authentik server and the CI jobs. This is a preference, not a hard pin; monitor worker capacity and rebalance if necessary. vmsingle and Grafana keep to a worker because their `local-path` volume pins them to the node of the first start, and Grafana needs about 480Mi.
+The cluster runs on the single node `k3s-cp` (6 GB RAM), so the chart values set no placement. Placement was the hardest part of this stack on the former three-node lab with 8 GB of VM memory spread over 3.5, 2 and 2.5 GB nodes: every node sat near its memory limit, and the components were shuffled between the nodes until the workers thrashed on their page cache (see [runbooks.md](runbooks.md#nodes)). The k3s process alone grows to about 1 GB (API server, controller manager, scheduler and the SQLite datastore), and Grafana needs about 480Mi, so check the node headroom before adding components.
 
 Scrapes run every 60 s instead of the chart default 30 s to halve the load on the API server and on the kubelets, which are part of the k3s process. Alert rules still evaluate every 30 s, so the reaction time to a firing condition grows by at most one scrape interval.
 
@@ -97,7 +93,7 @@ Every reboot of `k3s-cp` makes CloudNativePG fail over, so expect `CNPGFailoverD
 
 ## Resources
 
-Requests and limits are set for every component in the chart values. Retention is 3 days. VictoriaMetrics requests 384Mi and has a 640Mi limit; its 230MiB internal cache budget leaves room for the file cache. A 384Mi limit caused sustained cache refaults on `k3s-w1` and starved other workloads. Grafana has a 640Mi limit and `GOMEMLIMIT=200MiB` (without it the Go heap held about 270Mi), its probes allow a slow start, and `plugins.preinstall_disabled` stops it from downloading the bundled apps at start. Check the real use with `kubectl top pods -n monitoring` and the node headroom with `kubectl top nodes` before raising retention or adding targets.
+Requests and limits are set for every component in the chart values. Retention is 3 days. VictoriaMetrics requests 384Mi and has a 640Mi limit; its 230MiB internal cache budget leaves room for the file cache. A 384Mi limit caused sustained cache refaults on a 2 GB node and starved other workloads. Grafana has a 640Mi limit and `GOMEMLIMIT=200MiB` (without it the Go heap held about 270Mi), its probes allow a slow start, and `plugins.preinstall_disabled` stops it from downloading the bundled apps at start. Check the real use with `kubectl top pods -n monitoring` and the node headroom with `kubectl top nodes` before raising retention or adding targets.
 
 ## Troubleshooting
 

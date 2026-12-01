@@ -55,11 +55,9 @@ The lab PC has 16 GB RAM (15.7 GB usable). Linux page cache eventually fills all
 
 | VM | RAM |
 |---|---|
-| `k3s-cp` | 3584 MB |
-| `k3s-w1` | 2048 MB |
-| `k3s-w2` | 2560 MB |
+| `k3s-cp` | 6144 MB |
 
-The measurement below was taken with the earlier sizing (2304, 1280 and 1280 MB, 4.8 GB in total); the current 8 GB leaves about 3 GB less for the host, so close the browsers before a run. With full guest caches and VS Code (about 2 GB) and Chrome (about 1 GB) open, the host still had about 3.6 GB available, above the 3072 MB threshold. Each VM kept about 0.5-0.75 GB of available memory. Check the value the script uses before a run:
+The cluster runs on this single VM; the former workers `k3s-w1` (2048 MB) and `k3s-w2` (2560 MB) were removed in December 2026. The measurement below was taken with the earlier sizing (2304, 1280 and 1280 MB, 4.8 GB in total); the current 6 GB leaves about 1.2 GB less for the host, so close the browsers before a run. With full guest caches and VS Code (about 2 GB) and Chrome (about 1 GB) open, the host still had about 3.6 GB available, above the 3072 MB threshold. Each VM kept about 0.5-0.75 GB of available memory. Check the value the script uses before a run:
 
 ```powershell
 [math]::Floor((Get-CimInstance Win32_OperatingSystem).FreePhysicalMemory / 1024)
