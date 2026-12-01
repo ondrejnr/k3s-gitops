@@ -1,6 +1,6 @@
 # CentOS Stream 10 Lab Nodes
 
-The lab cluster runs on a single VMware Workstation VM, `k3s-cp` (7 GB RAM, 4 vCPU since December 2026; see [runbooks.md](runbooks.md#nodes)). The agent rows below are only needed to add workers again. Each VM runs CentOS Stream 10 with SELinux enforcing and K3s `v1.37.2+k3s1`. Apart from database contents, everything the cluster needs is in Git or in the off-Git secrets folder. To rebuild the cluster, delete the VMs, create new ones with the scripts below, and let Flux install everything from `clusters/k3s-lab`. Databases are not backed up by this process; the CloudNativePG cluster starts empty. Gitea is the exception: restore it from its own backup (see [gitea.md](gitea.md#disaster-recovery)).
+The lab cluster runs on a single VMware Workstation VM, `k3s-cp` (10 GB RAM since December 2026, 4 vCPU; see [runbooks.md](runbooks.md#nodes)). The agent rows below are only needed to add workers again. Each VM runs CentOS Stream 10 with SELinux enforcing and K3s `v1.37.2+k3s1`. Apart from database contents, everything the cluster needs is in Git or in the off-Git secrets folder. To rebuild the cluster, delete the VMs, create new ones with the scripts below, and let Flux install everything from `clusters/k3s-lab`. Databases are not backed up by this process; the CloudNativePG cluster starts empty. Gitea is the exception: restore it from its own backup (see [gitea.md](gitea.md#disaster-recovery)).
 
 | Node | Role | IP | MAC | RAM | vCPU |
 | --- | --- | --- | --- | --- | --- |
