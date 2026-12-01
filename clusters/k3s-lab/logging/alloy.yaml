@@ -37,7 +37,7 @@ spec:
                   - key: kubernetes.io/hostname
                     operator: In
                     values:
-                      - k3s-w2
+                      - k3s-cp
     crds:
       # The chart's PodLogs CRD is not used: the configuration below selects pods with discovery.kubernetes.
       create: false
@@ -50,11 +50,11 @@ spec:
       timeoutSeconds: 10
       resources:
         requests:
-          cpu: 30m
-          memory: 48Mi
+          cpu: 50m
+          memory: 128Mi
         limits:
-          cpu: 200m
-          memory: 192Mi
+          cpu: 500m
+          memory: 256Mi
       configMap:
         content: |-
           discovery.kubernetes "pods" {

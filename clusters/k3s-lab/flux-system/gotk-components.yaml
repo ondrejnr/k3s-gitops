@@ -2590,16 +2590,6 @@ spec:
         app.kubernetes.io/part-of: flux
         app.kubernetes.io/version: v2.9.6
     spec:
-      affinity:
-        nodeAffinity:
-          preferredDuringSchedulingIgnoredDuringExecution:
-          - weight: 100
-            preference:
-              matchExpressions:
-              - key: kubernetes.io/hostname
-                operator: In
-                values:
-                - k3s-cp
       containers:
       - args:
         - --events-addr=http://notification-controller.$(RUNTIME_NAMESPACE).svc.cluster.local./
@@ -3530,16 +3520,6 @@ spec:
         app.kubernetes.io/part-of: flux
         app.kubernetes.io/version: v2.9.6
     spec:
-      affinity:
-        nodeAffinity:
-          preferredDuringSchedulingIgnoredDuringExecution:
-          - weight: 100
-            preference:
-              matchExpressions:
-              - key: kubernetes.io/hostname
-                operator: In
-                values:
-                - k3s-cp
       containers:
       - args:
         - --events-addr=http://notification-controller.$(RUNTIME_NAMESPACE).svc.cluster.local./
@@ -5136,16 +5116,6 @@ spec:
         app.kubernetes.io/part-of: flux
         app.kubernetes.io/version: v2.9.6
     spec:
-      affinity:
-        nodeAffinity:
-          preferredDuringSchedulingIgnoredDuringExecution:
-          - weight: 100
-            preference:
-              matchExpressions:
-              - key: kubernetes.io/hostname
-                operator: In
-                values:
-                - k3s-w2
       containers:
       - args:
         - --events-addr=http://notification-controller.$(RUNTIME_NAMESPACE).svc.cluster.local./
@@ -6052,16 +6022,6 @@ spec:
         app.kubernetes.io/part-of: flux
         app.kubernetes.io/version: v2.9.6
     spec:
-      affinity:
-        nodeAffinity:
-          preferredDuringSchedulingIgnoredDuringExecution:
-          - weight: 100
-            preference:
-              matchExpressions:
-              - key: kubernetes.io/hostname
-                operator: In
-                values:
-                - k3s-cp
       containers:
       - args:
         - --watch-all-namespaces=true
@@ -6804,16 +6764,6 @@ spec:
         app.kubernetes.io/part-of: flux
         app.kubernetes.io/version: v2.9.6
     spec:
-      affinity:
-        nodeAffinity:
-          preferredDuringSchedulingIgnoredDuringExecution:
-          - weight: 100
-            preference:
-              matchExpressions:
-              - key: kubernetes.io/hostname
-                operator: In
-                values:
-                - k3s-w2
       containers:
       - args:
         - --events-addr=http://notification-controller.$(RUNTIME_NAMESPACE).svc.cluster.local./
