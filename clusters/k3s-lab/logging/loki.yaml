@@ -72,27 +72,8 @@ spec:
         size: 5Gi
         accessModes:
           - ReadWriteOnce
-      affinity:
-        nodeAffinity:
-          # Loki writes chunks to a local-path volume on the same disk that holds the k3s datastore,
-          # so it stays off the control plane.
-          requiredDuringSchedulingIgnoredDuringExecution:
-            nodeSelectorTerms:
-              - matchExpressions:
-                  - key: kubernetes.io/hostname
-                    operator: NotIn
-                    values:
-                      - k3s-cp
-          preferredDuringSchedulingIgnoredDuringExecution:
-            - weight: 100
-              preference:
-                matchExpressions:
-                  - key: kubernetes.io/hostname
-                    operator: In
-                    values:
-                      - k3s-w1
     # No ConfigMap carries the loki_rule label and the ruler is unused, so the rules sidecar (about 70Mi of
-    # Python on k3s-w1) is off.
+    # Python) is off.
     sidecar:
       rules:
         enabled: false

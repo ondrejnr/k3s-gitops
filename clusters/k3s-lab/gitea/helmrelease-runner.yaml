@@ -42,9 +42,6 @@ spec:
     existingSecretKey: token
     giteaRootURL: http://gitea-http.gitea.svc.cluster.local:3000
     statefulset:
-      # Builds need the memory headroom that k3s-w2 has; Gitea itself stays on k3s-w1.
-      nodeSelector:
-        kubernetes.io/hostname: k3s-w2
       extraVolumes:
         - name: lab-ca
           configMap:
@@ -85,7 +82,7 @@ spec:
               - /lab-ca:/lab-ca:ro
       dind:
         # The job containers run inside this container's cgroup, so the limit also caps their page cache.
-        # With 1Gi a CI run took about 550Mi on k3s-w2 and pushed the node into page-cache thrashing.
+        # With 1Gi a CI run took about 550Mi and pushed a 2.5 GB node into page-cache thrashing.
         resources:
           requests:
             cpu: 100m
