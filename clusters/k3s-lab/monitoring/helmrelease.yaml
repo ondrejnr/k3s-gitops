@@ -141,6 +141,7 @@ spec:
           limits:
             cpu: 200m
             memory: 128Mi
+        # vmalert and Alertmanager prefer k3s-w1 to leave k3s-w2 room for Grafana, the Authentik server and CI.
         affinity:
           nodeAffinity:
             preferredDuringSchedulingIgnoredDuringExecution:
@@ -150,7 +151,7 @@ spec:
                     - key: kubernetes.io/hostname
                       operator: In
                       values:
-                        - k3s-w2
+                        - k3s-w1
 
     # No Telegram, Slack or e-mail credentials exist yet: alerts stay in Alertmanager (receiver blackhole)
     # and are visible in Grafana (Alerting, Alertmanager data source).
@@ -172,7 +173,7 @@ spec:
                     - key: kubernetes.io/hostname
                       operator: In
                       values:
-                        - k3s-w2
+                        - k3s-w1
 
     grafana:
       testFramework:
@@ -201,6 +202,10 @@ spec:
         limits:
           cpu: "1"
           memory: 640Mi
+      # Without a soft limit the Go heap grew to about 270Mi on k3s-w2, which then thrashed with the
+      # Authentik server next to it. The limit makes the garbage collector return memory sooner.
+      env:
+        GOMEMLIMIT: 200MiB
       # Grafana 13 installs its bundled apps through a background installer on first start, which took over
       # 5 minutes on this lab and made the default 3-failure readiness probe and the 384Mi limit too tight.
       readinessProbe:

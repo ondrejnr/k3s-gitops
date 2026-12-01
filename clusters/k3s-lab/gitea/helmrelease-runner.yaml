@@ -84,12 +84,14 @@ spec:
             volumes:
               - /lab-ca:/lab-ca:ro
       dind:
+        # The job containers run inside this container's cgroup, so the limit also caps their page cache.
+        # With 1Gi a CI run took about 550Mi on k3s-w2 and pushed the node into page-cache thrashing.
         resources:
           requests:
             cpu: 100m
             memory: 256Mi
           limits:
-            memory: 1Gi
+            memory: 512Mi
         extraVolumeMounts:
           - name: lab-ca
             mountPath: /lab-ca
