@@ -25,7 +25,7 @@ Metrics, dashboards and alerts for the lab run in the `monitoring` namespace. Fl
 
 Logs are collected separately: see [logging.md](logging.md).
 
-The cluster runs on the single node `k3s-cp` (6 GB RAM), so the chart values set no placement. Placement was the hardest part of this stack on the former three-node lab with 8 GB of VM memory spread over 3.5, 2 and 2.5 GB nodes: every node sat near its memory limit, and the components were shuffled between the nodes until the workers thrashed on their page cache (see [runbooks.md](runbooks.md#nodes)). The k3s process alone grows to about 1 GB (API server, controller manager, scheduler and the SQLite datastore), and Grafana needs about 480Mi, so check the node headroom before adding components.
+The cluster runs on the single node `k3s-cp` (7 GB RAM), so the chart values set no placement. Placement was the hardest part of this stack on the former three-node lab with 8 GB of VM memory spread over 3.5, 2 and 2.5 GB nodes: every node sat near its memory limit, and the components were shuffled between the nodes until the workers thrashed on their page cache (see [runbooks.md](runbooks.md#nodes)). The k3s process alone grows to about 1 GB (API server, controller manager, scheduler and the SQLite datastore), and Grafana needs about 480Mi, so check the node headroom before adding components.
 
 Scrapes run every 60 s instead of the chart default 30 s to halve the load on the API server and on the kubelets, which are part of the k3s process. Alert rules still evaluate every 30 s, so the reaction time to a firing condition grows by at most one scrape interval.
 
