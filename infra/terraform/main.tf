@@ -56,3 +56,14 @@ output "repo_url" {
   value       = gitea_repository.demo.html_url
   description = "Odkaz na repozitar v Gitei"
 }
+# Druhy objekt - ukazka, ze pridanim resource pribudne dalsi objekt.
+# Vznikol v CI (workflow terraform -> Run workflow).
+resource "gitea_repository" "second" {
+  username    = "ondrej-group"
+  name        = "terraform-demo-2"
+  description = "Druhy repozitar, vytvoreny z Gitea Actions"
+  private     = true
+  auto_init   = true
+  has_issues  = false
+  has_wiki    = false
+}
