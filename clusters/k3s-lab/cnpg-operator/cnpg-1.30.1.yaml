@@ -21081,8 +21081,16 @@ spec:
         runAsNonRoot: true
         seccompProfile:
           type: RuntimeDefault
-      nodeSelector:
-        kubernetes.io/hostname: k3s-cp
+      affinity:
+        nodeAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - weight: 100
+              preference:
+                matchExpressions:
+                  - key: kubernetes.io/hostname
+                    operator: In
+                    values:
+                      - k3s-cp
       serviceAccountName: cnpg-manager
       terminationGracePeriodSeconds: 10
       volumes:

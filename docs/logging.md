@@ -13,7 +13,7 @@ Container logs of every pod in the cluster are stored in Loki and visible in Gra
 | Component | Role | Placement |
 | --- | --- | --- |
 | Loki (`SingleBinary`) | Stores logs for 3 days in a 5Gi `local-path` volume; no object store, no caches, no gateway | workers only, prefers `k3s-w1` |
-| Alloy | One Deployment that tails the logs of every pod through the Kubernetes API and pushes them to Loki | workers only, prefers `k3s-w2` |
+| Alloy | One Deployment that tails the logs of every pod through the Kubernetes API and pushes them to Loki | prefers `k3s-cp`; 50m/128Mi requests and 500m/256Mi limits |
 
 Alloy tails the logs with `loki.source.kubernetes`, which reads them through the API server. Reading `/var/log/pods` from a DaemonSet on each node would keep the log text off the control plane, but the container cannot open that directory here: the nodes run SELinux in enforcing mode and Alloy does not run as root. A DaemonSet without the volume permission tailed nothing, so the API-based collection is the working choice for this lab. If you switch to file reading, run Alloy as root with the `container_logreader_t` SELinux type.
 

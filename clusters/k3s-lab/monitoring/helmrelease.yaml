@@ -38,10 +38,8 @@ spec:
           jsonData:
             maxLines: 1000
 
-    # Placement: the two workers have the least memory (2 GB and 2.5 GB) and also run Gitea, Authentik,
-    # PostgreSQL and Grafana, so only the small stateless parts and the node-exporter go to k3s-cp; they add
-    # about 300Mi next to the 1 GB the k3s API server needs. vmsingle and Grafana keep a local-path volume,
-    # which pins them to the node of the first start, so they must stay on a worker.
+    # Keep K3s and its datastore on the control-plane. The small stateless monitoring components prefer
+    # k3s-w2; vmsingle and Grafana use local-path volumes and stay on workers.
     victoria-metrics-operator:
       resources:
         requests:
@@ -59,7 +57,7 @@ spec:
                   - key: kubernetes.io/hostname
                     operator: In
                     values:
-                      - k3s-cp
+                      - k3s-w2
       operator:
         # No prometheus-operator CRDs in this cluster: use VMServiceScrape, VMPodScrape and VMRule directly.
         disable_prometheus_converter: true
@@ -75,8 +73,10 @@ spec:
 
     vmsingle:
       spec:
-        # 3 days keeps the database around 250Mi: k3s-w1 has 2 GB and also runs Gitea and an Authentik worker.
         retentionPeriod: 3d
+        # Keep the cache budget at its previous 384Mi limit's 60% while reserving room for the file cache.
+        extraArgs:
+          memory.allowedBytes: 230MiB
         storage:
           storageClassName: local-path
           resources:
@@ -85,10 +85,10 @@ spec:
         resources:
           requests:
             cpu: 50m
-            memory: 128Mi
+            memory: 384Mi
           limits:
             cpu: "1"
-            memory: 384Mi
+            memory: 640Mi
         affinity:
           nodeAffinity:
             requiredDuringSchedulingIgnoredDuringExecution:
@@ -129,7 +129,7 @@ spec:
                     - key: kubernetes.io/hostname
                       operator: In
                       values:
-                        - k3s-cp
+                        - k3s-w2
 
     vmalert:
       spec:
@@ -150,7 +150,7 @@ spec:
                     - key: kubernetes.io/hostname
                       operator: In
                       values:
-                        - k3s-cp
+                        - k3s-w2
 
     # No Telegram, Slack or e-mail credentials exist yet: alerts stay in Alertmanager (receiver blackhole)
     # and are visible in Grafana (Alerting, Alertmanager data source).
@@ -172,7 +172,7 @@ spec:
                     - key: kubernetes.io/hostname
                       operator: In
                       values:
-                        - k3s-cp
+                        - k3s-w2
 
     grafana:
       testFramework:
@@ -314,7 +314,7 @@ spec:
                   - key: kubernetes.io/hostname
                     operator: In
                     values:
-                      - k3s-cp
+                      - k3s-w2
 
     # K3s runs the controller manager, scheduler and kube-proxy inside the k3s process with metrics bound to
     # 127.0.0.1, and the single server uses SQLite (kine) instead of etcd: there is nothing to scrape.

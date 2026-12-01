@@ -17,6 +17,16 @@ spec:
   upgrade:
     crds: CreateReplace
   values:
+    affinity:
+      nodeAffinity:
+        preferredDuringSchedulingIgnoredDuringExecution:
+          - weight: 100
+            preference:
+              matchExpressions:
+                - key: kubernetes.io/hostname
+                  operator: In
+                  values:
+                    - k3s-w2
     web:
       enabled: false
     # ResourceSets without spec.serviceAccountName impersonate this account
