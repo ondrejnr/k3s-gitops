@@ -33,6 +33,9 @@ spec:
     # The data volume is ReadWriteOnce, so the old pod must stop before the new one starts.
     strategy:
       type: Recreate
+    # Chart 12.7.0 still defaults to Gitea 1.27.0; Gitea moved to 28.x after that chart release.
+    image:
+      tag: "28.4.0"
     valkey-cluster:
       enabled: false
     valkey:
@@ -131,8 +134,11 @@ spec:
           DEFAULT_ACTIONS_URL: github
         packages:
           ENABLED: true
-        webhook:
-          ALLOWED_HOST_LIST: webhook-receiver.flux-system.svc.cluster.local
+        # Webhooks may reach only the Flux Receiver. Gitea 28 matches non-public targets by IP alone,
+        # so the entry is the k3s Service CIDR (the Receiver is a ClusterIP) on port 80.
+        security:
+          EGRESS_MODE: strict
+          ALLOWED_HOST_LIST: 10.43.0.0/16:80
         repository:
           DEFAULT_BRANCH: main
         cron.update_checker:
