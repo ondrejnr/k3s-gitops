@@ -131,6 +131,15 @@ spec:
               target_label  = "unit"
             }
 
+            // Every SSH login and kubectl exec creates a new session-N.scope unit, so the raw label would
+            // grow without limit. Collapse them into one value; the identifier label still tells sudo from sshd.
+            rule {
+              source_labels = ["__journal__systemd_unit"]
+              regex         = "session-[0-9]+\\.scope"
+              target_label  = "unit"
+              replacement   = "session.scope"
+            }
+
             rule {
               source_labels = ["__journal_syslog_identifier"]
               target_label  = "identifier"
@@ -139,7 +148,7 @@ spec:
 
           loki.source.journal "host" {
             path          = "/journal"
-            max_age       = "1h"
+            max_age       = "15m"
             labels        = { job = "journal", node = "k3s-cp" }
             relabel_rules = loki.relabel.journal.rules
             forward_to    = [loki.write.local.receiver]
