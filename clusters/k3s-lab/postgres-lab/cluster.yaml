@@ -14,7 +14,9 @@ spec:
       database: app
       owner: app
   imageName: ghcr.io/cloudnative-pg/postgresql:18.6-system-trixie
-  instances: 3
+  # One instance: the two replicas did not fit into worker RAM (2 GB / 2.5 GB, no swap),
+  # thrashed the page cache and restarted in a loop while rebuilding from the primary.
+  instances: 1
   probes:
     liveness:
       timeoutSeconds: 15
