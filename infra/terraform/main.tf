@@ -67,19 +67,3 @@ resource "gitea_repository" "second" {
   has_issues  = false
   has_wiki    = false
 }
-# Organizacia a tim - ukazka zavislosti: tim potrebuje organizaciu,
-# Terraform to z poradia zapisania vyriesi sam (gitea_org.lab.name).
-resource "gitea_org" "lab" {
-  name        = "terraform-lab"
-  description = "Organizacia vytvorena Terraformom"
-  visibility  = "private"
-}
-
-resource "gitea_team" "devs" {
-  organisation             = gitea_org.lab.name
-  name                     = "devs"
-  description              = "Vyvojari, ktori mozu zapisovat do repozitarov"
-  permission               = "write"
-  can_create_repos         = true
-  include_all_repositories = true
-}
