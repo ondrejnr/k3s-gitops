@@ -37,6 +37,7 @@ generatorOptions:
 resources:
   - flux-system
   - secrets.yaml
+  - traefik.yaml
   - headlamp.yaml
   - demo.yaml
   - cnpg-operator.yaml
