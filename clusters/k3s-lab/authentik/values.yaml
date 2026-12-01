@@ -16,6 +16,9 @@ global:
     # One gunicorn worker instead of two saves about 250 MB.
     - name: AUTHENTIK_WEB__WORKERS
       value: "1"
+    # Fewer glibc malloc arenas keep the threaded Python processes smaller.
+    - name: MALLOC_ARENA_MAX
+      value: "2"
     - name: AUTHENTIK_POSTGRESQL__HOST
       value: pg-ha-lab-rw.postgres-lab.svc.cluster.local
     - name: AUTHENTIK_POSTGRESQL__PORT
@@ -36,10 +39,10 @@ server:
     rollingUpdate:
       maxSurge: 0
       maxUnavailable: 1
-  # k3s-w2 needs its free memory for the CI jobs (Docker-in-Docker peaks at
-  # about 550Mi); the ingress and PostgreSQL run on k3s-cp anyway.
+  # On k3s-cp the server pushed the node into page-cache thrashing and the k3s
+  # datastore failed (Transaction commit failed), so it stays on k3s-w2.
   nodeSelector:
-    kubernetes.io/hostname: k3s-cp
+    kubernetes.io/hostname: k3s-w2
   startupProbe:
     failureThreshold: 180
     timeoutSeconds: 5

@@ -91,6 +91,11 @@ spec:
                     operator: In
                     values:
                       - k3s-w1
+    # No ConfigMap carries the loki_rule label and the ruler is unused, so the rules sidecar (about 70Mi of
+    # Python on k3s-w1) is off.
+    sidecar:
+      rules:
+        enabled: false
     # Everything that needs a cache, an object store or a second deployment is off: the lab runs without them.
     chunksCache:
       enabled: false
