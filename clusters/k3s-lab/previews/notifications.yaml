@@ -1,6 +1,6 @@
 # Preview results go back to the pull request: one comment that Flux keeps
 # updated, plus a commit status on the PR head commit.
-apiVersion: notification.toolkit.fluxcd.io/v1beta3
+apiVersion: notification.toolkit.fluxcd.io/v1
 kind: Provider
 metadata:
   name: gitea-pr-comment
@@ -11,7 +11,7 @@ spec:
   secretRef:
     name: gitea-token
 ---
-apiVersion: notification.toolkit.fluxcd.io/v1beta3
+apiVersion: notification.toolkit.fluxcd.io/v1
 kind: Alert
 metadata:
   name: gitea-pr-comment
@@ -24,7 +24,7 @@ spec:
     - kind: Kustomization
       name: '*'
 ---
-apiVersion: notification.toolkit.fluxcd.io/v1beta3
+apiVersion: notification.toolkit.fluxcd.io/v1
 kind: Provider
 metadata:
   name: gitea-status
@@ -35,7 +35,7 @@ spec:
   secretRef:
     name: gitea-token
 ---
-apiVersion: notification.toolkit.fluxcd.io/v1beta3
+apiVersion: notification.toolkit.fluxcd.io/v1
 kind: Alert
 metadata:
   name: gitea-status

@@ -7,8 +7,8 @@ on:
   workflow_dispatch:
 
 env:
-  KUBERNETES_VERSION: "1.36.0"
-  FLUX_VERSION: "2.9.6"
+  KUBERNETES_VERSION: "1.37.0"
+  FLUX_VERSION: "2.10.1"
   KUBECONFORM_VERSION: "0.7.0"
 
 jobs:
