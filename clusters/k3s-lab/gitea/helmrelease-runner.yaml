@@ -81,6 +81,8 @@ spec:
             volumes:
               - /lab-ca:/lab-ca:ro
       dind:
+        # 29.10.1 replaces the chart default 29.9.2.
+        tag: 29.10.1-dind
         # The job containers run inside this container's cgroup, so the limit also caps their page cache.
         # With 1Gi a CI run took about 550Mi and pushed a 2.5 GB node into page-cache thrashing.
         resources:

@@ -26,6 +26,9 @@ spec:
     # local-path volume; the parts needed by the simple-scalable and distributed modes are switched off.
     deploymentMode: SingleBinary
     loki:
+      # The chart's default tag (3.6.11) lags behind its appVersion; pin the latest 3.6 patch release.
+      image:
+        tag: 3.6.23
       auth_enabled: false
       commonConfig:
         replication_factor: 1
