@@ -13,7 +13,7 @@ global:
       value: /auth/
     - name: AUTHENTIK_WEB__BASE_URL
       value: https://192.168.93.10
-    # One gunicorn worker instead of two saves about 250 MB on k3s-w2.
+    # One gunicorn worker instead of two saves about 250 MB.
     - name: AUTHENTIK_WEB__WORKERS
       value: "1"
     - name: AUTHENTIK_POSTGRESQL__HOST
@@ -36,8 +36,10 @@ server:
     rollingUpdate:
       maxSurge: 0
       maxUnavailable: 1
+  # k3s-w2 needs its free memory for the CI jobs (Docker-in-Docker peaks at
+  # about 550Mi); the ingress and PostgreSQL run on k3s-cp anyway.
   nodeSelector:
-    kubernetes.io/hostname: k3s-w2
+    kubernetes.io/hostname: k3s-cp
   startupProbe:
     failureThreshold: 180
     timeoutSeconds: 5
@@ -49,7 +51,7 @@ server:
   resources:
     requests:
       cpu: 100m
-      memory: 512Mi
+      memory: 384Mi
     limits:
       cpu: 500m
       memory: 1Gi
