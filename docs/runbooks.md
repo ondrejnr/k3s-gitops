@@ -86,6 +86,7 @@ After a change to any of them: `sudo systemctl daemon-reload && sudo systemctl r
 ## Traefik
 
 - Check: `kubectl -n kube-system get pods -l app.kubernetes.io/name=traefik`
+- The probe timeouts in `clusters/k3s-lab/traefik.yaml` are deliberately longer than the chart defaults: the control-plane's SQLite API can stall during heavy disk I/O, and the 2-second default probes restarted Traefik and took every ingress offline.
 - TLS: the default certificate comes from the `lab-tls` Secret in `labops`; rotate it together with `authentik-tls` and `headlamp-tls`.
 
 ## Telemetry
