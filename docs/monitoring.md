@@ -58,6 +58,10 @@ The chart scrapes the Kubernetes components and its own parts. [scrapes.yaml](..
 
 The NetworkPolicy `flux-system/allow-scraping` accepts port 8080 from every namespace. Gitea metrics are not enabled.
 
+Grafana serves from the `/grafana/` sub-path, so its scrape uses `path: /grafana/metrics`. On the default `/metrics` path Grafana redirects to `https://192.168.93.10/grafana/metrics`; vmagent does not trust the lab CA and the target stayed down (`x509: certificate signed by unknown authority`).
+
+node-exporter runs with the SELinux type `spc_t`. The node has SELinux enforcing, and the default `container_t` type may not read `/host/proc/1/mountinfo` (`permission denied`, no AVC in the audit log because the policy hides it with `dontaudit`). The filesystem collector then failed, every `node_filesystem_*` series disappeared and the node dashboards showed `N/A` for disk usage. The pod keeps its non-root user, dropped capabilities and read-only root file system.
+
 Check the targets in vmagent: `kubectl -n monitoring port-forward svc/vmagent-vmks 8429` and open `http://localhost:8429/targets`.
 
 ## Dashboards
@@ -101,3 +105,5 @@ Requests and limits are set for every component in the chart values. Retention i
 - Operator logs: `kubectl -n monitoring logs deployment/vmks-victoria-metrics-operator`.
 - Dashboards or rules missing: check the sync job of the last install or upgrade, `kubectl -n monitoring logs job/vmks-sync-job`.
 - `monitoring-config` waits for `monitoring`, because the `VMPodScrape` and `VMRule` CRDs come from the chart.
+- A failing node-exporter collector: `node_scrape_collector_success == 0` in Explore, the reason is in `kubectl -n monitoring logs ds/vmks-prometheus-node-exporter`. Expected failures: `pressure` (the CentOS kernel has PSI disabled without the `psi=1` boot argument) and collectors for hardware the VM lacks.
+- **SWAP Used** shows `N/A` on the Node Exporter dashboard: the node has no swap on purpose (see [runbooks.md](runbooks.md#control-plane-stability)), and the panel divides by the swap size only when it is above zero.

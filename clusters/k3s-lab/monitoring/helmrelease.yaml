@@ -118,6 +118,12 @@ spec:
     grafana:
       testFramework:
         enabled: false
+      # Grafana serves from /grafana/ and redirects /metrics to the public HTTPS URL, which vmagent does not trust.
+      vmScrape:
+        spec:
+          endpoints:
+            - port: service
+              path: /grafana/metrics
       # The data source list is read by an init container, so changing it needs a new pod template.
       # Bump this value whenever defaultDatasources changes.
       podAnnotations:
@@ -217,6 +223,12 @@ spec:
           tls_client_ca: /etc/grafana/lab-ca/ca.crt
 
     prometheus-node-exporter:
+      # Under SELinux enforcing the default container_t type cannot read /host/proc/1/mountinfo, so the
+      # filesystem collector failed and the node dashboards had no disk usage. spc_t lifts only the SELinux
+      # confinement; the exporter keeps its non-root user, dropped capabilities and read-only root.
+      securityContext:
+        seLinuxOptions:
+          type: spc_t
       resources:
         requests:
           cpu: 10m

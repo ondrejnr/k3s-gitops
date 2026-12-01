@@ -88,6 +88,14 @@ Released local-path volumes: the provisioner deletes the directory of a deleted 
 - URL: `https://192.168.93.10/ansible/`
 - Playbooks live in `ansible/playbooks/` of this repository; inventory and keys are managed in the Semaphore UI.
 - Ping check: run the `Ping uzly` task template.
+- Since v2.20 Semaphore links an OIDC login to its user through the `user__external_identity` table. An external user created by an older version has no link, and Authentik sends `email_verified: false`, so Semaphore does not match the user by e-mail and tries to create it again: the login fails with `could not exchange authorization code`, and the log shows `duplicate key value violates unique constraint "user_username_key"`. Link the existing user once in the `semaphore` database (the subject is the `labops_oidc_subject` attribute, see [authentik-sso.md](authentik-sso.md)):
+
+  ```sql
+  INSERT INTO user__external_identity (user_id, type, provider, external_uid)
+  SELECT id, 'oidc', 'authentik', 'labops-admin' FROM "user" WHERE username = 'labops-admin';
+  ```
+
+  Run it with `kubectl -n postgres-lab exec <primary pod> -c postgres -- psql -d semaphore`. Reloading the failed callback page shows the same error, because the authorization code is already used; start a new sign-in.
 
 ## Traefik
 
