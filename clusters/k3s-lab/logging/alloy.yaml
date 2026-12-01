@@ -47,6 +47,7 @@ spec:
       # The config only changes with a Helm release.
       enabled: false
     alloy:
+      timeoutSeconds: 10
       resources:
         requests:
           cpu: 30m
