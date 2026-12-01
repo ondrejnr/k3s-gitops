@@ -1,0 +1,54 @@
+name: terraform
+# Terraform spravuje veci MIMO klastra (Gitea). Aplikacie v klastri spravuje Flux.
+# Pri PR sa spusti "plan" (nic nemeni) a vysledok je v logu.
+# "apply" sa spusti LEN pri rucnom spusteni: Actions -> terraform -> Run workflow.
+on:
+  pull_request:
+  workflow_dispatch:
+
+env:
+  TF_IN_AUTOMATION: "1"
+  TF_INPUT: "0"
+  TF_VERSION: "1.17.2"
+
+jobs:
+  terraform:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Terraform
+        run: |
+          set -euo pipefail
+          mkdir -p "$HOME/bin"
+          curl -fsSLo /tmp/terraform.zip "https://releases.hashicorp.com/terraform/${TF_VERSION}/terraform_${TF_VERSION}_linux_amd64.zip"
+          if command -v unzip >/dev/null 2>&1; then
+            unzip -oq /tmp/terraform.zip -d "$HOME/bin"
+          else
+            python3 -c "import zipfile; zipfile.ZipFile('/tmp/terraform.zip').extractall('$HOME/bin')"
+          fi
+          chmod +x "$HOME/bin/terraform"
+          echo "$HOME/bin" >> "$GITHUB_PATH"
+          "$HOME/bin/terraform" version
+
+      - name: Terraform init
+        env:
+          TF_TOKEN_app_terraform_io: ${{ secrets.TF_API_TOKEN }}
+          TF_VAR_gitea_token: ${{ secrets.TF_GITEA_TOKEN }}
+        run: terraform -chdir=infra/terraform init -input=false -no-color
+
+      - name: Terraform plan
+        env:
+          TF_TOKEN_app_terraform_io: ${{ secrets.TF_API_TOKEN }}
+          TF_VAR_gitea_token: ${{ secrets.TF_GITEA_TOKEN }}
+        run: |
+          terraform -chdir=infra/terraform plan -input=false -no-color -out=tfplan
+          terraform -chdir=infra/terraform show -no-color tfplan | tail -40
+
+      - name: Terraform apply
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          TF_TOKEN_app_terraform_io: ${{ secrets.TF_API_TOKEN }}
+          TF_VAR_gitea_token: ${{ secrets.TF_GITEA_TOKEN }}
+        run: terraform -chdir=infra/terraform apply -input=false -no-color -auto-approve
