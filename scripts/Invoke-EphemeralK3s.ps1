@@ -14,7 +14,7 @@ param(
     # Timeout of the CI job that runs this script; 0 means no job limit.
     [ValidateRange(0, 240)]
     [int]$JobTimeoutMinutes = 0,
-    [string]$K3sVersion = 'v1.36.5+k3s1',
+    [string]$K3sVersion = 'v1.37.2+k3s1',
     [switch]$TestFlux,
     [switch]$TestSemaphore,
     [switch]$KeepOnFailure,
