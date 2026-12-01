@@ -84,7 +84,7 @@ The default kube-prometheus rules cover crash-looping pods, node readiness, memo
 | --- | --- |
 | `FluxResourceNotReady` | A Flux object is not ready for 15 minutes |
 | `FluxResourceSuspended` | A Flux object is suspended for over 1 hour |
-| `CNPGInstanceMissing` | Fewer than 3 PostgreSQL instances report metrics for 5 minutes |
+| `CNPGInstanceMissing` | No PostgreSQL instance of `pg-ha-lab` reports metrics for 5 minutes |
 | `CNPGReplicationLagHigh` | A replica is over 60 s behind for 5 minutes |
 | `CNPGFailoverDetected` | An instance changed its role in the last 10 minutes (info) |
 | `TraefikHighErrorRate` | A service returns over 5% HTTP 5xx for 10 minutes |

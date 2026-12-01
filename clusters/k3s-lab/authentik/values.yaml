@@ -13,6 +13,9 @@ global:
       value: /auth/
     - name: AUTHENTIK_WEB__BASE_URL
       value: https://192.168.93.10
+    # One gunicorn worker instead of two saves about 250 MB on k3s-w2.
+    - name: AUTHENTIK_WEB__WORKERS
+      value: "1"
     - name: AUTHENTIK_POSTGRESQL__HOST
       value: pg-ha-lab-rw.postgres-lab.svc.cluster.local
     - name: AUTHENTIK_POSTGRESQL__PORT
