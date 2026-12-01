@@ -59,22 +59,35 @@ spec:
                 port:
                   number: 3000
 ---
-# Flux's registry client (go-containerregistry) uses plain HTTP for RFC1918
-# hosts such as 192.168.93.10. Behind the HTTPS redirect, Gitea's relative tag
-# pagination links resolve to https://, and the client rejects them
-# ("pagination URL scheme does not match registry scheme"). Read-only registry
-# calls therefore skip the redirect. Pushes and the token realm stay on HTTPS.
+# Flux's registry client treats the private address 192.168.93.10 as a
+# plain-HTTP registry but talks to it over HTTPS, so it rejects Gitea's tag
+# pagination links ("pagination URL scheme "https" does not match registry
+# scheme "http""). Gitea already returns every tag on the first page unless the
+# client asks for fewer (Flux asks for 1000), so tag lists drop the Link header.
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: gitea-registry-no-pagination
+  namespace: gitea
+spec:
+  headers:
+    customResponseHeaders:
+      Link: ""
+---
 apiVersion: traefik.io/v1alpha1
 kind: IngressRoute
 metadata:
-  name: gitea-registry-read-http
+  name: gitea-registry-tags
   namespace: gitea
 spec:
   entryPoints:
-    - web
+    - websecure
   routes:
-    - match: PathPrefix(`/v2/`) && (Method(`GET`) || Method(`HEAD`))
+    - match: PathRegexp(`^/v2/.+/tags/list$`)
       kind: Rule
+      middlewares:
+        - name: gitea-registry-no-pagination
       services:
         - name: gitea-http
           port: 3000
+  tls: {}
