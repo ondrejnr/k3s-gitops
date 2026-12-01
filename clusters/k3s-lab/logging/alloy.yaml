@@ -28,6 +28,14 @@ spec:
     controller:
       type: deployment
       replicas: 1
+      volumes:
+        extra:
+          # The node journal lives in /run/log/journal because journald runs with the default volatile
+          # storage: it holds only the current boot and is lost on restart.
+          - name: journal
+            hostPath:
+              path: /run/log/journal
+              type: Directory
       affinity:
         nodeAffinity:
           preferredDuringSchedulingIgnoredDuringExecution:
@@ -48,6 +56,20 @@ spec:
       enabled: false
     alloy:
       timeoutSeconds: 10
+      # Reading the node journal needs uid 0: the journal files are root:systemd-journal with mode 0640 and
+      # SELinux confining them against container_t. spc_t lifts only that confinement; the container keeps its
+      # dropped capabilities and read-only root file system.
+      securityContext:
+        runAsUser: 0
+        runAsGroup: 0
+        runAsNonRoot: false
+        seLinuxOptions:
+          type: spc_t
+      mounts:
+        extra:
+          - name: journal
+            mountPath: /journal
+            readOnly: true
       resources:
         requests:
           cpu: 50m
@@ -95,6 +117,32 @@ spec:
           loki.source.kubernetes "pods" {
             targets    = discovery.relabel.pods.output
             forward_to = [loki.write.local.receiver]
+          }
+
+          // The systemd journal of the node: the k3s log, kubelet messages, the kernel (OOM killer, AVC,
+          // I/O errors) and every other unit. The Kubernetes API only exposes pod logs, so without this the
+          // control plane and the kernel are invisible in Loki. The journal is volatile, so a restart of the
+          // VM loses the history; Loki keeps everything it already received for 72h.
+          loki.relabel "journal" {
+            forward_to = []
+
+            rule {
+              source_labels = ["__journal__systemd_unit"]
+              target_label  = "unit"
+            }
+
+            rule {
+              source_labels = ["__journal_syslog_identifier"]
+              target_label  = "identifier"
+            }
+          }
+
+          loki.source.journal "host" {
+            path          = "/journal"
+            max_age       = "1h"
+            labels        = { job = "journal", node = "k3s-cp" }
+            relabel_rules = loki.relabel.journal.rules
+            forward_to    = [loki.write.local.receiver]
           }
 
           loki.write "local" {

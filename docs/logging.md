@@ -21,6 +21,26 @@ Loki also stays off the control plane: its chunks are written to the same disk t
 
 Loki labels each stream with `namespace`, `pod`, `container`, `node` and, when the pod template sets `app.kubernetes.io/name`, `app`. `loki.source.kubernetes` keeps only labels without the `__` prefix, so the configuration copies them from the discovery labels in a `discovery.relabel`; without it the streams carry only `job` and `instance`. Retention is 72h (limit 384Mi, `GOMEMLIMIT` 300MiB) and the compactor deletes older chunks by itself. The `singleBinary.persistence` volume is deleted with the StatefulSet by the chart's default policy; the logs of the last 3 days survive pod and node restarts, not a `kubectl delete` of the release.
 
+## Node journal
+
+The Kubernetes API only exposes pod logs, so the k3s process (API server, controller manager, kubelet, kine), the kernel (OOM killer, SELinux `AVC`, I/O errors) and every systemd unit were missing from Loki. Alloy now also reads the node journal with `loki.source.journal` and pushes it with `job="journal"`, labelled with `unit` (systemd unit) and `identifier` (syslog identifier, `kernel` for kernel messages):
+
+```logql
+{job="journal"}
+{job="journal", unit="k3s.service"}
+{job="journal", identifier="kernel"} |~ "(?i)oom|avc|error"
+```
+
+This is the layer to look at for control-plane problems: every restart of `k3s.service` and its Go runtime messages appear here, not in the pod logs.
+
+Implementation notes:
+
+- `journald` uses the default volatile storage on this VM (no `/var/log/journal`), so the journal lives in `/run/log/journal` and holds only the current boot. It is **lost on every reboot**. Loki keeps what it already received for 72h. Enable `Storage=persistent` in `/etc/systemd/journald.conf` plus `mkdir /var/log/journal` if the history has to survive a restart, then change the `hostPath` to `/var/log/journal`.
+- Alloy runs as **root** with the `spc_t` SELinux type for this source: the journal files are `root:systemd-journal` with mode 0640 and SELinux confines `container_t` away from them. This is a deliberate weakening of the pod, limited to the mount of `/journal` (read-only). The pod log collection through the API is unaffected.
+- Alloy's `loki.source.journal` has no `format` argument in v1.22; the line is the raw journal message and the fields come from the labels.
+- `max_age = "1h"` makes a restart of Alloy re-read the last hour. Loki deduplicates identical entries (same stream, timestamp and line), so this only fills gaps.
+
+
 ## Queries
 
 ```logql
@@ -28,7 +48,10 @@ Loki labels each stream with `namespace`, `pod`, `container`, `node` and, when t
 {namespace="flux-system"} |= "error"
 {namespace="monitoring", pod=~"vmks-grafana.*"} | json | level="error"
 sum by (namespace) (count_over_time({namespace=~".+"}[5m]))
+{job="journal", unit="k3s.service"}
 ```
+
+Note that `{namespace=~".+"}` covers pod logs only; the node journal is a separate stream set with `job="journal"`. `{job=~".+"}` returns both.
 
 Open **Explore**, pick `Loki`, and use the builder or the code mode. A dashboard is not shipped: the Loki dashboards from the chart's sync job need the VictoriaLogs/LogQL datasource plugins, which the lab does not install.
 
