@@ -30,6 +30,7 @@ GitOps configuration for a three-node K3s lab on VMware Workstation. Flux CD app
 | `app/` | Demo app (`server.mjs`), LabOps (Django), telemetry |
 | `ansible/` | Playbooks run by Semaphore |
 | `scripts/` | Node builds, Flux bootstrap, token rotation, Gitea backup, VMware test |
+| `infra/terraform/` | Terraform for objects outside the cluster (Gitea) |
 | `.gitea/workflows/` | Gitea Actions workflows |
 
 ## Documentation
@@ -44,3 +45,4 @@ GitOps configuration for a three-node K3s lab on VMware Workstation. Flux CD app
 - [docs/labops.md](docs/labops.md): LabOps app
 - [docs/centos10-rebuild.md](docs/centos10-rebuild.md): rebuild the lab nodes and the cluster
 - [docs/vmware-ephemeral-k3s.md](docs/vmware-ephemeral-k3s.md): disposable VMware K3s test
+- [docs/terraform.md](docs/terraform.md): Terraform for objects outside the cluster, run from Gitea Actions
