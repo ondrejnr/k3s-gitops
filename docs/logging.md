@@ -37,9 +37,9 @@ Implementation notes:
 
 - `journald` uses the default volatile storage on this VM (no `/var/log/journal`), so the journal lives in `/run/log/journal` and holds only the current boot. It is **lost on every reboot**. Loki keeps what it already received for 72h. Enable `Storage=persistent` in `/etc/systemd/journald.conf` plus `mkdir /var/log/journal` if the history has to survive a restart, then change the `hostPath` to `/var/log/journal`.
 - Alloy runs as **root** with the `spc_t` SELinux type for this source: the journal files are `root:systemd-journal` with mode 0640 and SELinux confines `container_t` away from them. This is a deliberate weakening of the pod, limited to the mount of `/journal` (read-only). The pod log collection through the API is unaffected.
-- Alloy's `loki.source.journal` has no `format` argument in v1.22; the line is the raw journal message and the fields come from the labels.
-- `max_age = "15m"` makes a restart of Alloy re-read the last 15 minutes. Loki deduplicates identical entries (same stream, timestamp and line), so this only fills gaps. A longer window is pointless: the ingester rejects entries older than about an hour (`entry too far behind`), which is what the first start of the source logged.
-- The `unit` label collapses every `session-N.scope` into `session.scope`: each SSH login and `kubectl exec` creates such a unit, so the raw label would add a stream per session forever. `identifier` still separates `sudo` from `sshd` from `kernel`.
+- Alloy's `loki.source.journal` has no `format` argument in v1.22; the line is the raw journal message and the fields come from the labels. `format_as_json = true` would forward the whole journal entry instead.
+- On every start the reader sends the journal of the current boot from its beginning, whatever `max_age` says (2m and 15m behaved the same, so the argument is not set). Loki keeps the entries of the last hour and answers `entry too far behind` for the older ones, which Alloy logs as a handful of dropped batches. That is expected and also backfills a gap: Loki deduplicates entries with the same stream, timestamp and line. The journal of one boot is only about 17 MB.
+- The `unit` label collapses every `session-N.scope` into `session.scope`: each SSH login and `kubectl exec` creates such a unit, so the raw label would add a stream per session forever. `identifier` still separates `sudo` from `sshd` from `kernel`. Streams created before this rule keep their old `unit` value until the 72h retention drops them.
 
 
 ## Queries

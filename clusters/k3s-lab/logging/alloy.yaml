@@ -148,7 +148,6 @@ spec:
 
           loki.source.journal "host" {
             path          = "/journal"
-            max_age       = "15m"
             labels        = { job = "journal", node = "k3s-cp" }
             relabel_rules = loki.relabel.journal.rules
             forward_to    = [loki.write.local.receiver]
