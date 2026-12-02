@@ -20,7 +20,9 @@ param(
     [ValidateRange(5, 60)]
     [int]$TimeoutMinutes = 25,
     # Keep seed.iso attached for debugging cloud-init; Garage credentials are generated inside the VM.
-    [switch]$KeepSeed
+    [switch]$KeepSeed,
+    # Leave the VM out of the VMware Workstation library (it still runs headless).
+    [switch]$SkipLibrary
 )
 
 # Builds the small Garage (S3) VM that holds the database backups outside the cluster.
@@ -170,6 +172,13 @@ while ((Get-Date) -lt $deadline) {
         Write-Host "Saved S3 credentials to $credentialFile"
         if (-not $KeepSeed) {
             & (Join-Path $PSScriptRoot 'Remove-LabNodeSeed.ps1') -Name $Name -IpAddress $ip -LabRoot $LabRoot -VmRoot $VmRoot -Service garage
+        }
+        # vmrun starts the VM headless and does not add it to the Workstation library. Opening the .vmx in
+        # Workstation adds it there and attaches to the running VM without restarting it.
+        $workstation = Join-Path (Split-Path -Parent $vmrun) 'vmware.exe'
+        if (-not $SkipLibrary -and (Test-Path -LiteralPath $workstation)) {
+            Start-Process -FilePath $workstation -ArgumentList "`"$vmxPath`""
+            Write-Host "Opened $Name in VMware Workstation (added to the library)."
         }
         exit 0
     }

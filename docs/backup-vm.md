@@ -20,7 +20,7 @@ The lab PC has 15.4 GB of RAM, so the budget is fixed: `k3s-cp` 10 GB + `lab-bac
 powershell -NoProfile -ExecutionPolicy Bypass -File scripts\New-LabBackupVm.ps1
 ```
 
-The script clones the `centos10-base.vmdk` image into a 30 GB disk, generates a cloud-init seed with [New-BackupVmSeed.py](../scripts/New-BackupVmSeed.py), starts the VM, and waits up to 25 minutes for the marker file and the Garage unit. Then it copies the S3 credentials off the VM and removes the seed ISO.
+The script clones the `centos10-base.vmdk` image into a 30 GB disk, generates a cloud-init seed with [New-BackupVmSeed.py](../scripts/New-BackupVmSeed.py), starts the VM, and waits up to 25 minutes for the marker file and the Garage unit. Then it copies the S3 credentials off the VM, removes the seed ISO, and opens the VM in VMware Workstation. `vmrun ... nogui` alone runs the VM without adding it to the Workstation library; opening the `.vmx` (or *File → Open*) adds it and attaches to the running VM without a restart. Use `-SkipLibrary` to stay headless.
 
 The seed does the same base work as a cluster node (static address, no firewalld, `open-vm-tools`, the `kubeadmin` account with the lab SSH key) plus the Garage install:
 
@@ -51,7 +51,7 @@ curl -sf --aws-sigv4 "aws:amz:garage:s3" --user "$KEY:$SECRET" \
   http://192.168.93.20:3900/cnpg-backups/
 ```
 
-On the VM, `sudo garage -c /etc/garage/garage.toml status` shows the node, `... bucket list` the bucket, and `... key list` the key. Logs are in `journalctl -u garage`.
+On the VM, `sudo /usr/local/bin/garage -c /etc/garage/garage.toml status` shows the node, `... bucket list` the bucket, and `... key list` the key (`sudo` does not search `/usr/local/bin`, so use the full path). Logs are in `journalctl -u garage`.
 
 ## Backups in the cluster
 
@@ -82,6 +82,26 @@ pg-ha-lab/wals/0000005F00000005/0000005F000000050000001D.gz
 ```
 
 CloudNativePG still accepts the in-tree `barmanObjectStore` but logs that it is deprecated and will be removed in 1.32. When the operator is upgraded that far, the cluster has to move to the Barman Cloud plugin (`spec.plugins`) with the same bucket.
+
+## Watching backups
+
+Grafana dashboard **CloudNativePG**, row *Backups*: <https://192.168.93.10/grafana/d/cloudnative-pg/cloudnativepg?var-namespace=postgres-lab>. vmagent scrapes the instance metrics (`VMPodScrape/cnpg-instances`), so the panels need no extra setup:
+
+| Panel | Metric |
+| --- | --- |
+| Last Base Backup | `cnpg_collector_last_available_backup_timestamp` |
+| First Recoverability Point | `cnpg_collector_first_recoverability_point` (oldest point a restore can reach) |
+| Last archived WAL, Last Archive Age | `cnpg_pg_stat_archiver_*` (WAL shipping to Garage, normally under 5 minutes) |
+| Archiver Status | rate of archived and failed WAL segments |
+
+From the command line:
+
+```bash
+kubectl -n postgres-lab get backups,scheduledbackups
+kubectl -n postgres-lab get cluster pg-ha-lab -o jsonpath='{.status.lastSuccessfulBackup}'
+```
+
+Garage itself has no web console; its contents are visible with the S3 check above or `... bucket info cnpg-backups` on the VM (size and object count).
 
 ## Restore drill
 
