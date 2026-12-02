@@ -36,6 +36,21 @@ The certificate is signed by the lab CA (`clusters/k3s-lab/authentik-ca.crt`). W
 
 Both scripts create the new token inside the Gitea pod, rewrite the SOPS files, and never print the value. Commit the files through a pull request; after Flux applies them, run the same script with `-RemoveOldTokens`. It deletes the bot's older tokens with that prefix only when every live Secret already uses the new one.
 
+### Git from the lab PC
+
+Gitea has SSH disabled, so Git uses HTTPS. To stop Git and VS Code from asking for a user and password on every fetch or push, the lab PC keeps a `labops-admin` token `workstation-git-<date>` (`write:repository`) in Windows Credential Manager (`git:https://labops-admin@192.168.93.10`). Two global Git settings make Git use it for this host only. Do not use the break-glass `ondrej` account for this.
+
+```powershell
+$pod = kubectl -n gitea get pods -l app.kubernetes.io/name=gitea -o jsonpath='{.items[0].metadata.name}'
+$token = kubectl -n gitea exec $pod -c gitea -- gitea admin user generate-access-token --username labops-admin --token-name "workstation-git-$(Get-Date -Format yyyyMMdd)" --scopes write:repository --raw
+git config --global credential.https://192.168.93.10.helper wincred
+git config --global credential.https://192.168.93.10.username labops-admin
+"protocol=https`nhost=192.168.93.10`nusername=labops-admin`npassword=$token`n" | git credential approve
+Remove-Variable token
+```
+
+Check it with prompts switched off: `$env:GIT_TERMINAL_PROMPT=0; git ls-remote gitea`. A revoked token makes Git ask again; repeat the block with a new token name. Delete old tokens in Gitea under *labops-admin → Settings → Applications*.
+
 ## Repository Settings
 
 These settings live in the Gitea database, not in Git, so the backup covers them:
