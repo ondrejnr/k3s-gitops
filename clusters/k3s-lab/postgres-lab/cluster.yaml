@@ -19,7 +19,6 @@ spec:
       # Garage on the separate lab-backup VM, so backups survive the cluster.
       destinationPath: s3://cnpg-backups/
       endpointURL: http://192.168.93.20:3900
-      s3AddressingStyle: path
       s3Credentials:
         accessKeyId:
           name: garage-s3-backup

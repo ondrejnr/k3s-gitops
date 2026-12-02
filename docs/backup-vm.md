@@ -64,13 +64,12 @@ spec:
     barmanObjectStore:
       destinationPath: s3://cnpg-backups/
       endpointURL: http://192.168.93.20:3900
-      s3AddressingStyle: path
       s3Credentials:
         accessKeyId: {name: garage-s3-backup, key: ACCESS_KEY_ID}
         secretAccessKey: {name: garage-s3-backup, key: ACCESS_KEY_SECRET}
 ```
 
-`s3AddressingStyle: path` is required because the endpoint is a bare IP: boto3 would otherwise ask for `cnpg-backups.192.168.93.20`, which does not resolve. The credentials come from the SOPS Secret `garage-s3-backup`, and the operator copies them into the Role of the cluster so the instance manager can read them.
+The endpoint is a bare IP, so boto3's default `auto` addressing selects path-style requests. This was verified from a pod using the same PostgreSQL image and credentials. The credentials come from the SOPS Secret `garage-s3-backup`, and the operator copies them into the Role of the cluster so the instance manager can read them.
 
 `ScheduledBackup/postgres-lab/pg-ha-lab-nightly` takes a base backup every day at 02:10 UTC and keeps 14 days (`immediate: true` also takes one right after it is created). The first backup after a fresh install proves the whole path: WAL archiving plus one base backup.
 
@@ -113,7 +112,6 @@ spec:
       barmanObjectStore:
         destinationPath: s3://cnpg-backups/
         endpointURL: http://192.168.93.20:3900
-        s3AddressingStyle: path
         serverName: pg-ha-lab
         s3Credentials:
           accessKeyId: {name: garage-s3-backup, key: ACCESS_KEY_ID}

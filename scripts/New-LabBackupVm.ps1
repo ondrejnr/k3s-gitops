@@ -19,7 +19,7 @@ param(
     [string]$Interface = 'ens160',
     [ValidateRange(5, 60)]
     [int]$TimeoutMinutes = 25,
-    # Keep seed.iso attached for debugging. It contains the Garage keys once provisioned.
+    # Keep seed.iso attached for debugging cloud-init; Garage credentials are generated inside the VM.
     [switch]$KeepSeed
 )
 
@@ -160,10 +160,14 @@ while ((Get-Date) -lt $deadline) {
         & $ssh @sshArgs 'sudo cat /var/lib/lab-backup-garage-version; getenforce; free -m | head -2' 2>$null
         # The S3 credentials live in /root/garage-s3.txt on the VM; copy them off-Git next to the k3s token.
         $credentials = & $ssh @sshArgs 'sudo cat /root/garage-s3.txt' 2>$null
-        if ($credentials) {
-            [IO.File]::WriteAllText($credentialFile, (($credentials -join "`n") + "`n"), [Text.Encoding]::ASCII)
-            Write-Host "Saved S3 credentials to $credentialFile"
+        $requiredCredentials = @('endpoint=', 'region=', 'bucket=', 'access_key=', 'secret_key=')
+        foreach ($required in $requiredCredentials) {
+            if (-not ($credentials | Where-Object { $_.StartsWith($required) })) {
+                throw "Garage credential export is missing '$required'. Credentials were not saved."
+            }
         }
+        [IO.File]::WriteAllText($credentialFile, (($credentials -join "`n") + "`n"), [Text.Encoding]::ASCII)
+        Write-Host "Saved S3 credentials to $credentialFile"
         if (-not $KeepSeed) {
             & (Join-Path $PSScriptRoot 'Remove-LabNodeSeed.ps1') -Name $Name -IpAddress $ip -LabRoot $LabRoot -VmRoot $VmRoot -Service garage
         }

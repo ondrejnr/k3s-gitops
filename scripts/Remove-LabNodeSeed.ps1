@@ -12,8 +12,8 @@ param(
     [int]$TimeoutMinutes = 10
 )
 
-# The NoCloud seed ISO contains the K3s token in plain text. After provisioning, disable cloud-init,
-# power the VM off, remove the CD-ROM from the VMX, delete the ISO, and boot the node again.
+# The NoCloud seed ISO contains bootstrap data. After provisioning, disable cloud-init,
+# power the VM off, remove the CD-ROM from the VMX, delete the ISO, and boot the VM again.
 $ErrorActionPreference = 'Stop'
 $vmrun = 'C:\Program Files\VMware\VMware Workstation\vmrun.exe'
 $ssh = "$env:WINDIR\System32\OpenSSH\ssh.exe"
