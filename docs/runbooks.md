@@ -82,6 +82,7 @@ Released local-path volumes: the provisioner deletes the directory of a deleted 
 - The cluster runs a single instance (`instances: 1`): two replicas on the former 2 GB and 2.5 GB workers did not fit into their RAM, thrashed the page cache, failed their liveness probes in a loop and kept rebuilding from the primary, which loaded the shared host disk and CPU and slowed down the K3s datastore. On the single node replicas would add no availability; there is no automatic failover with one instance.
 - Probe timeouts in `clusters/k3s-lab/postgres-lab/cluster.yaml` are raised on purpose: the CNPG isolation check calls the Kubernetes API, and its 1 s default is shorter than the K3s API latency on this lab, which made the primary restart in a loop. Keep them when editing the cluster.
 - Any change to the `Cluster` spec that restarts the instance makes the read-write endpoint unavailable for about 1–3 minutes. Plan changes for a quiet moment.
+- Backups: `ScheduledBackup pg-ha-lab-nightly` writes a daily base backup plus WAL to Garage on the `lab-backup` VM (`192.168.93.20`) and keeps 14 days. Check with `kubectl -n postgres-lab get backup` (recent ones should be `completed`) and `kubectl -n postgres-lab get cluster pg-ha-lab -o jsonpath='{.status.conditions}'` for `LastBackupSucceeded`. A failure here is almost always a wrong or missing key in the `garage-s3-backup` Secret, or the backup VM being down; see [backup-vm.md](backup-vm.md).
 
 ## Semaphore
 

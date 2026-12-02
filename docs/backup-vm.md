@@ -53,6 +53,88 @@ curl -sf --aws-sigv4 "aws:amz:garage:s3" --user "$KEY:$SECRET" \
 
 On the VM, `sudo garage -c /etc/garage/garage.toml status` shows the node, `... bucket list` the bucket, and `... key list` the key. Logs are in `journalctl -u garage`.
 
+## Backups in the cluster
+
+`clusters/k3s-lab/postgres-lab/cluster.yaml` points CloudNativePG at Garage:
+
+```yaml
+spec:
+  backup:
+    retentionPolicy: 14d
+    barmanObjectStore:
+      destinationPath: s3://cnpg-backups/
+      endpointURL: http://192.168.93.20:3900
+      s3AddressingStyle: path
+      s3Credentials:
+        accessKeyId: {name: garage-s3-backup, key: ACCESS_KEY_ID}
+        secretAccessKey: {name: garage-s3-backup, key: ACCESS_KEY_SECRET}
+```
+
+`s3AddressingStyle: path` is required because the endpoint is a bare IP: boto3 would otherwise ask for `cnpg-backups.192.168.93.20`, which does not resolve. The credentials come from the SOPS Secret `garage-s3-backup`, and the operator copies them into the Role of the cluster so the instance manager can read them.
+
+`ScheduledBackup/postgres-lab/pg-ha-lab-nightly` takes a base backup every day at 02:10 UTC and keeps 14 days (`immediate: true` also takes one right after it is created). The first backup after a fresh install proves the whole path: WAL archiving plus one base backup.
+
+Result in the bucket after the first run:
+
+```
+pg-ha-lab/base/20261202T072619/backup.info
+pg-ha-lab/base/20261202T072619/data.tar.gz
+pg-ha-lab/wals/0000005F00000005/0000005F000000050000001D.gz
+```
+
+CloudNativePG still accepts the in-tree `barmanObjectStore` but logs that it is deprecated and will be removed in 1.32. When the operator is upgraded that far, the cluster has to move to the Barman Cloud plugin (`spec.plugins`) with the same bucket.
+
+## Restore drill
+
+A backup nobody restored is only a guess. The drill builds a throwaway cluster in a separate namespace from the same bucket and checks the data:
+
+```bash
+kubectl create namespace pg-restore-drill
+kubectl -n postgres-lab get secret garage-s3-backup -o yaml \
+  | sed 's|namespace: postgres-lab|namespace: pg-restore-drill|' \
+  | kubectl apply -f -
+```
+
+```yaml
+apiVersion: postgresql.cnpg.io/v1
+kind: Cluster
+metadata:
+  name: pg-restore-drill
+  namespace: pg-restore-drill
+spec:
+  instances: 1
+  imageName: ghcr.io/cloudnative-pg/postgresql:18.7-system-trixie
+  storage: {size: 1Gi}
+  resources:
+    limits: {cpu: 300m, memory: 384Mi}
+    requests: {cpu: 50m, memory: 128Mi}
+  externalClusters:
+    - name: garage-backup
+      barmanObjectStore:
+        destinationPath: s3://cnpg-backups/
+        endpointURL: http://192.168.93.20:3900
+        s3AddressingStyle: path
+        serverName: pg-ha-lab
+        s3Credentials:
+          accessKeyId: {name: garage-s3-backup, key: ACCESS_KEY_ID}
+          secretAccessKey: {name: garage-s3-backup, key: ACCESS_KEY_SECRET}
+        wal: {compression: gzip, maxParallel: 1}
+        data: {compression: gzip, jobs: 1}
+  bootstrap:
+    recovery:
+      source: garage-backup
+```
+
+`serverName` must match the cluster name that wrote the backup (`pg-ha-lab`), because it is part of the path in the bucket. The first recovery attempts fail while the secret is still missing; the operator retries and the last one succeeds. When the cluster reports `Cluster in healthy state`, check the data and drop the namespace:
+
+```bash
+kubectl -n pg-restore-drill exec pg-restore-drill-1 -c postgres -- \
+  psql -U postgres -d gitea -Atc 'select count(*) from public.user'
+kubectl delete namespace pg-restore-drill
+```
+
+The drill on 2026-12-02 restored all six application databases (`app`, `authentik`, `gitea`, `labops`, `semaphore`, `telemetry`) with matching row counts, in about six minutes.
+
 ## Remove
 
 ```powershell

@@ -17,6 +17,8 @@ These files are on the lab PC only. Back them up somewhere safe outside the PC. 
 | `secrets\flux-deploy-key\` | Read-only SSH deploy key for the GitLab mirror (`identity`, `identity.pub`, `known_hosts`); `Initialize-LabFlux.ps1` uses it to start Flux on a rebuilt cluster |
 | `secrets\admin-passwords.txt` | Initial Semaphore admin passwords |
 | `secrets\k3s-token` | K3s cluster join token; `scripts\New-LabNode.ps1` creates it with the first server |
+| `secrets\garage-s3-credentials` | S3 key for the `lab-backup` VM written by `scripts\New-LabBackupVm.ps1`; the same values are encrypted in `clusters\k3s-lab\secrets\postgres-lab-garage-s3.sops.yaml` |
+| `secrets\terraform-gitea-token.txt` | Gitea token used by the Terraform layer and to push to the in-cluster Gitea |
 | `backups\gitea\` | Gitea backups from `scripts\Backup-Gitea.ps1`; they contain the Gitea database and keys (see [gitea.md](gitea.md#backup)) |
 | `tools\sops.exe`, `tools\age.exe` | SOPS 3.13.3 and age 1.3.2 for Windows |
 
