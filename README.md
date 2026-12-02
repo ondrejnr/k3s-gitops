@@ -46,3 +46,4 @@ GitOps configuration for a three-node K3s lab on VMware Workstation. Flux CD app
 - [docs/centos10-rebuild.md](docs/centos10-rebuild.md): rebuild the lab nodes and the cluster
 - [docs/vmware-ephemeral-k3s.md](docs/vmware-ephemeral-k3s.md): disposable VMware K3s test
 - [docs/terraform.md](docs/terraform.md): Terraform for objects outside the cluster, run from Gitea Actions
+- [docs/backup-vm.md](docs/backup-vm.md): the `lab-backup` VM with Garage as the S3 target for database backups

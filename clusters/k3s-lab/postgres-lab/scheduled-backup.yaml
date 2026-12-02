@@ -1,0 +1,13 @@
+apiVersion: postgresql.cnpg.io/v1
+kind: ScheduledBackup
+metadata:
+  name: pg-ha-lab-nightly
+  namespace: postgres-lab
+spec:
+  # 02:10 every day, cron in UTC with a seconds field.
+  schedule: "0 10 2 * * *"
+  backupOwnerReference: self
+  immediate: true
+  method: barmanObjectStore
+  cluster:
+    name: pg-ha-lab

@@ -3,6 +3,7 @@ kind: Kustomization
 resources:
   - namespace.yaml
   - cluster.yaml
+  - scheduled-backup.yaml
   - semaphore-db.yaml
   - labops-db.yaml
   - authentik-db.yaml

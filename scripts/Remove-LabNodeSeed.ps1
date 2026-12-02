@@ -6,6 +6,8 @@ param(
     [ipaddress]$IpAddress,
     [string]$LabRoot = "$env:USERPROFILE\Documents\K3sLab",
     [string]$VmRoot = "$env:USERPROFILE\Documents\K3sLab\el10",
+    # Wait for this unit instead of the K3s server or agent ones (the Garage backup VM runs neither).
+    [string]$Service,
     [ValidateRange(2, 30)]
     [int]$TimeoutMinutes = 10
 )
@@ -29,7 +31,11 @@ $sshArgs = @(
     '-i', (Join-Path $LabRoot 'k3s-admin'), '-o', 'BatchMode=yes', '-o', 'IdentitiesOnly=yes', '-o', 'ConnectTimeout=5',
     '-o', 'StrictHostKeyChecking=yes', '-o', "UserKnownHostsFile=$(Join-Path $VmRoot 'known_hosts')", "kubeadmin@$ip"
 )
-$readyCheck = '(systemctl is-active --quiet k3s || systemctl is-active --quiet k3s-agent) && echo ready'
+$readyCheck = if ($Service) {
+    "systemctl is-active --quiet $Service && echo ready"
+} else {
+    '(systemctl is-active --quiet k3s || systemctl is-active --quiet k3s-agent) && echo ready'
+}
 
 function Test-VmRunning {
     (& $vmrun -T ws list) -contains $vmxPath
