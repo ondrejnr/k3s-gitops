@@ -40,7 +40,6 @@ $knownHosts = Join-Path $VmRoot 'known_hosts'
 $vmDirectory = Join-Path $VmRoot $Name
 $vmxPath = Join-Path $vmDirectory "$Name.vmx"
 $credentialFile = Join-Path $LabRoot "secrets\garage-s3-credentials"
-$webuiCredentialFile = Join-Path $LabRoot "secrets\garage-webui-credentials"
 $ip = $IpAddress.IPAddressToString
 
 foreach ($path in @($vmrun, $vdiskmanager, $ssh, $sshKeygen, $keyFile, $publicKey, $BaseVmdk)) {
@@ -171,14 +170,6 @@ while ((Get-Date) -lt $deadline) {
         }
         [IO.File]::WriteAllText($credentialFile, (($credentials -join "`n") + "`n"), [Text.Encoding]::ASCII)
         Write-Host "Saved S3 credentials to $credentialFile"
-        $webuiCredentials = & $ssh @sshArgs 'sudo cat /root/garage-webui.txt' 2>$null
-        foreach ($required in @('url=', 'username=', 'password=')) {
-            if (-not ($webuiCredentials | Where-Object { $_.StartsWith($required) })) {
-                throw "Garage web UI credential export is missing '$required'. Credentials were not saved."
-            }
-        }
-        [IO.File]::WriteAllText($webuiCredentialFile, (($webuiCredentials -join "`n") + "`n"), [Text.Encoding]::ASCII)
-        Write-Host "Saved web UI login to $webuiCredentialFile"
         if (-not $KeepSeed) {
             & (Join-Path $PSScriptRoot 'Remove-LabNodeSeed.ps1') -Name $Name -IpAddress $ip -LabRoot $LabRoot -VmRoot $VmRoot -Service garage
         }

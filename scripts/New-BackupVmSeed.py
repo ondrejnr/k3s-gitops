@@ -1,7 +1,7 @@
 """Create a NoCloud seed ISO for the lab backup VM running Garage.
 
 The VM is plain CentOS Stream 10 with Garage on port 3900 (S3 API) and
-garage-webui on port 3909. It does not
+garage-webui on port 3909, restricted to the cluster node. It does not
 join the cluster: its job is to keep the database backups outside the cluster
 that they protect. MinIO was the first choice, but the community project is
 archived and its binaries are no longer published, so this uses Garage instead.
@@ -38,6 +38,7 @@ def main() -> None:
     parser.add_argument("--capacity", default="20G")
     parser.add_argument("--bucket", default="cnpg-backups")
     parser.add_argument("--key-name", default="cnpg")
+    parser.add_argument("--webui-proxy-ip", default="192.168.93.10")
     parser.add_argument("--webui-version", default="1.1.0")
     parser.add_argument(
         "--webui-sha256",
@@ -61,6 +62,7 @@ def main() -> None:
         parser.error("ip must include a prefix length")
     for value in (args.gateway, args.dns):
         ipaddress.ip_address(value)
+    proxy_ip = ipaddress.IPv4Address(args.webui_proxy_ip)
 
     public_key = args.ssh_public_key.read_text(encoding="ascii").strip()
     if not public_key.startswith(("ssh-ed25519 ", "ssh-rsa ", "ecdsa-sha2-")):
@@ -168,24 +170,29 @@ echo "{args.webui_sha256}  /tmp/garage-webui" | sha256sum -c -
 # install replaces the file instead of writing into it, which also works while the old binary runs.
 install -Z -m 0755 /tmp/garage-webui /usr/local/bin/garage-webui
 rm -f /tmp/garage-webui
-# Keep the generated password out of the set -x trace (cloud-init log and serial console).
-set +x
-WEBUI_PASSWORD=$(openssl rand -hex 12)
-htpasswd -nbBC 10 admin "$WEBUI_PASSWORD" | sed -n '1s/^/AUTH_USER_PASS=/p' > /etc/garage/webui.env
-cat > /root/garage-webui.txt <<EOF
-url=http://{node_ip}:3909
-username=admin
-password=$WEBUI_PASSWORD
+cat > /etc/garage/webui-firewall.nft <<EOF
+add table inet garage_webui
+flush table inet garage_webui
+add chain inet garage_webui input {{ type filter hook input priority filter; policy accept; }}
+add rule inet garage_webui input iifname "lo" accept
+add rule inet garage_webui input ip saddr {proxy_ip} tcp dport 3909 accept
+add rule inet garage_webui input tcp dport 3909 drop
 EOF
-set -x
-chmod 0600 /etc/garage/webui.env /root/garage-webui.txt
-# htpasswd -n ends with an empty line; a second, empty AUTH_USER_PASS would switch the login off.
-test "$(wc -l < /etc/garage/webui.env)" -eq 1
-grep -q '^AUTH_USER_PASS=admin:\\$2y\\$' /etc/garage/webui.env
+cat > /etc/systemd/system/garage-webui-firewall.service <<EOF
+[Unit]
+Description=Restrict Garage web UI to the cluster node
+Before=garage-webui.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/sbin/nft -f /etc/garage/webui-firewall.nft
+RemainAfterExit=yes
+EOF
 cat > /etc/systemd/system/garage-webui.service <<EOF
 [Unit]
 Description=Garage web UI
-After=garage.service
+After=garage.service garage-webui-firewall.service
+Requires=garage-webui-firewall.service
 Wants=garage.service
 
 [Service]
@@ -193,7 +200,7 @@ User=garage
 Group=garage
 Environment=CONFIG_PATH=/etc/garage/garage.toml
 Environment=PORT=3909
-EnvironmentFile=/etc/garage/webui.env
+Environment=BASE_PATH=/garage
 ExecStart=/usr/local/bin/garage-webui
 Restart=always
 RestartSec=5
@@ -207,21 +214,12 @@ WantedBy=multi-user.target
 EOF
 systemctl daemon-reload
 systemctl enable garage-webui.service
-# restart, not start: a rerun writes a new password hash that a running process would not see.
 systemctl restart garage-webui.service
 for i in $(seq 1 15); do
-  if curl -fsS -o /dev/null http://127.0.0.1:3909/; then break; fi
+  if curl -fsS -o /dev/null http://127.0.0.1:3909/garage/; then break; fi
   sleep 2
 done
-# Without a session every API call must be refused; after the login the bucket list comes from the admin API.
-test "$(curl -s -o /dev/null -w '%{{http_code}}' http://127.0.0.1:3909/api/buckets)" = 401
-COOKIES=$(mktemp)
-set +x
-curl -fsS -c "$COOKIES" -H 'Content-Type: application/json' \\
-  -d '{{"username":"admin","password":"'"$WEBUI_PASSWORD"'"}}' http://127.0.0.1:3909/api/auth/login >/dev/null
-set -x
-curl -fsS -b "$COOKIES" http://127.0.0.1:3909/api/buckets | grep -q '"{args.bucket}"'
-rm -f "$COOKIES"
+curl -fsS http://127.0.0.1:3909/garage/api/buckets | grep -q '"{args.bucket}"'
 touch /var/lib/lab-backup-provisioned
 """
 
@@ -263,7 +261,7 @@ package_upgrade: true
 packages:
   - open-vm-tools
   - policycoreutils-python-utils
-  - httpd-tools
+  - nftables
 write_files:
   - path: /usr/local/sbin/lab-garage-install.sh
     owner: root:root
