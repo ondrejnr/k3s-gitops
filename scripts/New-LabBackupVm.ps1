@@ -40,6 +40,7 @@ $knownHosts = Join-Path $VmRoot 'known_hosts'
 $vmDirectory = Join-Path $VmRoot $Name
 $vmxPath = Join-Path $vmDirectory "$Name.vmx"
 $credentialFile = Join-Path $LabRoot "secrets\garage-s3-credentials"
+$webuiCredentialFile = Join-Path $LabRoot "secrets\garage-webui-credentials"
 $ip = $IpAddress.IPAddressToString
 
 foreach ($path in @($vmrun, $vdiskmanager, $ssh, $sshKeygen, $keyFile, $publicKey, $BaseVmdk)) {
@@ -149,7 +150,7 @@ $sshArgs = @(
     '-i', $keyFile, '-o', 'BatchMode=yes', '-o', 'IdentitiesOnly=yes', '-o', 'ConnectTimeout=5',
     '-o', 'StrictHostKeyChecking=accept-new', '-o', "UserKnownHostsFile=$knownHosts", "kubeadmin@$ip"
 )
-$check = "test -f /var/lib/lab-backup-provisioned && systemctl is-active --quiet garage && echo ready"
+$check = "test -f /var/lib/lab-backup-provisioned && systemctl is-active --quiet garage && systemctl is-active --quiet garage-webui && echo ready"
 $deadline = (Get-Date).AddMinutes($TimeoutMinutes)
 Write-Host "Waiting up to $TimeoutMinutes minutes for cloud-init and Garage (console log: $vmDirectory\console.log)"
 # Connection errors are expected while the VM boots; keep them from stopping the script.
@@ -158,7 +159,7 @@ while ((Get-Date) -lt $deadline) {
     Start-Sleep -Seconds 15
     $output = & $ssh @sshArgs $check 2>$null
     if ($output -eq 'ready') {
-        Write-Host "$Name is provisioned and Garage is running."
+        Write-Host "$Name is provisioned; Garage and its web UI are running."
         & $ssh @sshArgs 'sudo cat /var/lib/lab-backup-garage-version; getenforce; free -m | head -2' 2>$null
         # The S3 credentials live in /root/garage-s3.txt on the VM; copy them off-Git next to the k3s token.
         $credentials = & $ssh @sshArgs 'sudo cat /root/garage-s3.txt' 2>$null
@@ -170,6 +171,14 @@ while ((Get-Date) -lt $deadline) {
         }
         [IO.File]::WriteAllText($credentialFile, (($credentials -join "`n") + "`n"), [Text.Encoding]::ASCII)
         Write-Host "Saved S3 credentials to $credentialFile"
+        $webuiCredentials = & $ssh @sshArgs 'sudo cat /root/garage-webui.txt' 2>$null
+        foreach ($required in @('url=', 'username=', 'password=')) {
+            if (-not ($webuiCredentials | Where-Object { $_.StartsWith($required) })) {
+                throw "Garage web UI credential export is missing '$required'. Credentials were not saved."
+            }
+        }
+        [IO.File]::WriteAllText($webuiCredentialFile, (($webuiCredentials -join "`n") + "`n"), [Text.Encoding]::ASCII)
+        Write-Host "Saved web UI login to $webuiCredentialFile"
         if (-not $KeepSeed) {
             & (Join-Path $PSScriptRoot 'Remove-LabNodeSeed.ps1') -Name $Name -IpAddress $ip -LabRoot $LabRoot -VmRoot $VmRoot -Service garage
         }
