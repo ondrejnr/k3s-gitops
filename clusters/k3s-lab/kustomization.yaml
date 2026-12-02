@@ -39,6 +39,7 @@ resources:
   - secrets.yaml
   - traefik.yaml
   - headlamp.yaml
+  - garage-webui.yaml
   - demo.yaml
   - cnpg-operator.yaml
   - postgres-lab.yaml

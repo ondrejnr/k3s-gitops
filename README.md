@@ -16,7 +16,7 @@ GitOps configuration for a three-node K3s lab on VMware Workstation. Flux CD app
 | Grafana | `https://192.168.93.10/grafana/` |
 | Semaphore | `https://192.168.93.10/ansible` |
 | LabOps | `https://192.168.93.10/labops` |
-| Garage web UI (backups, `lab-backup` VM) | `http://192.168.93.20:3909` |
+| Garage web UI (backups, `lab-backup` VM) | `https://192.168.93.10/garage/` |
 | Demo app | `http://192.168.93.10/demo` |
 | PR previews | `http://192.168.93.10/preview/mr-<number>/` |
 

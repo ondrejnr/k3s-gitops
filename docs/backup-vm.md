@@ -9,7 +9,7 @@ Second virtual machine in the lab network. It is not a cluster node: it runs onl
 | Guest | CentOS Stream 10, no K3s |
 | Size | 1536 MB RAM, 2 vCPU, 30 GB disk |
 | S3 endpoint | `http://192.168.93.20:3900`, region `garage` |
-| Web UI | `http://192.168.93.20:3909`, user `admin` (garage-webui) |
+| Web UI | `https://192.168.93.10/garage/` via Authentik (garage-webui) |
 | Bucket | `cnpg-backups` |
 | Files | `C:\Users\ondre\Documents\K3sLab\el10\lab-backup\` |
 
@@ -21,7 +21,7 @@ The lab PC has 15.4 GB of RAM, so the budget is fixed: `k3s-cp` 10 GB + `lab-bac
 powershell -NoProfile -ExecutionPolicy Bypass -File scripts\New-LabBackupVm.ps1
 ```
 
-The script clones the `centos10-base.vmdk` image into a 30 GB disk, generates a cloud-init seed with [New-BackupVmSeed.py](../scripts/New-BackupVmSeed.py), starts the VM, and waits up to 25 minutes for the marker file, the Garage unit, and the web UI unit. Then it copies the S3 credentials and the web UI login off the VM, removes the seed ISO, and opens the VM in VMware Workstation. `vmrun ... nogui` alone runs the VM without adding it to the Workstation library; opening the `.vmx` (or *File → Open*) adds it and attaches to the running VM without a restart. Use `-SkipLibrary` to stay headless.
+The script clones the `centos10-base.vmdk` image into a 30 GB disk, generates a cloud-init seed with [New-BackupVmSeed.py](../scripts/New-BackupVmSeed.py), starts the VM, and waits up to 25 minutes for the marker file, the Garage unit, and the web UI unit. Then it copies the S3 credentials off the VM, removes the seed ISO, and opens the VM in VMware Workstation. `vmrun ... nogui` alone runs the VM without adding it to the Workstation library; opening the `.vmx` (or *File → Open*) adds it and attaches to the running VM without a restart. Use `-SkipLibrary` to stay headless.
 
 The seed does the same base work as a cluster node (static address, no firewalld, `open-vm-tools`, the `kubeadmin` account with the lab SSH key) plus the Garage install:
 
@@ -30,7 +30,7 @@ The seed does the same base work as a cluster node (static address, no firewalld
 3. writes `/etc/garage/garage.toml` (`root:garage 0640`, otherwise the service cannot read it) and `/etc/systemd/system/garage.service`;
 4. assigns the single node to zone `dc1` with 20 GB capacity, applies layout version 1;
 5. creates key `cnpg` and bucket `cnpg-backups`, grants it read/write/owner, and writes `/root/garage-s3.txt`;
-6. installs the web UI (see below) and writes its login to `/root/garage-webui.txt`.
+6. installs the web UI and its firewall (see below).
 
 `replication_factor = 1` and one zone are deliberate: there is one disk, so pretending otherwise would only make the store refuse writes when a node is down.
 
@@ -42,16 +42,15 @@ Garage replaced MinIO: the MinIO community project is archived and `dl.min.io` a
 
 Rebuilding the VM creates a new key and secret. Update the SOPS Secret after a rebuild, otherwise CloudNativePG backups fail with `403 Forbidden`.
 
-`/root/garage-webui.txt` holds the web UI URL, user, and a random password; the build script copies it to `C:\Users\ondre\Documents\K3sLab\secrets\garage-webui-credentials`. Only the bcrypt hash is on the service side, in `/etc/garage/webui.env` (`root 0600`).
-
 ## Web UI
 
-[garage-webui](https://github.com/khairul169/garage-webui) 1.1.0 runs on `http://192.168.93.20:3909`: node health, buckets, keys, and an object browser, so the base backups are under `cnpg-backups` → `pg-ha-lab/base/`. It is a third-party project, archived by its author in November 2026, so it gets no fixes; the release binary still works with the Garage v2 admin API. The seed pins the binary by SHA-256.
+[garage-webui](https://github.com/khairul169/garage-webui) 1.1.0 is available at <https://192.168.93.10/garage/>: node health, buckets, keys, and an object browser, so the base backups are under `cnpg-backups` → `pg-ha-lab/base/`. It is a third-party project, archived by its author in November 2026, so it gets no fixes; the release binary still works with the Garage v2 admin API. The seed pins the binary by SHA-256.
 
 - `garage-webui.service` runs as the `garage` user because it reads the admin token and endpoints from `/etc/garage/garage.toml`. The admin API stays on `127.0.0.1:3903`; downloads go through the UI, not straight to the S3 port.
-- `AUTH_USER_PASS=admin:<bcrypt>` from `htpasswd -nbBC 10` turns the login on. Without it the UI is open to anyone on the lab network. `htpasswd -n` ends with an empty line, so only the first line goes into the env file.
-- The seed checks that `/api/buckets` answers `401` without a session and lists `cnpg-backups` after a login.
-- The UI has full admin rights (it can delete buckets and keys) and speaks plain HTTP inside `192.168.93.0/24`.
+- Traefik uses the same Authentik forward-auth provider and `labops-sso-admins` group as Headlamp. An existing Authentik session signs in automatically; otherwise Authentik requests login. The UI's own password login is disabled.
+- `garage-webui-firewall.service` loads nftables rules before the UI starts. Port 3909 accepts only loopback and the cluster node `192.168.93.10`; other IPv4 and IPv6 clients are dropped. The UI requires this service, so firewall setup failure prevents it from starting. The S3 port 3900 is unaffected.
+- The cluster node and its workloads are trusted: they can reach the unauthenticated backend directly. The connection from Traefik to the VM is plain HTTP on the lab network. Do not expose port 3909 or use this configuration on an untrusted network.
+- The UI has full admin rights (it can delete buckets and keys). The previous local web UI credentials are no longer used.
 
 Logs: `journalctl -u garage-webui`. Disable it with `sudo systemctl disable --now garage-webui`.
 
