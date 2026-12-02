@@ -1,6 +1,7 @@
 """Create a NoCloud seed ISO for the lab backup VM running Garage.
 
-The VM is plain CentOS Stream 10 with Garage on port 3900 (S3 API). It does not
+The VM is plain CentOS Stream 10 with Garage on port 3900 (S3 API) and
+garage-webui on port 3909. It does not
 join the cluster: its job is to keep the database backups outside the cluster
 that they protect. MinIO was the first choice, but the community project is
 archived and its binaries are no longer published, so this uses Garage instead.
@@ -37,6 +38,12 @@ def main() -> None:
     parser.add_argument("--capacity", default="20G")
     parser.add_argument("--bucket", default="cnpg-backups")
     parser.add_argument("--key-name", default="cnpg")
+    parser.add_argument("--webui-version", default="1.1.0")
+    parser.add_argument(
+        "--webui-sha256",
+        default="180b5946957928f6cef1683c484a69d3b6c4f0ec00e132402863fc8ff824e746",
+        help="SHA-256 of garage-webui-v<version>-linux-amd64 from the GitHub release",
+    )
     args = parser.parse_args()
 
     if not re.fullmatch(r"([0-9a-f]{2}:){5}[0-9a-f]{2}", args.mac.lower()):
@@ -45,6 +52,10 @@ def main() -> None:
         parser.error("interface must be a Linux interface name")
     if not re.fullmatch(r"v[0-9]+\.[0-9]+\.[0-9]+", args.garage_version):
         parser.error("garage-version must look like v2.6.0")
+    if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", args.webui_version):
+        parser.error("webui-version must look like 1.1.0")
+    if not re.fullmatch(r"[0-9a-f]{64}", args.webui_sha256):
+        parser.error("webui-sha256 must be 64 lowercase hex characters")
     interface = ipaddress.ip_interface(args.ip)
     if interface.network.prefixlen == 32:
         parser.error("ip must include a prefix length")
@@ -57,6 +68,10 @@ def main() -> None:
 
     node_ip = str(interface.ip)
     garage_url = f"https://garagehq.deuxfleurs.fr/_releases/{args.garage_version}/x86_64-unknown-linux-musl/garage"
+    webui_url = (
+        f"https://github.com/khairul169/garage-webui/releases/download/{args.webui_version}/"
+        f"garage-webui-v{args.webui_version}-linux-amd64"
+    )
 
     install_script = f"""#!/bin/bash
 set -euxo pipefail
@@ -146,6 +161,67 @@ secret_key=$SECRET
 EOF
 chmod 0600 /root/garage-s3.txt
 curl -fsS -o /dev/null --aws-sigv4 "aws:amz:garage:s3" --user "$KEY_ID:$SECRET" "http://127.0.0.1:3900/{args.bucket}/"
+# garage-webui (third party, archived upstream in 2026-11) reads the admin token and endpoints from
+# garage.toml, so it runs as the garage user. Downloads are served through it, not straight from S3.
+curl -fsSL --retry 5 -o /tmp/garage-webui {webui_url}
+echo "{args.webui_sha256}  /tmp/garage-webui" | sha256sum -c -
+# install replaces the file instead of writing into it, which also works while the old binary runs.
+install -Z -m 0755 /tmp/garage-webui /usr/local/bin/garage-webui
+rm -f /tmp/garage-webui
+# Keep the generated password out of the set -x trace (cloud-init log and serial console).
+set +x
+WEBUI_PASSWORD=$(openssl rand -hex 12)
+htpasswd -nbBC 10 admin "$WEBUI_PASSWORD" | sed -n '1s/^/AUTH_USER_PASS=/p' > /etc/garage/webui.env
+cat > /root/garage-webui.txt <<EOF
+url=http://{node_ip}:3909
+username=admin
+password=$WEBUI_PASSWORD
+EOF
+set -x
+chmod 0600 /etc/garage/webui.env /root/garage-webui.txt
+# htpasswd -n ends with an empty line; a second, empty AUTH_USER_PASS would switch the login off.
+test "$(wc -l < /etc/garage/webui.env)" -eq 1
+grep -q '^AUTH_USER_PASS=admin:\\$2y\\$' /etc/garage/webui.env
+cat > /etc/systemd/system/garage-webui.service <<EOF
+[Unit]
+Description=Garage web UI
+After=garage.service
+Wants=garage.service
+
+[Service]
+User=garage
+Group=garage
+Environment=CONFIG_PATH=/etc/garage/garage.toml
+Environment=PORT=3909
+EnvironmentFile=/etc/garage/webui.env
+ExecStart=/usr/local/bin/garage-webui
+Restart=always
+RestartSec=5
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+
+[Install]
+WantedBy=multi-user.target
+EOF
+systemctl daemon-reload
+systemctl enable garage-webui.service
+# restart, not start: a rerun writes a new password hash that a running process would not see.
+systemctl restart garage-webui.service
+for i in $(seq 1 15); do
+  if curl -fsS -o /dev/null http://127.0.0.1:3909/; then break; fi
+  sleep 2
+done
+# Without a session every API call must be refused; after the login the bucket list comes from the admin API.
+test "$(curl -s -o /dev/null -w '%{{http_code}}' http://127.0.0.1:3909/api/buckets)" = 401
+COOKIES=$(mktemp)
+set +x
+curl -fsS -c "$COOKIES" -H 'Content-Type: application/json' \\
+  -d '{{"username":"admin","password":"'"$WEBUI_PASSWORD"'"}}' http://127.0.0.1:3909/api/auth/login >/dev/null
+set -x
+curl -fsS -b "$COOKIES" http://127.0.0.1:3909/api/buckets | grep -q '"{args.bucket}"'
+rm -f "$COOKIES"
 touch /var/lib/lab-backup-provisioned
 """
 
@@ -187,6 +263,7 @@ package_upgrade: true
 packages:
   - open-vm-tools
   - policycoreutils-python-utils
+  - httpd-tools
 write_files:
   - path: /usr/local/sbin/lab-garage-install.sh
     owner: root:root

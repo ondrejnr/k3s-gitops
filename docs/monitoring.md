@@ -87,6 +87,8 @@ The default kube-prometheus rules cover crash-looping pods, node readiness, memo
 | `CNPGInstanceMissing` | No PostgreSQL instance of `pg-ha-lab` reports metrics for 5 minutes |
 | `CNPGReplicationLagHigh` | A replica is over 60 s behind for 5 minutes |
 | `CNPGFailoverDetected` | An instance changed its role in the last 10 minutes (info) |
+| `CNPGBackupTooOld` | The last base backup in `postgres-lab` is older than 26 hours (or none exists) for 15 minutes |
+| `CNPGWALArchivingFailing` | The last failed WAL archive attempt is newer than the last successful one for 10 minutes (critical) |
 | `TraefikHighErrorRate` | A service returns over 5% HTTP 5xx for 10 minutes |
 
 Flux Operator label values are capitalised: use `ready="False"` and `suspended="True"` in queries.

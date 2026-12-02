@@ -52,6 +52,26 @@ spec:
           annotations:
             summary: "Instance {{ $labels.pod }} changed its role (switchover or failover)"
             description: "Expected after a k3s-cp reboot. Current primary: kubectl -n postgres-lab get cluster pg-ha-lab"
+        - alert: CNPGBackupTooOld
+          # ScheduledBackup pg-ha-lab-nightly runs daily at 02:10 UTC; 26 h leaves room for a late run.
+          # A cluster that never finished a backup reports 0, so it fires as well.
+          expr: time() - max by (namespace) (cnpg_collector_last_available_backup_timestamp{namespace="postgres-lab"}) > 26 * 3600
+          for: 15m
+          labels:
+            severity: warning
+          annotations:
+            summary: "Last base backup in {{ $labels.namespace }} is {{ $value | humanizeDuration }} old"
+            description: "Check: kubectl -n postgres-lab get backups,scheduledbackups and Garage on 192.168.93.20 (docs/backup-vm.md)."
+        - alert: CNPGWALArchivingFailing
+          # last_failed_time is -1 until the first failure; a failure newer than the last success means WAL
+          # segments are not reaching Garage, so point-in-time recovery stops at the last archived one.
+          expr: max by (namespace, pod) (cnpg_pg_stat_archiver_last_failed_time{namespace="postgres-lab"} > cnpg_pg_stat_archiver_last_archived_time{namespace="postgres-lab"})
+          for: 10m
+          labels:
+            severity: critical
+          annotations:
+            summary: "WAL archiving from {{ $labels.pod }} to Garage is failing"
+            description: "Check: kubectl -n postgres-lab logs {{ $labels.pod }} -c postgres | grep -i barman; is 192.168.93.20:3900 reachable?"
     - name: traefik
       rules:
         - alert: TraefikHighErrorRate
