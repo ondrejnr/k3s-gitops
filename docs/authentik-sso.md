@@ -2,7 +2,7 @@
 
 Authentik is deployed at `https://192.168.93.10/auth/` behind the existing Traefik ingress. It uses the existing internal TLS certificate, the `authentik` database/role in CloudNativePG, and encrypted SOPS-managed client credentials. No modem, DNS, or WAN changes are needed.
 
-The Authentik blueprint provisions the `admin` SSO user and the `labops-sso-admins` group. It identifies this user by the existing email `admin@k3s-lab.local`, so renaming the login preserves the user UUID and group membership. That group is bound to the Semaphore, LabOps Admin, Headlamp, Gitea, and Grafana applications. The LabOps catalog page remains public. WordPress and MariaDB were removed from the lab; the blueprint no longer provisions their Authentik application, provider, or group binding.
+The Authentik blueprint provisions the `admin` SSO user and the `labops-sso-admins` group. It identifies this user by the existing email `admin@k3s-lab.local`, so renaming the login preserves the user UUID and group membership. That group is bound to the Semaphore, LabOps Admin, Headlamp, Garage, Gitea, and Grafana applications. The LabOps catalog page remains public. WordPress and MariaDB were removed from the lab; the blueprint no longer provisions their Authentik application, provider, or group binding.
 
 The separate `labops-authentik-admins` superuser group grants only the existing `admin` user access to Authentik administration. The application-access group remains non-superuser, and the separate `akadmin` recovery account is unchanged. After refreshing the dashboard, use **Admin interface** or open `https://192.168.93.10/auth/if/admin/`. Authentik administration does not grant Kubernetes administration.
 
@@ -13,7 +13,7 @@ The user's `labops_oidc_subject` attribute remains `labops-admin`. The `Lab SSO 
 - **LabOps Admin** redirects to Authentik with OIDC enabled. For local break-glass access, use `/labops/admin/login/?local=1`.
 - **Semaphore** shows an Authentik OIDC login option. Local password login remains enabled as break-glass. OIDC creates an external identity; use the local administrator once to grant that identity the required Semaphore server/project role. The `labops-admin` external identity has been granted Semaphore administrator rights.
 - **Headlamp** opens `/headlamp/` through Traefik forward authentication against Authentik's embedded outpost. Its backend uses its existing service account with read-only access plus permission to delete Events in the core and `events.k8s.io` API groups. No workload write permissions or separate OIDC client are added. Unauthenticated requests are redirected to Authentik rather than receiving the tokenless dashboard.
-- **Garage web UI** opens `/garage/` using the same Headlamp forward-auth provider and access group. Its backend is restricted to the cluster node on the backup VM; see [backup-vm.md](backup-vm.md#web-ui).
+- **Garage** is a bookmark tile that opens `/garage/` using the same Headlamp forward-auth provider as the protected UI. Its backend is restricted to the cluster node on the backup VM; see [backup-vm.md](backup-vm.md#web-ui).
 - **Grafana** shows a **Sign in with Authentik** button at `/grafana/login`. Members of `labops-sso-admins` get the Grafana `Admin` role (from the `groups` claim of the stable profile mapping); the Grafana login is the `labops-admin` subject. The local `admin` form login remains as break-glass. Grafana validates the Authentik certificate with the `lab-ca` ConfigMap. See [monitoring.md](monitoring.md).
 
 Signing in directly at `https://192.168.93.10/auth/` opens the Authentik application dashboard. The blueprint sets an explicit launch URL for each tile, because Authentik otherwise derives it from the redirect URI origin, `https://192.168.93.10`, which is the shared application origin:
@@ -21,6 +21,7 @@ Signing in directly at `https://192.168.93.10/auth/` opens the Authentik applica
 - LabOps Admin opens `/labops/admin/`.
 - Semaphore opens `/ansible/api/auth/oidc/authentik/login`.
 - Headlamp opens `/headlamp/`.
+- Garage opens `/garage/`.
 - Gitea opens `/git/user/oauth2/authentik`.
 - Grafana opens `/grafana/`.
 
@@ -54,4 +55,4 @@ The Authentik discovery document is available at `https://192.168.93.10/auth/app
 
 After rollout and the sign-in tests, verify that both Authentik deployments are available, the server has the intended memory request/limit, and the new pods have no OOM terminations or increasing restart counts. Also confirm that the public application pages and local recovery logins remain accessible.
 
-For admin access and Headlamp, verify that `admin` sees **Admin interface** and a tile for each application above, the Headlamp tile opens a working cluster view, and an unauthenticated request to `/headlamp/` is redirected to sign-in. Confirm that `system:serviceaccount:kube-system:headlamp` can list pods and delete Events in both API groups but cannot read Secrets or create/delete workloads. Review and retain relevant warning evidence before deleting old Events: deletion only clears the history, not the underlying problem, and recurring failures will create new Events. Changes limited to blueprint content need a successful blueprint reapplication after the Secret volume updates, not a password rotation or an Authentik restart.
+For admin access, verify that `admin` sees **Admin interface** and a tile for each application above. The Garage tile should open `/garage/` in the existing Authentik session; a request without a session should be redirected to sign-in. Also verify the Headlamp tile opens a working cluster view and an unauthenticated request to `/headlamp/` is redirected to sign-in. Confirm that `system:serviceaccount:kube-system:headlamp` can list pods and delete Events in both API groups but cannot read Secrets or create/delete workloads. Review and retain relevant warning evidence before deleting old Events: deletion only clears the history, not the underlying problem, and recurring failures will create new Events. Changes limited to blueprint content need a successful blueprint reapplication after the Secret volume updates, not a password rotation or an Authentik restart.
