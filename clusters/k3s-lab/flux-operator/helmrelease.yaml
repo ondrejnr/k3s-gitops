@@ -33,7 +33,7 @@ spec:
       rbac:
         createRoles: false
       config:
-        baseURL: https://192.168.93.10/flux
+        baseURL: https://192.168.93.10
         authentication:
           type: OAuth2
           oauth2:
