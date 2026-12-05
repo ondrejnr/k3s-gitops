@@ -8,6 +8,8 @@ spec:
   schedule: "0 10 2 * * *"
   backupOwnerReference: self
   immediate: true
-  method: barmanObjectStore
+  method: plugin
+  pluginConfiguration:
+    name: barman-cloud.cloudnative-pg.io
   cluster:
     name: pg-ha-lab

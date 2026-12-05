@@ -54,8 +54,8 @@ spec:
             description: "Expected after a k3s-cp reboot. Current primary: kubectl -n postgres-lab get cluster pg-ha-lab"
         - alert: CNPGBackupTooOld
           # ScheduledBackup pg-ha-lab-nightly runs daily at 02:10 UTC; 26 h leaves room for a late run.
-          # A cluster that never finished a backup reports 0, so it fires as well.
-          expr: time() - max by (namespace) (cnpg_collector_last_available_backup_timestamp{namespace="postgres-lab"}) > 26 * 3600
+          # Alert if the plugin metric is missing as well as when the last successful backup is stale.
+          expr: (time() - max by (namespace) (barman_cloud_cloudnative_pg_io_last_available_backup_timestamp{namespace="postgres-lab"}) > 26 * 3600) or absent(barman_cloud_cloudnative_pg_io_last_available_backup_timestamp{namespace="postgres-lab"})
           for: 15m
           labels:
             severity: warning
