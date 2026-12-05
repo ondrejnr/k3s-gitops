@@ -13,7 +13,11 @@ spec:
   rules:
     - http:
         paths:
-          - path: /flux
+          # The operator serves its SPA and API from the origin root with
+          # absolute /assets and /api/v1 paths, so it cannot be mounted behind
+          # a path prefix. More specific paths such as /git win over this
+          # catch-all rule.
+          - path: /
             pathType: Prefix
             backend:
               service:
