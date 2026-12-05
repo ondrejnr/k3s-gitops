@@ -3,3 +3,6 @@ kind: Kustomization
 resources:
   - ocirepository.yaml
   - helmrelease.yaml
+  - ingress.yaml
+  - rbac.yaml
+  - ca.yaml

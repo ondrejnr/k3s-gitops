@@ -4,6 +4,8 @@ metadata:
   name: flux-operator
   namespace: flux-system
 spec:
+  dependsOn:
+    - name: secrets
   interval: 10m0s
   path: ./clusters/k3s-lab/flux-operator
   prune: true
