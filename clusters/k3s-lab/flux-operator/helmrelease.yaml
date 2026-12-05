@@ -16,9 +16,42 @@ spec:
     crds: Create
   upgrade:
     crds: CreateReplace
+  valuesFrom:
+    - kind: Secret
+      name: flux-web-oidc
+      valuesKey: client-id
+      targetPath: web.config.authentication.oauth2.clientID
+    - kind: Secret
+      name: flux-web-oidc
+      valuesKey: client-secret
+      targetPath: web.config.authentication.oauth2.clientSecret
   values:
     web:
-      enabled: false
+      enabled: true
+      userActions:
+        access: FineGrained
+      rbac:
+        createRoles: false
+      config:
+        baseURL: https://192.168.93.10/flux
+        authentication:
+          type: OAuth2
+          oauth2:
+            provider: OIDC
+            issuerURL: https://192.168.93.10/auth/application/o/flux-web/
+            autoLogin: false
+    # Add the private lab CA while retaining Go's system certificate directories.
+    extraEnvs:
+      - name: SSL_CERT_FILE
+        value: /etc/flux-operator/oidc-ca/ca.crt
+    extraVolumes:
+      - name: oidc-ca
+        configMap:
+          name: flux-operator-oidc-ca
+    extraVolumeMounts:
+      - name: oidc-ca
+        mountPath: /etc/flux-operator/oidc-ca
+        readOnly: true
     # ResourceSets without spec.serviceAccountName impersonate this account
     # in their own namespace instead of using the operator's cluster-admin.
     multitenancy:

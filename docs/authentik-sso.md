@@ -2,7 +2,7 @@
 
 Authentik is deployed at `https://192.168.93.10/auth/` behind the existing Traefik ingress. It uses the existing internal TLS certificate, the `authentik` database/role in CloudNativePG, and encrypted SOPS-managed client credentials. No modem, DNS, or WAN changes are needed.
 
-The Authentik blueprint provisions the `admin` SSO user and the `labops-sso-admins` group. It identifies this user by the existing email `admin@k3s-lab.local`, so renaming the login preserves the user UUID and group membership. That group is bound to the Semaphore, LabOps Admin, Headlamp, Garage, Gitea, and Grafana applications. The LabOps catalog page remains public. WordPress and MariaDB were removed from the lab; the blueprint no longer provisions their Authentik application, provider, or group binding.
+The Authentik blueprint provisions the `admin` SSO user and the `labops-sso-admins` group. It identifies this user by the existing email `admin@k3s-lab.local`, so renaming the login preserves the user UUID and group membership. That group is bound to the Semaphore, LabOps Admin, Headlamp, Garage, Gitea, Grafana, and Flux Web UI applications. The LabOps catalog page remains public. WordPress and MariaDB were removed from the lab; the blueprint no longer provisions their Authentik application, provider, or group binding.
 
 The separate `labops-authentik-admins` superuser group grants only the existing `admin` user access to Authentik administration. The application-access group remains non-superuser, and the separate `akadmin` recovery account is unchanged. After refreshing the dashboard, use **Admin interface** or open `https://192.168.93.10/auth/if/admin/`. Authentik administration does not grant Kubernetes administration.
 
@@ -15,6 +15,7 @@ The user's `labops_oidc_subject` attribute remains `labops-admin`. The `Lab SSO 
 - **Headlamp** opens `/headlamp/` through Traefik forward authentication against Authentik's embedded outpost. Its backend uses its existing service account with read-only access plus permission to delete Events in the core and `events.k8s.io` API groups. No workload write permissions or separate OIDC client are added. Unauthenticated requests are redirected to Authentik rather than receiving the tokenless dashboard.
 - **Garage** is a bookmark tile that opens `/garage/` using the same Headlamp forward-auth provider as the protected UI. Its backend is restricted to the cluster node on the backup VM; see [backup-vm.md](backup-vm.md#web-ui).
 - **Grafana** shows a **Sign in with Authentik** button at `/grafana/login`. Members of `labops-sso-admins` get the Grafana `Admin` role (from the `groups` claim of the stable profile mapping); the Grafana login is the `labops-admin` subject. The local `admin` form login remains as break-glass. Grafana validates the Authentik certificate with the `lab-ca` ConfigMap. See [monitoring.md](monitoring.md).
+- **Flux Web UI** opens at `/flux/` and authenticates directly with Authentik OIDC. The `labops-sso-admins` group is granted a dedicated role for Flux reconcile/suspend/resume/download and workload restart actions, with read access limited to Flux resources, workloads, pods, and events; it does not grant access to Kubernetes Secrets. Actions use Flux Operator's fine-grained authorization mode. The operator trusts Authentik through the public lab root CA in its `flux-operator-oidc-ca` ConfigMap.
 
 Signing in directly at `https://192.168.93.10/auth/` opens the Authentik application dashboard. The blueprint sets an explicit launch URL for each tile, because Authentik otherwise derives it from the redirect URI origin, `https://192.168.93.10`, which is the shared application origin:
 
@@ -24,8 +25,9 @@ Signing in directly at `https://192.168.93.10/auth/` opens the Authentik applica
 - Garage opens `/garage/`.
 - Gitea opens `/git/user/oauth2/authentik`.
 - Grafana opens `/grafana/`.
+- Flux Web UI opens `/flux/`.
 
-The Headlamp proxy provider uses single-application forward-auth mode for the lab IP; the Headlamp and Garage UI ingresses use its authentication middleware. Authentik may therefore describe the Garage login as access to Headlamp. `/outpost.goauthentik.io/` routes to the embedded outpost for the sign-in callback and must not use that middleware itself. Set the embedded outpost's `authentik_host` to the public `https://192.168.93.10/auth/` URL: this version uses that setting for browser authorization redirects, even when `authentik_host_browser` is also set. The `headlamp-tls` Secret in `kube-system` is an encrypted copy of the existing lab certificate, and the `lab-tls` copies in `automation` and `labops` serve the Semaphore and LabOps ingresses and the Traefik default certificate; rotate all copies together. No extra outpost deployment is needed.
+The Headlamp proxy provider uses single-application forward-auth mode for the lab IP; the Headlamp and Garage UI ingresses use its authentication middleware. Authentik may therefore describe the Garage login as access to Headlamp. `/outpost.goauthentik.io/` routes to the embedded outpost for the sign-in callback and must not use that middleware itself. Set the embedded outpost's `authentik_host` to the public `https://192.168.93.10/auth/` URL: this version uses that setting for browser authorization redirects, even when `authentik_host_browser` is also set. The `headlamp-tls` Secret in `kube-system` and `flux-web-tls` in `flux-system` are encrypted copies of the existing lab certificate, and the `lab-tls` copies in `automation` and `labops` serve the Semaphore and LabOps ingresses and the Traefik default certificate; rotate all copies together. No extra outpost deployment is needed.
 
 Client secrets are encrypted with SOPS and delivered to each application namespace. The Authentik signing key, CNPG password, bootstrap credentials, and client secrets are never placed in Helm values or logged.
 
@@ -51,7 +53,7 @@ To rotate it, generate a new password and replace only that hash with `sops edit
 
 ## Verification
 
-The Authentik discovery document is available at `https://192.168.93.10/auth/application/o/semaphore/.well-known/openid-configuration`. For each client, test a sign-in and sign-out before disabling any local recovery path. Semaphore password login is intentionally not disabled by this rollout.
+The Authentik discovery document is available at `https://192.168.93.10/auth/application/o/semaphore/.well-known/openid-configuration`; Flux Web UI uses `https://192.168.93.10/auth/application/o/flux-web/`. For each client, test a sign-in and sign-out before disabling any local recovery path. For Flux, verify the `labops-sso-admins` group can reconcile resources but cannot read Kubernetes Secrets, and that users outside the group are denied by Authentik. Semaphore password login is intentionally not disabled by this rollout.
 
 After rollout and the sign-in tests, verify that both Authentik deployments are available, the server has the intended memory request/limit, and the new pods have no OOM terminations or increasing restart counts. Also confirm that the public application pages and local recovery logins remain accessible.
 
