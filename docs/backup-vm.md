@@ -69,23 +69,42 @@ On the VM, `sudo /usr/local/bin/garage -c /etc/garage/garage.toml status` shows 
 
 ## Backups in the cluster
 
-`clusters/k3s-lab/postgres-lab/cluster.yaml` points CloudNativePG at Garage:
+`clusters/k3s-lab/postgres-lab/objectstore.yaml` defines `ObjectStore/postgres-lab/garage-backups`:
+
+```yaml
+apiVersion: barmancloud.cnpg.io/v1
+kind: ObjectStore
+metadata:
+  name: garage-backups
+  namespace: postgres-lab
+spec:
+  configuration:
+    destinationPath: s3://cnpg-backups/
+    endpointURL: http://192.168.93.20:3900
+    s3Credentials:
+      accessKeyId: {name: garage-s3-backup, key: ACCESS_KEY_ID}
+      secretAccessKey: {name: garage-s3-backup, key: ACCESS_KEY_SECRET}
+    wal: {compression: gzip, maxParallel: 1}
+    data: {compression: gzip, jobs: 1}
+  retentionPolicy: 14d
+```
+
+`Cluster/pg-ha-lab` uses the Barman Cloud Plugin to archive WAL and create base backups:
 
 ```yaml
 spec:
-  backup:
-    retentionPolicy: 14d
-    barmanObjectStore:
-      destinationPath: s3://cnpg-backups/
-      endpointURL: http://192.168.93.20:3900
-      s3Credentials:
-        accessKeyId: {name: garage-s3-backup, key: ACCESS_KEY_ID}
-        secretAccessKey: {name: garage-s3-backup, key: ACCESS_KEY_SECRET}
+  plugins:
+    - name: barman-cloud.cloudnative-pg.io
+      isWALArchiver: true
+      parameters:
+        barmanObjectName: garage-backups
 ```
 
-The endpoint is a bare IP, so boto3's default `auto` addressing selects path-style requests. This was verified from a pod using the same PostgreSQL image and credentials. The credentials come from the SOPS Secret `garage-s3-backup`, and the operator copies them into the Role of the cluster so the instance manager can read them.
+The endpoint is a bare IP, so Barman Cloud uses path-style S3 requests. The credentials come from the SOPS Secret `garage-s3-backup` in the same namespace. The ObjectStore keeps the existing bucket path, gzip compression, one backup job, and 14-day retention.
 
-`ScheduledBackup/postgres-lab/pg-ha-lab-nightly` takes a base backup every day at 02:10 UTC and keeps 14 days (`immediate: true` also takes one right after it is created). The first backup after a fresh install proves the whole path: WAL archiving plus one base backup.
+Flux installs cert-manager `v1.21.3` and the Barman Cloud Plugin `v0.16.0`; the plugin requires cert-manager and CloudNativePG `1.30` or newer. The CNPG operator Kustomization waits for both cert-manager and the plugin deployment before PostgreSQL resources reconcile.
+
+`ScheduledBackup/postgres-lab/pg-ha-lab-nightly` takes a base backup every day at 02:10 UTC using `method: plugin`. The ObjectStore retention policy keeps 14 days. The plugin uses the same destination path and cluster name as the former in-tree integration, so existing backups remain readable.
 
 Result in the bucket after the first run:
 
@@ -95,16 +114,14 @@ pg-ha-lab/base/20261202T072619/data.tar.gz
 pg-ha-lab/wals/0000005F00000005/0000005F000000050000001D.gz
 ```
 
-CloudNativePG still accepts the in-tree `barmanObjectStore` but logs that it is deprecated and will be removed in 1.32. When the operator is upgraded that far, the cluster has to move to the Barman Cloud plugin (`spec.plugins`) with the same bucket.
-
 ## Watching backups
 
 Grafana dashboard **CloudNativePG**, row *Backups*: <https://192.168.93.10/grafana/d/cloudnative-pg/cloudnativepg?var-namespace=postgres-lab>. vmagent scrapes the instance metrics (`VMPodScrape/cnpg-instances`), so the panels need no extra setup:
 
 | Panel | Metric |
 | --- | --- |
-| Last Base Backup | `cnpg_collector_last_available_backup_timestamp` |
-| First Recoverability Point | `cnpg_collector_first_recoverability_point` (oldest point a restore can reach) |
+| Last Base Backup | `barman_cloud_cloudnative_pg_io_last_available_backup_timestamp` |
+| First Recoverability Point | `barman_cloud_cloudnative_pg_io_first_recoverability_point` (oldest point a restore can reach) |
 | Last archived WAL, Last Archive Age | `cnpg_pg_stat_archiver_*` (WAL shipping to Garage, normally under 5 minutes) |
 | Archiver Status | rate of archived and failed WAL segments |
 
@@ -130,6 +147,28 @@ kubectl -n postgres-lab get secret garage-s3-backup -o yaml \
   | kubectl apply -f -
 ```
 
+Create an `ObjectStore` in the drill namespace (the Secret and ObjectStore must be in the same namespace as the restoring cluster):
+
+```yaml
+apiVersion: barmancloud.cnpg.io/v1
+kind: ObjectStore
+metadata:
+  name: garage-backups
+  namespace: pg-restore-drill
+spec:
+  configuration:
+    destinationPath: s3://cnpg-backups/
+    endpointURL: http://192.168.93.20:3900
+    s3Credentials:
+      accessKeyId: {name: garage-s3-backup, key: ACCESS_KEY_ID}
+      secretAccessKey: {name: garage-s3-backup, key: ACCESS_KEY_SECRET}
+    wal: {compression: gzip, maxParallel: 1}
+    data: {compression: gzip, jobs: 1}
+  retentionPolicy: 14d
+```
+
+Apply it with `kubectl apply -f objectstore.yaml`, then create the restore cluster:
+
 ```yaml
 apiVersion: postgresql.cnpg.io/v1
 kind: Cluster
@@ -145,29 +184,27 @@ spec:
     requests: {cpu: 50m, memory: 128Mi}
   externalClusters:
     - name: garage-backup
-      barmanObjectStore:
-        destinationPath: s3://cnpg-backups/
-        endpointURL: http://192.168.93.20:3900
-        serverName: pg-ha-lab
-        s3Credentials:
-          accessKeyId: {name: garage-s3-backup, key: ACCESS_KEY_ID}
-          secretAccessKey: {name: garage-s3-backup, key: ACCESS_KEY_SECRET}
-        wal: {compression: gzip, maxParallel: 1}
-        data: {compression: gzip, jobs: 1}
+      plugin:
+        name: barman-cloud.cloudnative-pg.io
+        parameters:
+          barmanObjectName: garage-backups
+          serverName: pg-ha-lab
   bootstrap:
     recovery:
       source: garage-backup
 ```
 
-`serverName` must match the cluster name that wrote the backup (`pg-ha-lab`), because it is part of the path in the bucket. The first recovery attempts fail while the secret is still missing; the operator retries and the last one succeeds. When the cluster reports `Cluster in healthy state`, check the data and drop the namespace:
+`serverName` must match the cluster name that wrote the backup (`pg-ha-lab`), because it is part of the path in the bucket. The recovery cluster reads the production store but does not configure a plugin for archiving its own WAL. When it reports `Cluster in healthy state`, compare the PostgreSQL system identifier and databases, check application data, then drop the namespace:
 
 ```bash
+kubectl -n pg-restore-drill exec pg-restore-drill-1 -c postgres -- \
+  psql -U postgres -d postgres -Atc 'select system_identifier from pg_control_system()'
 kubectl -n pg-restore-drill exec pg-restore-drill-1 -c postgres -- \
   psql -U postgres -d gitea -Atc 'select count(*) from public.user'
 kubectl delete namespace pg-restore-drill
 ```
 
-The drill on 2026-12-02 restored all six application databases (`app`, `authentik`, `gitea`, `labops`, `semaphore`, `telemetry`) with matching row counts, in about six minutes.
+On 2026-12-05, the plugin restored an existing in-tree backup: the PostgreSQL system identifier and database inventory matched production, and the Gitea user row count was 5 in both clusters.
 
 ## Remove
 

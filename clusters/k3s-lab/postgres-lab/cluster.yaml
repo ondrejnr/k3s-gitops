@@ -13,25 +13,11 @@ spec:
     initdb:
       database: app
       owner: app
-  backup:
-    retentionPolicy: 14d
-    barmanObjectStore:
-      # Garage on the separate lab-backup VM, so backups survive the cluster.
-      destinationPath: s3://cnpg-backups/
-      endpointURL: http://192.168.93.20:3900
-      s3Credentials:
-        accessKeyId:
-          name: garage-s3-backup
-          key: ACCESS_KEY_ID
-        secretAccessKey:
-          name: garage-s3-backup
-          key: ACCESS_KEY_SECRET
-      wal:
-        compression: gzip
-        maxParallel: 1
-      data:
-        compression: gzip
-        jobs: 1
+  plugins:
+    - name: barman-cloud.cloudnative-pg.io
+      isWALArchiver: true
+      parameters:
+        barmanObjectName: garage-backups
   imageName: ghcr.io/cloudnative-pg/postgresql:18.7-system-trixie
   # One instance: the two replicas did not fit into worker RAM (2 GB / 2.5 GB, no swap),
   # thrashed the page cache and restarted in a loop while rebuilding from the primary.
