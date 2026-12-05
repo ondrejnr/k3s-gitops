@@ -37,6 +37,7 @@ generatorOptions:
 resources:
   - flux-system
   - secrets.yaml
+  - coredns.yaml
   - traefik.yaml
   - headlamp.yaml
   - garage-webui.yaml
