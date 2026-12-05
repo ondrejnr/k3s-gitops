@@ -6,6 +6,8 @@ Operational notes for every service in the LabOps catalog. Each section is linke
 
 - Check: `kubectl -n authentik get pods,helmrelease`
 - Logs: `kubectl -n authentik logs deployment/authentik-server`
+- Worker liveness: `kubectl -n authentik exec deployment/authentik-worker -- ak healthcheck` checks that the worker responds, but not PostgreSQL.
+- Worker readiness (including PostgreSQL): `kubectl -n authentik exec deployment/authentik-worker -- python -c "import urllib.request; print(urllib.request.urlopen('http://127.0.0.1:9000/-/health/ready/', timeout=5).status)"`. Compare these live checks and restart counts with Event timestamps; old `Unhealthy` Events can remain after recovery.
 - SSO blueprint: Authentik UI → Admin → Blueprints → `labops-sso-applications`.
 - Restart: `kubectl -n authentik rollout restart deployment/authentik-server deployment/authentik-worker`
 
