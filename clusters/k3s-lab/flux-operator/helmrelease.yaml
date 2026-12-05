@@ -1,6 +1,7 @@
-# Flux Operator is used only for its ResourceSet APIs (pull request previews).
-# No FluxInstance is created, so it does not manage the Flux controllers,
-# which stay defined by flux-system/gotk-components.yaml.
+# Flux Operator serves the ResourceSet APIs (pull request previews) and the
+# secured Flux Web UI at https://192.168.93.10/. No FluxInstance is created, so
+# it does not manage the Flux controllers, which stay defined by
+# flux-system/gotk-components.yaml.
 apiVersion: helm.toolkit.fluxcd.io/v2
 kind: HelmRelease
 metadata:
