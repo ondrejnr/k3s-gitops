@@ -39,7 +39,6 @@ spec:
           oauth2:
             provider: OIDC
             issuerURL: https://192.168.93.10/auth/application/o/flux-web/
-            autoLogin: false
     # Add the private lab CA while retaining Go's system certificate directories.
     extraEnvs:
       - name: SSL_CERT_FILE
