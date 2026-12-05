@@ -1,0 +1,31 @@
+apiVersion: barmancloud.cnpg.io/v1
+kind: ObjectStore
+metadata:
+  name: garage-backups
+  namespace: postgres-lab
+spec:
+  configuration:
+    destinationPath: s3://cnpg-backups/
+    endpointURL: http://192.168.93.20:3900
+    s3Credentials:
+      accessKeyId:
+        name: garage-s3-backup
+        key: ACCESS_KEY_ID
+      secretAccessKey:
+        name: garage-s3-backup
+        key: ACCESS_KEY_SECRET
+    wal:
+      compression: gzip
+      maxParallel: 1
+    data:
+      compression: gzip
+      jobs: 1
+  retentionPolicy: 14d
+  instanceSidecarConfiguration:
+    resources:
+      requests:
+        cpu: 50m
+        memory: 64Mi
+      limits:
+        cpu: 500m
+        memory: 256Mi

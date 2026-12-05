@@ -42,6 +42,7 @@ resources:
   - headlamp.yaml
   - garage-webui.yaml
   - demo.yaml
+  - cert-manager.yaml
   - cnpg-operator.yaml
   - postgres-lab.yaml
   - telemetry
