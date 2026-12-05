@@ -6,6 +6,8 @@ metadata:
   annotations:
     kustomize.toolkit.fluxcd.io/prune: disabled
 spec:
+  dependsOn:
+    - name: cert-manager
   interval: 10m0s
   path: ./clusters/k3s-lab/cnpg-operator
   prune: false
@@ -17,4 +19,8 @@ spec:
     - apiVersion: apps/v1
       kind: Deployment
       name: cnpg-controller-manager
+      namespace: cnpg-system
+    - apiVersion: apps/v1
+      kind: Deployment
+      name: barman-cloud
       namespace: cnpg-system
