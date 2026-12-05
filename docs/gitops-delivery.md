@@ -24,7 +24,7 @@ commit on main --> Gitea Actions builds image --> registry tag main-<UTC timesta
 | Provider/Alert `gitea-status` | `clusters/k3s-lab/flux-notifications.yaml` | Commit status on the applied `main` commit for every Kustomization |
 | ImageRepository, ImagePolicy, ImageUpdateAutomation | `clusters/k3s-lab/image-automation.yaml` | Pick the newest `main-*` tag per app and push the update branch |
 | Workflow `image-updates` | `.gitea/workflows/image-updates.yml` | Opens the update PR as `ci-bot` and merges it when checks pass |
-| Flux Operator 0.64.0 | `clusters/k3s-lab/flux-operator/` | Only the ResourceSet APIs; it does not manage Flux itself (there is no FluxInstance) |
+| Flux Operator 0.64.0 | `clusters/k3s-lab/flux-operator/` | ResourceSet APIs and the Flux Web UI at `https://192.168.93.10/`; it does not manage Flux itself (there is no FluxInstance) |
 | Preview ResourceSet | `clusters/k3s-lab/previews/` | One GitRepository + Kustomization per labelled PR, with a PR comment and a commit status |
 | Preview manifests | `deploy/preview/demo/` | Deployment, Service, and Ingress with `${MR_ID}` (the PR number) and `${COMMIT_SHA}` |
 
