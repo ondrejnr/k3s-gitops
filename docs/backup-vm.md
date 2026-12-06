@@ -225,6 +225,10 @@ kubectl delete namespace pg-restore-drill
 
 On 2026-12-06, a restore from the latest production GCS backup onto a 2 GiB Longhorn volume reached `Cluster in healthy state`. The restored PostgreSQL system identifier matched production (`7704401379043328020`); database names, per-database user-table counts and table-name sets, and database sizes matched. The temporary namespace, PVC, and Longhorn volume were removed after verification. An earlier drill also restored the copied in-tree backups.
 
+The Longhorn cutover restores from `gcs-backups` (`pg-ha-lab` under the bucket root) and archives new WALs and base backups to `gcs-longhorn-backups` (`longhorn-20261206/pg-ha-lab`). Keep the original archive for recovery; the new archive requires its own successful base backup before it can be used independently for recovery.
+
+The backup service account's bucket metadata IAM grant is managed separately in `infra/terraform-gcp` using HCP Terraform workspace `lab-gcp-iam` in local execution mode. Authenticate to Google Cloud with Application Default Credentials, then run `terraform -chdir=infra/terraform-gcp init` and `terraform -chdir=infra/terraform-gcp plan` before applying changes. CI validates this configuration without GCP credentials; IAM plans and applies must run locally with an authorized account.
+
 ## Retirement verification
 
 The final pre-shutdown comparison found all 365 Garage CNPG objects in GCS with matching sizes and no mismatches. Six WAL objects written during cutover were copied without overwriting existing GCS objects. The production plugin backup `backup-20261206112535` completed in GCS, and all seven local Gitea archives matched their GCS copies by size.

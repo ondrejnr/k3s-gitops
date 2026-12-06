@@ -48,6 +48,11 @@ jobs:
             sleep 10
           done
 
+      - name: Validate GCP IAM configuration
+        run: |
+          terraform -chdir=infra/terraform-gcp init -backend=false -input=false -no-color
+          terraform -chdir=infra/terraform-gcp validate -no-color
+
       - name: Terraform plan
         env:
           TF_TOKEN_app_terraform_io: ${{ secrets.TF_API_TOKEN }}
