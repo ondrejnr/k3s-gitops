@@ -8,6 +8,7 @@ metadata:
 spec:
   affinity:
     enablePodAntiAffinity: true
+    podAntiAffinityType: required
     topologyKey: kubernetes.io/hostname
   bootstrap:
     recovery:
@@ -25,9 +26,7 @@ spec:
       parameters:
         barmanObjectName: gcs-longhorn-backups
   imageName: ghcr.io/cloudnative-pg/postgresql:18.7-system-trixie
-  # One instance: the two replicas did not fit into worker RAM (2 GB / 2.5 GB, no swap),
-  # thrashed the page cache and restarted in a loop while rebuilding from the primary.
-  instances: 1
+  instances: 2
   probes:
     liveness:
       timeoutSeconds: 15
