@@ -146,7 +146,8 @@ spec:
       persistence:
         enabled: true
         type: pvc
-        storageClassName: local-path
+        existingClaim: vmks-grafana-longhorn
+        storageClassName: longhorn
         size: 1Gi
       # The data volume is ReadWriteOnce, so the old pod must stop before the new one starts.
       deploymentStrategy:
