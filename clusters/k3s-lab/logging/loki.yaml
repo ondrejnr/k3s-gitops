@@ -23,7 +23,7 @@ spec:
       retries: 3
   values:
     # One Loki process in a single pod. The lab has no object storage, so chunks and the index live on a
-    # local-path volume; the parts needed by the simple-scalable and distributed modes are switched off.
+    # Longhorn volume; the parts needed by the simple-scalable and distributed modes are switched off.
     deploymentMode: SingleBinary
     loki:
       # The chart's default tag (3.6.20) lags behind upstream; pin the latest 3.7 release.
@@ -71,7 +71,9 @@ spec:
           memory: 384Mi
       persistence:
         enabled: true
-        storageClass: local-path
+        whenScaled: Retain
+        whenDeleted: Retain
+        storageClass: longhorn
         size: 5Gi
         accessModes:
           - ReadWriteOnce
