@@ -15,6 +15,20 @@ backup: deletion or corruption can affect both copies. Keep independent
 backups for important data. A 1 GiB test volume can use up to about 1 GiB on
 each disk, plus metadata and snapshot overhead.
 
+## PostgreSQL replication
+
+CloudNativePG runs two PostgreSQL instances on different nodes, each with its
+own 2 GiB Longhorn volume. PostgreSQL uses synchronous streaming replication
+and requires one standby to acknowledge commits. If the standby or the
+network connection fails, writes with synchronous commit wait until a standby
+is available again. Following promotion, writes likewise wait until another
+standby rejoins.
+
+The only Kubernetes control-plane runs on `k3s-cp`. Losing that node also
+loses the API and controller needed for automatic failover; the GCP standby
+alone does not provide control-plane high availability. Longhorn replicas and
+PostgreSQL streaming replication do not replace the GCS backups.
+
 ## Web interface
 
 The Longhorn UI is available at `https://longhorn.k3s-lab.local/`. It has its
