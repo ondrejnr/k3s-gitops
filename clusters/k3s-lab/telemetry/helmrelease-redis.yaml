@@ -17,9 +17,10 @@ spec:
   values:
     architecture: standalone
     fullnameOverride: telemetry-redis
-    # The chart defaults to the mutable `latest` tag; pin the Redis release of chart 28.3.19 instead.
+    # Bitnami publishes only the mutable `latest` tag and content-addressed tags for this free image, so
+    # pin the digest that was running before the chart bump instead of a version tag.
     image:
-      tag: 8.10.4
+      digest: sha256:59078af5aec997137eb95f34fed376487b471e05c9a244c2812a13598c434950
     auth:
       enabled: false
     networkPolicy:
