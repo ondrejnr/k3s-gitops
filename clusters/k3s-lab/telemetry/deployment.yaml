@@ -201,6 +201,8 @@ spec:
         app: simulator-live
     spec:
       automountServiceAccountToken: false
+      nodeSelector:
+        kubernetes.io/hostname: k3s-cp
       imagePullSecrets:
         - name: gitea-registry
       securityContext:
