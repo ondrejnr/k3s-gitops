@@ -1,0 +1,17 @@
+apiVersion: postgresql.cnpg.io/v1
+kind: DatabaseRole
+metadata:
+  name: netdata
+  namespace: postgres-lab
+  annotations:
+    kustomize.toolkit.fluxcd.io/prune: disabled
+spec:
+  name: netdata
+  cluster:
+    name: pg-ha-lab
+  login: true
+  connectionLimit: 10
+  inRoles:
+    - pg_monitor
+  passwordSecret:
+    name: netdata-db-auth

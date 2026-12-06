@@ -81,6 +81,21 @@ Grafana's dashboard sidecar loads every ConfigMap labelled `grafana_dashboard: "
 
 The data sources (VictoriaMetrics, Alertmanager) are written once at Grafana start by an init container. After a data source change in the chart values, restart Grafana: `kubectl -n monitoring rollout restart deployment/vmks-grafana`.
 
+## Netdata PostgreSQL view
+
+Netdata is available independently at `https://192.168.93.10/netdata/`. The
+Ingress uses the existing Authentik forward-auth provider for the lab IP
+origin, shared with Headlamp, and the same `labops-sso-admins` access policy;
+Netdata is not embedded in Headlamp. Keep it on the isolated lab network.
+
+The single Netdata agent monitors the primary and standby PostgreSQL services
+with a dedicated `pg_monitor` role. Both connections verify the CNPG server
+certificate against its CA. Credentials and collector configuration are
+SOPS-encrypted. There are no node agents, host-wide monitoring privileges or
+Netdata Cloud connection; anonymous usage reporting is disabled. Netdata uses
+memory rather than persistent storage, so its short history is lost on restart.
+Grafana and VictoriaMetrics remain the source of longer-lived cluster metrics.
+
 ## Alerts
 
 The default kube-prometheus rules cover crash-looping pods, node readiness, memory, disk, failed scrapes (`TargetDown`) and the always-firing `Watchdog`. [rules.yaml](../clusters/k3s-lab/monitoring/config/rules.yaml) adds:

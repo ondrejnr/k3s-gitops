@@ -9,3 +9,4 @@ resources:
   - authentik-db.yaml
   - telemetry-db.yaml
   - gitea-db.yaml
+  - netdata-role.yaml

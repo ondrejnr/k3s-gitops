@@ -1,0 +1,94 @@
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: netdata
+  namespace: postgres-lab
+spec:
+  interval: 10m0s
+  timeout: 10m0s
+  chart:
+    spec:
+      chart: netdata
+      version: 3.7.183
+      sourceRef:
+        kind: HelmRepository
+        name: netdata
+        namespace: postgres-lab
+  install:
+    remediation:
+      retries: 3
+  upgrade:
+    remediation:
+      retries: 3
+  values:
+    ingress:
+      enabled: false
+    rbac:
+      create: false
+    serviceAccount:
+      create: false
+      name: netdata-monitor
+    child:
+      enabled: false
+    k8sState:
+      enabled: false
+    parent:
+      hostname: postgres-monitor
+      claiming:
+        enabled: false
+      env:
+        DO_NOT_TRACK: "1"
+      resources:
+        requests:
+          cpu: 50m
+          memory: 192Mi
+        limits:
+          cpu: 500m
+          memory: 512Mi
+      database:
+        persistence: false
+      alarms:
+        persistence: false
+      configs:
+        netdata:
+          data: |
+            [global]
+              hostname = postgres-monitor
+            [db]
+              mode = ram
+              history = 3600
+            [plugins]
+              cgroups = no
+              tc = no
+              python.d = no
+              charts.d = no
+              go.d = yes
+              node.d = no
+              apps = no
+              proc = no
+              idlejitter = no
+              diskspace = no
+            [cloud]
+              enabled = no
+            [registry]
+              enabled = no
+        stream:
+          enabled: false
+      extraVolumes:
+        - name: postgres-config
+          secret:
+            secretName: netdata-postgres-config
+        - name: postgres-ca
+          secret:
+            secretName: pg-ha-lab-ca
+            items:
+              - key: ca.crt
+                path: ca.crt
+      extraVolumeMounts:
+        - name: postgres-config
+          mountPath: /etc/netdata/go.d/postgres.conf
+          subPath: postgres.conf
+          readOnly: true
+        - name: postgres-ca
+          mountPath: /etc/netdata/postgres-ca
+          readOnly: true
