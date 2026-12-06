@@ -4,3 +4,4 @@ resources:
   - helmrelease.yaml
   - helmrelease-runner.yaml
   - ingress.yaml
+  - gitea-longhorn-pvc.yaml

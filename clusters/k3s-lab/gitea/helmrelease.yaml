@@ -48,8 +48,11 @@ spec:
       enabled: false
     persistence:
       enabled: true
+      create: false
+      mount: true
+      claimName: gitea-shared-storage-longhorn
       size: 10Gi
-      storageClass: local-path
+      storageClass: longhorn
     # Own Ingress objects in ingress.yaml (sub-path /git plus the registry on /v2).
     ingress:
       enabled: false
