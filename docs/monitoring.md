@@ -90,7 +90,9 @@ Netdata is not embedded in Headlamp. Keep it on the isolated lab network.
 
 The single Netdata agent monitors the primary and standby PostgreSQL services
 with a dedicated `pg_monitor` role. Both connections verify the CNPG server
-certificate against its CA. Credentials and collector configuration are
+certificate against its CA. The agent uses Kubernetes DNS and retries initial
+collector discovery if a database service is temporarily unavailable.
+Credentials and collector configuration are
 SOPS-encrypted. There are no node agents, host-wide monitoring privileges or
 Netdata Cloud connection; anonymous usage reporting is disabled. Netdata uses
 memory rather than persistent storage, so its short history is lost on restart.
