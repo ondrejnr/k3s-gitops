@@ -4,11 +4,13 @@ from unittest.mock import Mock, patch
 
 from django.contrib.auth import get_user_model
 from django.core.management import call_command
-from django.test import TestCase, override_settings
+from django.db.utils import OperationalError
+from django.test import SimpleTestCase, TestCase, override_settings
 from django.urls import reverse
 from mozilla_django_oidc.auth import OIDCAuthenticationBackend
 
-from .management.commands.update_statuses import compute_status
+from .management.commands import update_statuses
+from .management.commands.update_statuses import compute_status, wait_for_database
 from .models import Service
 
 
@@ -121,6 +123,26 @@ class ServiceCatalogTests(TestCase):
         self.assertEqual(
             request.call_args.kwargs["verify"], "/run/oidc-ca/ca.crt"
         )
+
+
+class WaitForDatabaseTests(SimpleTestCase):
+    def test_retries_until_the_connection_is_established(self):
+        connection = Mock()
+        connection.ensure_connection.side_effect = [OperationalError("timeout"), None]
+
+        with patch.object(update_statuses, "connections", {"default": connection}):
+            wait_for_database(timeout=10, interval=0)
+
+        self.assertEqual(connection.ensure_connection.call_count, 2)
+        connection.close.assert_called_once_with()
+
+    def test_raises_when_the_database_never_comes_back(self):
+        connection = Mock()
+        connection.ensure_connection.side_effect = OperationalError("timeout")
+
+        with patch.object(update_statuses, "connections", {"default": connection}):
+            with self.assertRaises(OperationalError):
+                wait_for_database(timeout=0, interval=0)
 
 
 class StatusComputationTests(TestCase):
