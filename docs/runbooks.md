@@ -1,6 +1,6 @@
 # Lab Runbooks
 
-Operational notes for every service in the LabOps catalog. Each section is linked from the service's runbook link in LabOps.
+Operational notes for every service in the lab, grouped by component.
 
 ## Authentik
 
@@ -15,7 +15,7 @@ Operational notes for every service in the LabOps catalog. Each section is linke
 
 - Check: `kubectl get clusters.postgresql.cnpg.io -A`
 - Status detail: `kubectl -n postgres-lab get cluster pg-ha-lab -o wide`
-- Databases: `authentik`, `labops`, `semaphore`. Never delete PVCs while pods are Running.
+- Databases: `authentik`, `semaphore`. Never delete PVCs while pods are Running.
 
 ## Demo website
 
@@ -47,10 +47,9 @@ Operational notes for every service in the LabOps catalog. Each section is linke
 
 ## LabOps
 
-- URL: `https://192.168.93.10/labops/`
-- Status sync: the `labops-status-sync` CronJob runs `update_statuses` every five minutes.
-- Status sync resilience: `update_statuses` waits for PostgreSQL before the first query (default 60 s, override with `DATABASE_CONNECT_RETRY_SECONDS`), the Job retries up to four times, and finished Jobs are deleted after 10 minutes, so a short CloudNativePG restart no longer fails a run or leaves a `KubeJobFailed` alert behind. A 2026-12-05 PostgreSQL restart timed out the first connect attempt and the `backoffLimit: 1` run failed; the alert cleared with `kubectl -n labops delete job labops-status-sync-<id>`.
-- Manual sync: `kubectl -n labops create job --from=cronjob/labops-status-sync labops-status-sync-manual` (the web pod has no ServiceAccount token, so `exec` cannot reach the Kubernetes API). The Job is not cleaned up automatically: remove it with `kubectl -n labops delete job labops-status-sync-manual` before the next manual run.
+Removed in December 2026 together with its namespace, CronJob, database and
+Authentik application. The Traefik default certificate moved to the
+`kube-system` TLSStore in `traefik.yaml`.
 
 ## Logs
 
@@ -107,7 +106,7 @@ Released local-path volumes: the provisioner deletes the directory of a deleted 
 
 - Check: `kubectl -n kube-system get pods -l app.kubernetes.io/name=traefik`
 - The probe timeouts in `clusters/k3s-lab/traefik.yaml` are deliberately longer than the chart defaults: the control-plane's SQLite API can stall during heavy disk I/O, and the 2-second default probes restarted Traefik and took every ingress offline.
-- TLS: the default certificate comes from the `lab-tls` Secret in `labops`; rotate it together with `authentik-tls` and `headlamp-tls`.
+- TLS: the default certificate comes from the `headlamp-tls` Secret in `kube-system` (`TLSStore default` in `traefik.yaml`); rotate it together with `authentik-tls` and the `lab-tls` copy in `automation`.
 
 ## Telemetry
 

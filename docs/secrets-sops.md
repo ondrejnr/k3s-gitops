@@ -35,7 +35,7 @@ Values under `data` are base64-encoded, as in a normal Secret manifest. Commit t
 
 The Gitea tokens are rotated by scripts that create a new token for `flux-bot` in the running Gitea and rewrite the SOPS files without printing it:
 
-- `scripts\Set-RegistryCredential.ps1`: registry pull token (`read:package`) in `gitea-registry.sops.yaml` for the `demo`, `labops`, `telemetry`, and `preview` namespaces.
+- `scripts\Set-RegistryCredential.ps1`: registry pull token (`read:package`) in `gitea-registry.sops.yaml` for the `demo`, `telemetry`, and `preview` namespaces.
 - `scripts\Set-FluxGiteaToken.ps1`: Flux token in `flux-system-gitea-git.sops.yaml` and `preview-gitea-token.sops.yaml`.
 
 Merge the changed files, wait until Flux applies them, then run the same script with `-RemoveOldTokens` to delete the older tokens. See [gitea.md](gitea.md#sign-in-and-accounts).

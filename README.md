@@ -15,7 +15,6 @@ GitOps configuration for a three-node K3s lab on VMware Workstation. Flux CD app
 | Headlamp | `https://192.168.93.10/headlamp/` |
 | Grafana | `https://192.168.93.10/grafana/` |
 | Semaphore | `https://192.168.93.10/ansible` |
-| LabOps | `https://192.168.93.10/labops` |
 | Garage web UI (backups, `lab-backup` VM) | `https://192.168.93.10/garage/` |
 | Demo app | `http://192.168.93.10/demo` |
 | PR previews | `http://192.168.93.10/preview/mr-<number>/` |
@@ -28,7 +27,7 @@ GitOps configuration for a three-node K3s lab on VMware Workstation. Flux CD app
 | `clusters/k3s-lab/secrets/` | SOPS-encrypted Secrets |
 | `clusters/ephemeral/` | Overlays for the disposable VMware test cluster |
 | `deploy/preview/` | Manifests rendered per pull request preview |
-| `app/` | Demo app (`server.mjs`), LabOps (Django), telemetry |
+| `app/` | Demo app (`server.mjs`), telemetry |
 | `ansible/` | Playbooks run by Semaphore |
 | `scripts/` | Node builds, Flux bootstrap, token rotation, Gitea backup, VMware test |
 | `infra/terraform/` | Terraform for objects outside the cluster (Gitea) |
@@ -43,7 +42,6 @@ GitOps configuration for a three-node K3s lab on VMware Workstation. Flux CD app
 - [docs/authentik-sso.md](docs/authentik-sso.md): single sign-on
 - [docs/monitoring.md](docs/monitoring.md): metrics, Grafana dashboards, alerts
 - [docs/logging.md](docs/logging.md): container logs in Loki
-- [docs/labops.md](docs/labops.md): LabOps app
 - [docs/centos10-rebuild.md](docs/centos10-rebuild.md): rebuild the lab nodes and the cluster
 - [docs/vmware-ephemeral-k3s.md](docs/vmware-ephemeral-k3s.md): disposable VMware K3s test
 - [docs/terraform.md](docs/terraform.md): Terraform for objects outside the cluster, run from Gitea Actions

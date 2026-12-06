@@ -1,5 +1,0 @@
-__pycache__/
-*.py[cod]
-.venv/
-staticfiles/
-*.sqlite3

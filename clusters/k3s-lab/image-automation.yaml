@@ -30,25 +30,6 @@ spec:
 apiVersion: image.toolkit.fluxcd.io/v1
 kind: ImageRepository
 metadata:
-  name: labops
-  namespace: labops
-spec:
-  image: 192.168.93.10/ondrej-group/labops
-  interval: 3m0s
-  secretRef:
-    name: gitea-registry
-  certSecretRef:
-    name: lab-ca
-  exclusionList:
-    - '^[0-9a-f]{40}$'
-  accessFrom:
-    namespaceSelectors:
-      - matchLabels:
-          kubernetes.io/metadata.name: flux-system
----
-apiVersion: image.toolkit.fluxcd.io/v1
-kind: ImageRepository
-metadata:
   name: telemetry
   namespace: telemetry
 spec:
@@ -74,23 +55,6 @@ spec:
   imageRepositoryRef:
     name: demo
     namespace: demo
-  filterTags:
-    pattern: '^main-(?P<build>[0-9]+)-[0-9a-f]+$'
-    extract: '$build'
-  policy:
-    numerical:
-      order: asc
-  digestReflectionPolicy: IfNotPresent
----
-apiVersion: image.toolkit.fluxcd.io/v1
-kind: ImagePolicy
-metadata:
-  name: labops
-  namespace: flux-system
-spec:
-  imageRepositoryRef:
-    name: labops
-    namespace: labops
   filterTags:
     pattern: '^main-(?P<build>[0-9]+)-[0-9a-f]+$'
     extract: '$build'

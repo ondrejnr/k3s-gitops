@@ -5,10 +5,6 @@ configMapGenerator:
     namespace: automation
     files:
       - ca.crt=authentik-ca.crt
-  - name: authentik-oidc-ca
-    namespace: labops
-    files:
-      - ca.crt=authentik-ca.crt
   - name: lab-ca
     namespace: gitea
     files:
@@ -22,10 +18,6 @@ configMapGenerator:
 secretGenerator:
   - name: lab-ca
     namespace: demo
-    files:
-      - ca.crt=authentik-ca.crt
-  - name: lab-ca
-    namespace: labops
     files:
       - ca.crt=authentik-ca.crt
   - name: lab-ca
@@ -47,7 +39,6 @@ resources:
   - postgres-lab.yaml
   - telemetry
   - semaphore.yaml
-  - labops.yaml
   - authentik-namespace.yaml
   - authentik.yaml
   - gitea-namespace.yaml
