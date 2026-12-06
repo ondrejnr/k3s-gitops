@@ -36,6 +36,7 @@ resources:
   - cert-manager.yaml
   - cnpg-operator.yaml
   - postgres-lab.yaml
+  - netdata.yaml
   - telemetry
   - semaphore.yaml
   - authentik-namespace.yaml

@@ -1,0 +1,94 @@
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: netdata-monitor
+  namespace: postgres-lab
+automountServiceAccountToken: false
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: netdata-ingress
+  namespace: postgres-lab
+spec:
+  podSelector:
+    matchLabels:
+      app: netdata
+      role: parent
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: traefik
+      ports:
+        - protocol: TCP
+          port: 19999
+---
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: netdata-https
+  namespace: postgres-lab
+spec:
+  redirectScheme:
+    scheme: https
+    permanent: true
+---
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: netdata-authentik
+  namespace: postgres-lab
+spec:
+  forwardAuth:
+    address: http://authentik-server.authentik.svc.cluster.local/outpost.goauthentik.io/auth/traefik
+    trustForwardHeader: true
+    maxResponseBodySize: 4194304
+---
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: netdata-slash
+  namespace: postgres-lab
+spec:
+  redirectRegex:
+    regex: ^(https?://[^/]+/netdata)(\?.*)?$
+    replacement: ${1}/${2}
+    permanent: true
+---
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: netdata-strip
+  namespace: postgres-lab
+spec:
+  stripPrefix:
+    prefixes:
+      - /netdata
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: netdata
+  namespace: postgres-lab
+  annotations:
+    traefik.ingress.kubernetes.io/router.entrypoints: web,websecure
+    traefik.ingress.kubernetes.io/router.middlewares: postgres-lab-netdata-https@kubernetescrd,postgres-lab-netdata-authentik@kubernetescrd,postgres-lab-netdata-slash@kubernetescrd,postgres-lab-netdata-strip@kubernetescrd
+spec:
+  ingressClassName: traefik
+  tls: [{}]
+  rules:
+    - http:
+        paths:
+          - path: /netdata
+            pathType: Prefix
+            backend:
+              service:
+                name: netdata
+                port:
+                  number: 19999
