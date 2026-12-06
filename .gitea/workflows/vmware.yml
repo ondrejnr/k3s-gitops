@@ -3,6 +3,9 @@ name: vmware
 # (docs/vmware-ephemeral-k3s.md). They need a host-mode runner with the label
 # vmware-workstation; without one, a started job waits in the queue. Only main
 # is tested: the ephemeral cluster clones main from Gitea with the job token.
+# Started by hand only: with a push trigger Gitea also wrote a "pending" commit
+# status for the skipped job, which left the commit yellow until the run was
+# repeated by hand.
 on:
   workflow_dispatch:
     inputs:
@@ -11,30 +14,15 @@ on:
         type: choice
         options: [smoke, semaphore]
         default: smoke
-  push:
-    branches: [main]
 
 jobs:
-  # Gitea evaluates job conditions on the runner. A condition on vmware-k3s itself
-  # would leave the job queued on every push to main while no vmware-workstation
-  # runner is online. The condition is checked here instead; when this job is
-  # skipped, Gitea skips vmware-k3s without waiting for a runner.
-  gate:
-    if: >-
-      github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' ||
-      contains(github.event.head_commit.message, '[run-vmware-semaphore]'))
-    runs-on: ubuntu-latest
-    steps:
-      - run: echo "VMware test requested"
-
   vmware-k3s:
-    needs: gate
     runs-on: vmware-workstation
     timeout-minutes: 50
     env:
       GITEA_TOKEN: ${{ gitea.token }}
       RUN_ID: gitea-${{ gitea.run_id }}
-      TESTS: ${{ (github.event_name == 'push' || github.event.inputs.test == 'semaphore') && '-TestFlux -TestSemaphore' || '-TestFlux' }}
+      TESTS: ${{ github.event.inputs.test == 'semaphore' && '-TestFlux -TestSemaphore' || '-TestFlux' }}
     steps:
       - uses: actions/checkout@v4
       - name: Install pycdlib
