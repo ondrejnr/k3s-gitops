@@ -14,3 +14,18 @@ The two-node setup is a lab test, not production storage. Replicas are not a
 backup: deletion or corruption can affect both copies. Keep independent
 backups for important data. A 1 GiB test volume can use up to about 1 GiB on
 each disk, plus metadata and snapshot overhead.
+
+## Web interface
+
+The Longhorn UI is available at `https://longhorn.k3s-lab.local/`. It has its
+own Kubernetes Ingress and Authentik application and does not use Headlamp.
+The `labops-sso-admins` group is allowed to access it; the UI grants storage
+administration privileges, so keep it on the isolated lab network.
+
+Point `longhorn.k3s-lab.local` to `192.168.93.10` in the client's DNS or hosts
+file. The lab Windows PC has a hosts entry. The Longhorn-specific CA certificate
+is [longhorn-web-ca.crt](../clusters/k3s-lab/longhorn/longhorn-web-ca.crt);
+clients must trust it to validate HTTPS. Its signing key is stored in the
+SOPS-encrypted `longhorn-web-ca` Secret. The CA is name-constrained to the
+Longhorn hostname, and cert-manager renews the ingress certificate. Back up
+the SOPS age key and distribute the public CA only to trusted clients.
