@@ -17,7 +17,7 @@ param(
     [ValidateRange(12, 200)]
     [int]$DiskGB = 25,
     [string]$ServerIp = '192.168.93.10',
-    [string]$K3sVersion = 'v1.37.2+k3s1',
+    [string]$K3sVersion = 'v1.37.3+k3s1',
     [string]$LabRoot = "$env:USERPROFILE\Documents\K3sLab",
     [string]$VmRoot = "$env:USERPROFILE\Documents\K3sLab\el10",
     [string]$BaseVmdk = "$env:USERPROFILE\Documents\K3sLab\el10\images\centos10-base.vmdk",
