@@ -6,7 +6,6 @@ resources:
   - cluster.yaml
   - scheduled-backup.yaml
   - semaphore-db.yaml
-  - labops-db.yaml
   - authentik-db.yaml
   - telemetry-db.yaml
   - gitea-db.yaml

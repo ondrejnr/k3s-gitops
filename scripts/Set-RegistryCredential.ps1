@@ -5,7 +5,7 @@ param(
 
 # Rotates the flux-bot token (scope read:package) that kubelet and the Flux image
 # reflector use to pull from the Gitea registry at 192.168.93.10. It rewrites
-# gitea-registry.sops.yaml with one gitea-registry Secret per namespace (demo, labops,
+# gitea-registry.sops.yaml with one gitea-registry Secret per namespace (demo,
 # telemetry, and preview for PR previews). The new token is created inside the Gitea
 # pod and never printed. Commit the file through a Gitea pull request. The previous
 # token stays valid until Flux has applied the new Secrets and you run this script
@@ -16,7 +16,7 @@ $repoRoot = Split-Path -Parent $PSScriptRoot
 $user = 'flux-bot'
 $prefix = 'registry-pull'
 $registry = '192.168.93.10'
-$namespaces = @('demo', 'labops', 'telemetry', 'preview')
+$namespaces = @('demo', 'telemetry', 'preview')
 
 if ($RemoveOldTokens) {
     $live = foreach ($namespace in $namespaces) {

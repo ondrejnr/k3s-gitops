@@ -31,7 +31,7 @@ The certificate is signed by the lab CA (`clusters/k3s-lab/authentik-ca.crt`). W
 | Token | Scopes | Used by | Rotate with |
 | --- | --- | --- | --- |
 | `flux-bot` `flux-git-*` | `write:repository`, `write:issue` | Flux source, image update pushes, commit statuses, PR previews | `scripts\Set-FluxGiteaToken.ps1` |
-| `flux-bot` `registry-pull-*` | `read:package` | `gitea-registry` pull Secrets in `demo`, `labops`, `telemetry`, `preview` | `scripts\Set-RegistryCredential.ps1` |
+| `flux-bot` `registry-pull-*` | `read:package` | `gitea-registry` pull Secrets in `demo`, `telemetry`, `preview` | `scripts\Set-RegistryCredential.ps1` |
 | `ci-bot` `ci` | `write:package`, `write:repository`, `write:issue` | Actions secret `CI_BOT_TOKEN`: registry push, image update PRs | by hand in the repository settings |
 
 Both scripts create the new token inside the Gitea pod, rewrite the SOPS files, and never print the value. Commit the files through a pull request; after Flux applies them, run the same script with `-RemoveOldTokens`. It deletes the bot's older tokens with that prefix only when every live Secret already uses the new one.
@@ -65,7 +65,7 @@ These settings live in the Gitea database, not in Git, so the backup covers them
 | Workflow | Runs on | Does |
 | --- | --- | --- |
 | `manifests` | every PR and `main` | Renders and validates all manifests; required check |
-| `demo`, `labops`, `telemetry` | changes to the app | Tests and builds the image; on `main` pushes `<SHA>` and `main-<UTC timestamp>-<short SHA>` |
+| `demo`, `telemetry` | changes to the app | Tests and builds the image; on `main` pushes `<SHA>` and `main-<UTC timestamp>-<short SHA>` |
 | `image-updates` | push to `flux/image-updates` | Opens the `chore(images)` PR as `ci-bot` and merges it when checks pass |
 | `preview` | PR labelled `preview` | Builds `demo:<head SHA>` for the preview |
 | `mirror` | every push, tag, and branch deletion | Pushes all branches and tags to GitLab |
