@@ -5,6 +5,14 @@ metadata:
   namespace: postgres-lab
 automountServiceAccountToken: false
 ---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: netdata-privacy
+  namespace: postgres-lab
+data:
+  opt-out: ""
+---
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
