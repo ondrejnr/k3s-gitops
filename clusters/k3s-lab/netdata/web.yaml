@@ -72,6 +72,25 @@ spec:
 apiVersion: traefik.io/v1alpha1
 kind: Middleware
 metadata:
+  name: netdata-local-dashboard
+  namespace: postgres-lab
+spec:
+  redirectRegex:
+    regex: ^(https?://[^/]+/netdata)/(\?.*)?$
+    replacement: ${1}/v3/${2}
+---
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: netdata-content-security
+  namespace: postgres-lab
+spec:
+  headers:
+    contentSecurityPolicy: "default-src 'self'; connect-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; frame-src 'none'; object-src 'none'; base-uri 'self'"
+---
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
   name: netdata-strip
   namespace: postgres-lab
 spec:
@@ -86,7 +105,7 @@ metadata:
   namespace: postgres-lab
   annotations:
     traefik.ingress.kubernetes.io/router.entrypoints: web,websecure
-    traefik.ingress.kubernetes.io/router.middlewares: postgres-lab-netdata-https@kubernetescrd,postgres-lab-netdata-authentik@kubernetescrd,postgres-lab-netdata-slash@kubernetescrd,postgres-lab-netdata-strip@kubernetescrd
+    traefik.ingress.kubernetes.io/router.middlewares: postgres-lab-netdata-https@kubernetescrd,postgres-lab-netdata-authentik@kubernetescrd,postgres-lab-netdata-slash@kubernetescrd,postgres-lab-netdata-local-dashboard@kubernetescrd,postgres-lab-netdata-content-security@kubernetescrd,postgres-lab-netdata-strip@kubernetescrd
 spec:
   ingressClassName: traefik
   tls: [{}]
