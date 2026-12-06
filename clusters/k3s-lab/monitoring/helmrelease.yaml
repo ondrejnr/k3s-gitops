@@ -46,6 +46,13 @@ spec:
         limits:
           cpu: 500m
           memory: 256Mi
+      # Chart 0.99.1 still ships operator v0.75.2; run the current v0.76.0 release.
+      image:
+        tag: v0.76.0
+      extraArgs:
+        # v0.76 reconciles VMEstimator objects by default, which needs that CRD and extra RBAC rules
+        # that the chart does not ship yet. The lab has no VMEstimator objects.
+        controller.disableReconcileFor: VMEstimator
       operator:
         # No prometheus-operator CRDs in this cluster: use VMServiceScrape, VMPodScrape and VMRule directly.
         disable_prometheus_converter: true
@@ -118,6 +125,9 @@ spec:
     grafana:
       testFramework:
         enabled: false
+      # The chart's pin (13.3.1) lags behind the current 13.3 patch release.
+      image:
+        tag: 13.3.2-distroless
       # Grafana serves from /grafana/ and redirects /metrics to the public HTTPS URL, which vmagent does not trust.
       vmScrape:
         spec:

@@ -48,7 +48,7 @@ spec:
             name: lab-ca
       runner:
         # 5.4 adds runner.ca_file and container.volumes used below; 6.x needs Gitea 1.26.2 or newer.
-        tag: 6.1.0
+        tag: 6.2.0
         resources:
           requests:
             cpu: 20m
