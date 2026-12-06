@@ -1,19 +1,15 @@
 apiVersion: barmancloud.cnpg.io/v1
 kind: ObjectStore
 metadata:
-  name: garage-backups
+  name: gcs-backups
   namespace: postgres-lab
 spec:
   configuration:
-    destinationPath: s3://cnpg-backups/
-    endpointURL: http://192.168.93.20:3900
-    s3Credentials:
-      accessKeyId:
-        name: garage-s3-backup
-        key: ACCESS_KEY_ID
-      secretAccessKey:
-        name: garage-s3-backup
-        key: ACCESS_KEY_SECRET
+    destinationPath: gs://k3s-lab-backups-907165679331/
+    googleCredentials:
+      applicationCredentials:
+        name: gcs-backup-credentials
+        key: credentials.json
     wal:
       compression: gzip
       maxParallel: 1
