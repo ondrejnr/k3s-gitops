@@ -10,9 +10,15 @@ spec:
     enablePodAntiAffinity: true
     topologyKey: kubernetes.io/hostname
   bootstrap:
-    initdb:
-      database: app
-      owner: app
+    recovery:
+      source: gcs-backup
+  externalClusters:
+    - name: gcs-backup
+      plugin:
+        name: barman-cloud.cloudnative-pg.io
+        parameters:
+          barmanObjectName: gcs-backups
+          serverName: pg-ha-lab
   plugins:
     - name: barman-cloud.cloudnative-pg.io
       isWALArchiver: true
@@ -36,4 +42,5 @@ spec:
       cpu: 100m
       memory: 256Mi
   storage:
-    size: 1Gi
+    size: 2Gi
+    storageClass: longhorn

@@ -143,8 +143,8 @@ Grafana dashboard **CloudNativePG**, row *Backups*: <https://192.168.93.10/grafa
 From the command line:
 
 ```bash
-kubectl -n postgres-lab get backups -o custom-columns=NAME:.metadata.name,METHOD:.status.method,PHASE:.status.phase
-kubectl -n postgres-lab get scheduledbackups
+kubectl -n postgres-lab get backups.postgresql.cnpg.io -o custom-columns=NAME:.metadata.name,METHOD:.status.method,PHASE:.status.phase
+kubectl -n postgres-lab get scheduledbackups.postgresql.cnpg.io
 ```
 
 On this CNPG 1.30.2 cluster, `Cluster.status.lastSuccessfulBackup` still reports the last in-tree backup after a plugin backup completes. Verify plugin backups using the `Backup` resource's `method` and `phase`, and the plugin metric above.
@@ -195,7 +195,9 @@ metadata:
 spec:
   instances: 1
   imageName: ghcr.io/cloudnative-pg/postgresql:18.7-system-trixie
-  storage: {size: 1Gi}
+  storage:
+    size: 2Gi
+    storageClass: longhorn
   resources:
     limits: {cpu: 300m, memory: 384Mi}
     requests: {cpu: 50m, memory: 128Mi}
@@ -221,7 +223,7 @@ kubectl -n pg-restore-drill exec pg-restore-drill-1 -c postgres -- \
 kubectl delete namespace pg-restore-drill
 ```
 
-On 2026-12-06, a restore from the latest production GCS backup reached `Cluster in healthy state`. The restored PostgreSQL system identifier matched production (`7704401379043328020`), and the database names and per-database user-table counts matched. An earlier drill also restored the copied in-tree backups.
+On 2026-12-06, a restore from the latest production GCS backup onto a 2 GiB Longhorn volume reached `Cluster in healthy state`. The restored PostgreSQL system identifier matched production (`7704401379043328020`); database names, per-database user-table counts and table-name sets, and database sizes matched. The temporary namespace, PVC, and Longhorn volume were removed after verification. An earlier drill also restored the copied in-tree backups.
 
 ## Retirement verification
 
