@@ -36,8 +36,6 @@ spec:
       hostname: postgres-monitor
       claiming:
         enabled: false
-      env:
-        DO_NOT_TRACK: "1"
       resources:
         requests:
           cpu: 50m
@@ -74,7 +72,17 @@ spec:
               enabled = no
         stream:
           enabled: false
+        go.d:
+          enabled: true
+          path: /etc/netdata/go.d.conf
+          data: |
+            default_run: no
+            modules:
+              postgres: yes
       extraVolumes:
+        - name: privacy
+          configMap:
+            name: netdata-privacy
         - name: postgres-config
           secret:
             secretName: netdata-postgres-config
@@ -85,6 +93,10 @@ spec:
               - key: ca.crt
                 path: ca.crt
       extraVolumeMounts:
+        - name: privacy
+          mountPath: /etc/netdata/.opt-out-from-anonymous-statistics
+          subPath: opt-out
+          readOnly: true
         - name: postgres-config
           mountPath: /etc/netdata/go.d/postgres.conf
           subPath: postgres.conf
