@@ -51,6 +51,13 @@ spec:
       cnpg.io/podRole: instance
   podMetricsEndpoints:
     - port: metrics
+      # CNPG exports its own cluster label, while vmagent adds the Kubernetes
+      # cluster label. Keep exported_cluster and restore the CNPG value for its
+      # dashboard; metrics without an exported cluster label are unchanged.
+      metricRelabelConfigs:
+        - sourceLabels: [exported_cluster]
+          regex: (.+)
+          targetLabel: cluster
 ---
 apiVersion: operator.victoriametrics.com/v1beta1
 kind: VMPodScrape

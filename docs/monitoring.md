@@ -56,6 +56,11 @@ The chart scrapes the Kubernetes components and its own parts. [scrapes.yaml](..
 | Traefik | `kube-system` | `metrics` (9100) |
 | Authentik server and worker | `authentik` | `metrics` (9300) |
 
+The CNPG scrape restores its exported PostgreSQL cluster name to the `cluster`
+label when present, while retaining `exported_cluster`. This lets the upstream
+CloudNativePG dashboard select `pg-ha-lab` rather than the Kubernetes cluster
+name `k3s-lab`. Other metrics retain the Kubernetes cluster label.
+
 The NetworkPolicy `flux-system/allow-scraping` accepts port 8080 from every namespace. Gitea metrics are not enabled.
 
 Grafana serves from the `/grafana/` sub-path, so its scrape uses `path: /grafana/metrics`. On the default `/metrics` path Grafana redirects to `https://192.168.93.10/grafana/metrics`; vmagent does not trust the lab CA and the target stayed down (`x509: certificate signed by unknown authority`).
