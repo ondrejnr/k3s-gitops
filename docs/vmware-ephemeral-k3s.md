@@ -21,7 +21,7 @@ Every run except `-CleanupOnly` also writes its log to `%LOCALAPPDATA%\k3s-ephem
 
 ## Gitea Workflow
 
-The `vmware` workflow (`.gitea/workflows/vmware.yml`) runs on a runner with the label `vmware-workstation`. It must be a Gitea `act_runner` in host mode, installed on the same Windows PC as VMware Workstation and the cloud image, and registered only for this repository. No such runner is installed yet, so a started job waits in the queue until you add one. The runner has VM-management access on the PC, and Gitea gives any workflow that asks for its label to it, including workflows changed in a pull request branch. Register it only if everyone who can push branches to this repository is trusted. The workflow itself runs only on `main`.
+The `vmware` workflow (`.gitea/workflows/vmware.yml`) runs on a runner with the label `vmware-workstation`. It must be a Gitea `act_runner` in host mode, installed on the same Windows PC as VMware Workstation and the cloud image, and registered only for this repository. No such runner is installed yet, so a started job waits in the queue until you add one. The runner has VM-management access on the PC, and Gitea gives any workflow that asks for its label to it, including workflows changed in a pull request branch. Register it only if everyone who can push branches to this repository is trusted. The workflow starts only by hand from `main` (`workflow_dispatch`); a push never queues it and therefore never adds a commit status.
 
 In `-TestFlux` mode, the job passes its short-lived job token in `GITEA_TOKEN` to authenticate Flux to this repository over HTTPS (`https://192.168.93.10/git/...`, with the lab CA). The token is streamed over SSH stdin into the Secret `ephemeral-git-auth` inside the disposable cluster; it is not placed in process arguments, files, artifacts, or logs. The cluster and Secret are deleted when the job exits.
 
@@ -47,7 +47,7 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\Invoke-Ephemer
 
 `-TestFlux` needs `GITEA_TOKEN`, so local runs require a Gitea token with repository read access in that variable (`$env:GITEA_TOKEN`); delete the token afterwards. The runner's own job timeout must be at least 50 minutes.
 
-To start the Semaphore test without a manual run, merge a pull request with a merge commit whose message contains `[run-vmware-semaphore]`. Gitea's default merge commit message includes the pull request title, so putting the marker in the title is enough; squash merges must keep it in the message. Only users who can merge to `main` can trigger it. A push to `main` without the marker does not start a VM: the small `gate` job on the cluster runner checks the condition and is skipped, so Gitea also skips the VMware job instead of leaving it queued for a runner.
+A merge commit cannot start the test. The `[run-vmware-semaphore]` marker needed a `push` trigger, and Gitea then also recorded a `pending` commit status for the skipped job, which left the merged commit marked yellow until the run was repeated by hand. Start the test from Actions → `vmware` → Run workflow and pick the `semaphore` input instead.
 
 ## Host Memory Budget
 
