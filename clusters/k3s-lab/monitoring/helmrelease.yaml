@@ -73,7 +73,7 @@ spec:
         extraArgs:
           memory.allowedBytes: 230MiB
         storage:
-          storageClassName: local-path
+          storageClassName: longhorn
           resources:
             requests:
               storage: 5Gi
