@@ -29,12 +29,12 @@ spec:
     - name: cloudnative-pg
       rules:
         - alert: CNPGInstanceMissing
-          expr: absent(cnpg_collector_up{namespace="postgres-lab", exported_cluster="pg-ha-lab"} == 1)
+          expr: absent(cnpg_collector_up{namespace="postgres-lab", cluster="pg-ha-lab"} == 1)
           for: 5m
           labels:
             severity: critical
           annotations:
-            summary: "PostgreSQL cluster {{ $labels.exported_cluster }} has no instance up"
+            summary: "PostgreSQL cluster {{ $labels.cluster }} has no instance up"
             description: "Check: kubectl -n postgres-lab get cluster,pods -o wide"
         - alert: CNPGReplicationLagHigh
           expr: max by (pod) (cnpg_pg_replication_lag) > 60

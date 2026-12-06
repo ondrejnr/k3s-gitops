@@ -56,10 +56,10 @@ The chart scrapes the Kubernetes components and its own parts. [scrapes.yaml](..
 | Traefik | `kube-system` | `metrics` (9100) |
 | Authentik server and worker | `authentik` | `metrics` (9300) |
 
-The CNPG scrape restores its exported PostgreSQL cluster name to the `cluster`
-label when present, while retaining `exported_cluster`. This lets the upstream
-CloudNativePG dashboard select `pg-ha-lab` rather than the Kubernetes cluster
-name `k3s-lab`. Other metrics retain the Kubernetes cluster label.
+The CNPG scrape honours its exported PostgreSQL `cluster` label over vmagent's
+external Kubernetes cluster label. This lets the upstream CloudNativePG
+dashboard select `pg-ha-lab` rather than `k3s-lab`. CNPG metrics without an
+exported cluster label retain the Kubernetes cluster label.
 
 The NetworkPolicy `flux-system/allow-scraping` accepts port 8080 from every namespace. Gitea metrics are not enabled.
 
