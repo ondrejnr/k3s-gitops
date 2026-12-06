@@ -22,9 +22,22 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p "$HOME/bin"
-          curl -fsSL "https://dl.k8s.io/release/v${KUBERNETES_VERSION}/bin/linux/amd64/kubectl" -o "$HOME/bin/kubectl"
-          curl -fsSL "https://github.com/fluxcd/flux2/releases/download/v${FLUX_VERSION}/flux_${FLUX_VERSION}_linux_amd64.tar.gz" | tar -xz -C "$HOME/bin" flux
-          curl -fsSL "https://github.com/yannh/kubeconform/releases/download/v${KUBECONFORM_VERSION}/kubeconform-linux-amd64.tar.gz" | tar -xz -C "$HOME/bin" kubeconform
+          download() {
+            curl -fsSL \
+              --retry 4 \
+              --retry-all-errors \
+              --retry-delay 2 \
+              --retry-max-time 240 \
+              --connect-timeout 10 \
+              --max-time 120 \
+              "$1" -o "$2"
+          }
+          download "https://dl.k8s.io/release/v${KUBERNETES_VERSION}/bin/linux/amd64/kubectl" "$HOME/bin/kubectl"
+          download "https://github.com/fluxcd/flux2/releases/download/v${FLUX_VERSION}/flux_${FLUX_VERSION}_linux_amd64.tar.gz" /tmp/flux.tar.gz
+          tar -xzf /tmp/flux.tar.gz -C "$HOME/bin" flux
+          download "https://github.com/yannh/kubeconform/releases/download/v${KUBECONFORM_VERSION}/kubeconform-linux-amd64.tar.gz" /tmp/kubeconform.tar.gz
+          tar -xzf /tmp/kubeconform.tar.gz -C "$HOME/bin" kubeconform
+          rm -f /tmp/flux.tar.gz /tmp/kubeconform.tar.gz
           chmod +x "$HOME/bin/kubectl" "$HOME/bin/flux" "$HOME/bin/kubeconform"
           echo "$HOME/bin" >> "$GITHUB_PATH"
 
