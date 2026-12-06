@@ -1,15 +1,53 @@
 """Update LabOps service statuses from the in-cluster Kubernetes API."""
 
 import json
+import logging
 import os
 import ssl
+import time
 import urllib.request
 
 from django.core.management.base import BaseCommand
+from django.db import connections
+from django.db.utils import OperationalError
 
 from services.models import Service
 
 SERVICEACCOUNT_DIR = "/var/run/secrets/kubernetes.io/serviceaccount"
+
+logger = logging.getLogger(__name__)
+
+DEFAULT_DATABASE_RETRY_SECONDS = 60
+DATABASE_RETRY_INTERVAL = 2.0
+
+
+def wait_for_database(timeout=None, interval=DATABASE_RETRY_INTERVAL):
+    """Block until PostgreSQL accepts connections.
+
+    A CloudNativePG restart or failover can outlast a single connect attempt, and
+    a CronJob run that fails on the first try leaves a failed Job behind that
+    keeps the KubeJobFailed alert firing.
+    """
+    if timeout is None:
+        timeout = int(
+            os.environ.get(
+                "DATABASE_CONNECT_RETRY_SECONDS", DEFAULT_DATABASE_RETRY_SECONDS
+            )
+        )
+    deadline = time.monotonic() + timeout
+    connection = connections["default"]
+    while True:
+        try:
+            connection.ensure_connection()
+            return
+        except OperationalError as error:
+            connection.close()
+            if time.monotonic() >= deadline:
+                raise
+            logger.warning(
+                "Database not reachable (%s); retrying in %ss", error, interval
+            )
+            time.sleep(interval)
 
 
 def compute_status(workloads, flux_ready=True, database_ready=True):
@@ -123,6 +161,7 @@ class Command(BaseCommand):
     help = "Update service statuses from the current Kubernetes cluster state"
 
     def handle(self, *args, **options):
+        wait_for_database()
         client = ClusterClient()
         flux_ready = client.flux_ready()
         database_ready = client.database_ready()

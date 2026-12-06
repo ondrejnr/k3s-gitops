@@ -295,8 +295,13 @@ spec:
   failedJobsHistoryLimit: 3
   jobTemplate:
     spec:
-      backoffLimit: 1
+      # A PostgreSQL restart or failover outlasts a single connect attempt, so
+      # retry a few times instead of failing the run on the first timeout.
+      backoffLimit: 4
       activeDeadlineSeconds: 300
+      # Finished Jobs are deleted after 10 minutes so a failed run does not keep
+      # the KubeJobFailed alert firing until someone removes it by hand.
+      ttlSecondsAfterFinished: 600
       template:
         spec:
           serviceAccountName: labops-status-sync

@@ -49,6 +49,7 @@ Operational notes for every service in the LabOps catalog. Each section is linke
 
 - URL: `https://192.168.93.10/labops/`
 - Status sync: the `labops-status-sync` CronJob runs `update_statuses` every five minutes.
+- Status sync resilience: `update_statuses` waits for PostgreSQL before the first query (default 60 s, override with `DATABASE_CONNECT_RETRY_SECONDS`), the Job retries up to four times, and finished Jobs are deleted after 10 minutes, so a short CloudNativePG restart no longer fails a run or leaves a `KubeJobFailed` alert behind. A 2026-12-05 PostgreSQL restart timed out the first connect attempt and the `backoffLimit: 1` run failed; the alert cleared with `kubectl -n labops delete job labops-status-sync-<id>`.
 - Manual sync: `kubectl -n labops create job --from=cronjob/labops-status-sync labops-status-sync-manual` (the web pod has no ServiceAccount token, so `exec` cannot reach the Kubernetes API). The Job is not cleaned up automatically: remove it with `kubectl -n labops delete job labops-status-sync-manual` before the next manual run.
 
 ## Logs
