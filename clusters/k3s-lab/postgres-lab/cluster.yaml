@@ -17,7 +17,7 @@ spec:
     - name: barman-cloud.cloudnative-pg.io
       isWALArchiver: true
       parameters:
-        barmanObjectName: garage-backups
+        barmanObjectName: gcs-backups
   imageName: ghcr.io/cloudnative-pg/postgresql:18.7-system-trixie
   # One instance: the two replicas did not fit into worker RAM (2 GB / 2.5 GB, no swap),
   # thrashed the page cache and restarted in a loop while rebuilding from the primary.

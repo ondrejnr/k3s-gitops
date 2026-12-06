@@ -15,6 +15,9 @@ $ErrorActionPreference = 'Stop'
 $selector = 'app.kubernetes.io/name=gitea,app.kubernetes.io/instance=gitea'
 $remoteFile = '/tmp/gitea-backup.tar.gz'
 $taskName = 'K3sLab Gitea backup'
+$gcsBucket = 'k3s-lab-backups-907165679331'
+$gcsCredentials = "$env:USERPROFILE\Documents\K3sLab\secrets\gcs-backups\gitea-backup-writer.json"
+$gcsPrefix = 'gitea'
 
 if ($Register) {
     # Interactive tasks need no administrator rights; conhost --headless hides the console.
@@ -66,6 +69,36 @@ function Invoke-Kubectl {
     $stdout.Trim()
 }
 
+function Invoke-GcsUpload([string]$Archive) {
+    $uploader = Join-Path $PSScriptRoot 'Upload-Gcs.py'
+    if (-not (Test-Path -LiteralPath $uploader)) {
+        throw "GCS uploader was not found: $uploader"
+    }
+    if (-not (Test-Path -LiteralPath $gcsCredentials)) {
+        throw "GCS service account key was not found: $gcsCredentials"
+    }
+    & python $uploader --credentials $gcsCredentials --bucket $gcsBucket --prefix $gcsPrefix $Archive
+    if ($LASTEXITCODE -ne 0) {
+        throw "GCS upload failed for $(Split-Path -Leaf $Archive)."
+    }
+}
+
+$archives = Get-ChildItem -LiteralPath $BackupRoot -Filter 'gitea-*.tar.gz' -File | Sort-Object LastWriteTime
+foreach ($archive in $archives) {
+    $marker = "$($archive.FullName).gcs-uploaded"
+    if (-not (Test-Path -LiteralPath $marker)) {
+        try {
+            Invoke-GcsUpload -Archive $archive.FullName
+            [IO.File]::WriteAllText($marker, "gs://$gcsBucket/$gcsPrefix/$($archive.Name)")
+            Write-Log "Uploaded $($archive.Name) to gs://$gcsBucket/$gcsPrefix/"
+        }
+        catch {
+            Write-Log "FAILED to upload $($archive.Name): $($_.Exception.Message)"
+            throw
+        }
+    }
+}
+
 $newest = Get-ChildItem -LiteralPath $BackupRoot -Filter 'gitea-*.tar.gz' | Sort-Object LastWriteTime -Descending | Select-Object -First 1
 if ($MinimumAgeHours -gt 0 -and $newest -and $newest.LastWriteTime -gt (Get-Date).AddHours(-$MinimumAgeHours)) {
     return
@@ -100,6 +133,8 @@ try {
         throw 'The archive is unreadable or has no gitea-db.sql.'
     }
     Move-Item -LiteralPath $partial -Destination $target
+    Invoke-GcsUpload -Archive $target
+    [IO.File]::WriteAllText("$target.gcs-uploaded", "gs://$gcsBucket/$gcsPrefix/$(Split-Path -Leaf $target)")
     Write-Log ('OK {0} ({1:N1} MB, pod {2})' -f (Split-Path -Leaf $target), ($size / 1MB), $pod)
 }
 catch {
@@ -118,6 +153,11 @@ finally {
 
 Get-ChildItem -LiteralPath $BackupRoot -Filter 'gitea-*.tar.gz' | Sort-Object LastWriteTime -Descending |
     Select-Object -Skip $Keep | ForEach-Object {
+        $marker = "$($_.FullName).gcs-uploaded"
+        if (-not (Test-Path -LiteralPath $marker)) {
+            throw "Refusing to delete backup without a verified GCS upload: $($_.Name)"
+        }
         Remove-Item -LiteralPath $_.FullName
+        Remove-Item -LiteralPath $marker
         Write-Log "Removed the old backup $($_.Name)"
     }

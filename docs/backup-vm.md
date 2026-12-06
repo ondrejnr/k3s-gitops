@@ -1,6 +1,21 @@
-# Backup VM (Garage S3)
+# Backup storage (GCS)
 
-Second virtual machine in the lab network. It is not a cluster node: it runs only [Garage](https://garagehq.deuxfleurs.fr/), an S3-compatible object store, so database backups live outside the cluster they protect. A backup stored on the same single disk as PostgreSQL survives a bad migration, not a broken VM.
+Database and Gitea backups are being moved to Google Cloud Storage, outside the VMware host and Kubernetes cluster they protect.
+
+| Setting | Value |
+| --- | --- |
+| GCS bucket | `k3s-lab-backups-907165679331` |
+| Region | `us-central1` |
+| CloudNativePG objects | Bucket root (`pg-ha-lab/...`), 14-day Barman retention |
+| Gitea archives | `gitea/` prefix, local copies retained on the lab PC |
+| CNPG service account | `cnpg-backup-writer@tough-cider-288916.iam.gserviceaccount.com` (`Storage Object Admin`, bucket scope) |
+| Gitea service account | `gitea-backup-writer@tough-cider-288916.iam.gserviceaccount.com` (`Storage Object Creator`, bucket scope) |
+
+The private JSON keys are kept outside Git under `%USERPROFILE%\Documents\K3sLab\secrets\gcs-backups\`. The CNPG key is also stored in the repository as an SOPS-encrypted Secret. Keep the old Garage VM and disk until the copied objects and a GCS restore drill have both been verified.
+
+## Legacy Garage VM (migration source)
+
+The VM is not a cluster node; it runs only [Garage](https://garagehq.deuxfleurs.fr/), an S3-compatible object store. Do not remove its disk until the GCS inventory matches and the restore drill succeeds.
 
 | Setting | Value |
 | --- | --- |
@@ -15,7 +30,7 @@ Second virtual machine in the lab network. It is not a cluster node: it runs onl
 
 The lab PC has 15.4 GB of RAM, so the budget is fixed: `k3s-cp` 10 GB + `lab-backup` 1.5 GB leaves roughly 1 GB for Windows. Before building, check that the host has at least 400 MB available, that `k3s-cp` still reports 2.5 GB `MemAvailable`, and that `vmstat` shows `bi` near zero. Shrinking `k3s-cp` was not necessary: VMware ballooning keeps the page cache of the small guest small.
 
-## Build
+### Build the legacy VM
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File scripts\New-LabBackupVm.ps1
@@ -36,13 +51,13 @@ The seed does the same base work as a cluster node (static address, no firewalld
 
 Garage replaced MinIO: the MinIO community project is archived and `dl.min.io` answers `410 Gone`, so its binaries can no longer be downloaded.
 
-## Credentials
+### Legacy credentials
 
 `/root/garage-s3.txt` on the VM holds the endpoint, region, bucket, key ID, and secret. The build script copies it to `C:\Users\ondre\Documents\K3sLab\secrets\garage-s3-credentials` (off Git). The cluster reads the same values from the SOPS Secret `postgres-lab-garage-s3` in `clusters/k3s-lab/secrets/`, see [secrets-sops.md](secrets-sops.md).
 
 Rebuilding the VM creates a new key and secret. Update the SOPS Secret after a rebuild, otherwise CloudNativePG backups fail with `403 Forbidden`.
 
-## Web UI
+### Legacy Web UI
 
 [garage-webui](https://github.com/khairul169/garage-webui) 1.1.0 is available at <https://192.168.93.10/garage/>: node health, buckets, keys, and an object browser, so the base backups are under `cnpg-backups` → `pg-ha-lab/base/`. It is a third-party project, archived by its author in November 2026, so it gets no fixes; the release binary still works with the Garage v2 admin API. The seed pins the binary by SHA-256.
 
@@ -54,7 +69,7 @@ Rebuilding the VM creates a new key and secret. Update the SOPS Secret after a r
 
 Logs: `journalctl -u garage-webui`. Disable it with `sudo systemctl disable --now garage-webui`.
 
-## Check the store
+### Check the legacy store
 
 From any host on the lab network:
 
@@ -67,23 +82,23 @@ curl -sf --aws-sigv4 "aws:amz:garage:s3" --user "$KEY:$SECRET" \
 
 On the VM, `sudo /usr/local/bin/garage -c /etc/garage/garage.toml status` shows the node, `... bucket list` the bucket, and `... key list` the key (`sudo` does not search `/usr/local/bin`, so use the full path). Logs are in `journalctl -u garage`.
 
-## Backups in the cluster
+## CloudNativePG configuration
 
-`clusters/k3s-lab/postgres-lab/objectstore.yaml` defines `ObjectStore/postgres-lab/garage-backups`:
+`clusters/k3s-lab/postgres-lab/objectstore.yaml` defines `ObjectStore/postgres-lab/gcs-backups`:
 
 ```yaml
 apiVersion: barmancloud.cnpg.io/v1
 kind: ObjectStore
 metadata:
-  name: garage-backups
+  name: gcs-backups
   namespace: postgres-lab
 spec:
   configuration:
-    destinationPath: s3://cnpg-backups/
-    endpointURL: http://192.168.93.20:3900
-    s3Credentials:
-      accessKeyId: {name: garage-s3-backup, key: ACCESS_KEY_ID}
-      secretAccessKey: {name: garage-s3-backup, key: ACCESS_KEY_SECRET}
+    destinationPath: gs://k3s-lab-backups-907165679331/
+    googleCredentials:
+      applicationCredentials:
+        name: gcs-backup-credentials
+        key: credentials.json
     wal: {compression: gzip, maxParallel: 1}
     data: {compression: gzip, jobs: 1}
   retentionPolicy: 14d
@@ -97,16 +112,16 @@ spec:
     - name: barman-cloud.cloudnative-pg.io
       isWALArchiver: true
       parameters:
-        barmanObjectName: garage-backups
+        barmanObjectName: gcs-backups
 ```
 
-The endpoint is a bare IP, so Barman Cloud uses path-style S3 requests. The credentials come from the SOPS Secret `garage-s3-backup` in the same namespace. The ObjectStore keeps the existing bucket path, gzip compression, one backup job, and 14-day retention.
+The credentials come from the SOPS Secret `gcs-backup-credentials` in the same namespace. The copied object keys stay at the bucket root, preserving the existing `pg-ha-lab/...` backup layout. Compression, parallelism, and 14-day retention are unchanged.
 
 Flux installs cert-manager `v1.21.3` and the Barman Cloud Plugin `v0.16.0`; the plugin requires cert-manager and CloudNativePG `1.30` or newer. The CNPG operator Kustomization waits for both cert-manager and the plugin deployment before PostgreSQL resources reconcile.
 
 `ScheduledBackup/postgres-lab/pg-ha-lab-nightly` takes a base backup every day at 02:10 UTC using `method: plugin`. The ObjectStore retention policy keeps 14 days. The plugin uses the same destination path and cluster name as the former in-tree integration, so existing backups remain readable.
 
-Result in the bucket after the first run:
+Example existing in-tree backup (still readable by the plugin):
 
 ```
 pg-ha-lab/base/20261202T072619/backup.info
@@ -122,17 +137,19 @@ Grafana dashboard **CloudNativePG**, row *Backups*: <https://192.168.93.10/grafa
 | --- | --- |
 | Last Base Backup | `barman_cloud_cloudnative_pg_io_last_available_backup_timestamp` |
 | First Recoverability Point | `barman_cloud_cloudnative_pg_io_first_recoverability_point` (oldest point a restore can reach) |
-| Last archived WAL, Last Archive Age | `cnpg_pg_stat_archiver_*` (WAL shipping to Garage, normally under 5 minutes) |
+| Last archived WAL, Last Archive Age | `cnpg_pg_stat_archiver_*` (WAL shipping to GCS, normally under 5 minutes) |
 | Archiver Status | rate of archived and failed WAL segments |
 
 From the command line:
 
 ```bash
-kubectl -n postgres-lab get backups,scheduledbackups
-kubectl -n postgres-lab get cluster pg-ha-lab -o jsonpath='{.status.lastSuccessfulBackup}'
+kubectl -n postgres-lab get backups -o custom-columns=NAME:.metadata.name,METHOD:.status.method,PHASE:.status.phase
+kubectl -n postgres-lab get scheduledbackups
 ```
 
-Garage contents (size, objects, individual backup files) are in the [web UI](#web-ui), or with the S3 check above or `... bucket info cnpg-backups` on the VM.
+On this CNPG 1.30.2 cluster, `Cluster.status.lastSuccessfulBackup` still reports the last in-tree backup after a plugin backup completes. Verify plugin backups using the `Backup` resource's `method` and `phase`, and the plugin metric above.
+
+GCS object count and size can be checked in the Cloud Storage bucket browser or with the `cnpg-backup-writer` service account.
 
 Two alerts in [rules.yaml](../clusters/k3s-lab/monitoring/config/rules.yaml) watch the backups (Grafana → *Alerting → Alert rules*): `CNPGBackupTooOld` when the last base backup is older than 26 hours, and `CNPGWALArchivingFailing` when the last failed WAL archive attempt is newer than the last successful one.
 
@@ -142,7 +159,7 @@ A backup nobody restored is only a guess. The drill builds a throwaway cluster i
 
 ```bash
 kubectl create namespace pg-restore-drill
-kubectl -n postgres-lab get secret garage-s3-backup -o yaml \
+kubectl -n postgres-lab get secret gcs-backup-credentials -o yaml \
   | sed 's|namespace: postgres-lab|namespace: pg-restore-drill|' \
   | kubectl apply -f -
 ```
@@ -153,15 +170,15 @@ Create an `ObjectStore` in the drill namespace (the Secret and ObjectStore must 
 apiVersion: barmancloud.cnpg.io/v1
 kind: ObjectStore
 metadata:
-  name: garage-backups
+  name: gcs-backups
   namespace: pg-restore-drill
 spec:
   configuration:
-    destinationPath: s3://cnpg-backups/
-    endpointURL: http://192.168.93.20:3900
-    s3Credentials:
-      accessKeyId: {name: garage-s3-backup, key: ACCESS_KEY_ID}
-      secretAccessKey: {name: garage-s3-backup, key: ACCESS_KEY_SECRET}
+    destinationPath: gs://k3s-lab-backups-907165679331/
+    googleCredentials:
+      applicationCredentials:
+        name: gcs-backup-credentials
+        key: credentials.json
     wal: {compression: gzip, maxParallel: 1}
     data: {compression: gzip, jobs: 1}
   retentionPolicy: 14d
@@ -183,15 +200,15 @@ spec:
     limits: {cpu: 300m, memory: 384Mi}
     requests: {cpu: 50m, memory: 128Mi}
   externalClusters:
-    - name: garage-backup
+    - name: gcs-backup
       plugin:
         name: barman-cloud.cloudnative-pg.io
         parameters:
-          barmanObjectName: garage-backups
+          barmanObjectName: gcs-backups
           serverName: pg-ha-lab
   bootstrap:
     recovery:
-      source: garage-backup
+      source: gcs-backup
 ```
 
 `serverName` must match the cluster name that wrote the backup (`pg-ha-lab`), because it is part of the path in the bucket. The recovery cluster reads the production store but does not configure a plugin for archiving its own WAL. When it reports `Cluster in healthy state`, compare the PostgreSQL system identifier and databases, check application data, then drop the namespace:
