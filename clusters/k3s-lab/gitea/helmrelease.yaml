@@ -147,4 +147,4 @@ spec:
         cron.update_checker:
           ENABLED: false
       livenessProbe:
-        initialDelaySeconds: 60
+        initialDelaySeconds: 600
