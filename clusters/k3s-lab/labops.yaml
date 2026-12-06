@@ -32,7 +32,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: labops
-          image: 192.168.93.10/ondrej-group/labops:main-20261129212831-80b67ccb@sha256:a81408cc383490eddd5ac26f56dff4933e94bc2b8a3919cd1ef93fdba4e433c2 # {"$imagepolicy": "flux-system:labops"}
+          image: 192.168.93.10/ondrej-group/labops:main-20261206064955-550e3a21@sha256:5a8ba3ebca21f65c9804a98b70efa0a029498495b2632b389f335a9ae9ac6499 # {"$imagepolicy": "flux-system:labops"}
           ports:
             - name: http
               containerPort: 8000
@@ -316,7 +316,7 @@ spec:
               type: RuntimeDefault
           containers:
             - name: status-sync
-              image: 192.168.93.10/ondrej-group/labops:main-20261129212831-80b67ccb@sha256:a81408cc383490eddd5ac26f56dff4933e94bc2b8a3919cd1ef93fdba4e433c2 # {"$imagepolicy": "flux-system:labops"}
+              image: 192.168.93.10/ondrej-group/labops:main-20261206064955-550e3a21@sha256:5a8ba3ebca21f65c9804a98b70efa0a029498495b2632b389f335a9ae9ac6499 # {"$imagepolicy": "flux-system:labops"}
               command:
                 - python
                 - manage.py

@@ -30,7 +30,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: whoami
-          image: 192.168.93.10/ondrej-group/demo:main-20261129220914-806717c5@sha256:5f82ca9dcf281e0ae9051dc559722ffe24155855220933ef63cc917244137bfa # {"$imagepolicy": "flux-system:demo"}
+          image: 192.168.93.10/ondrej-group/demo:main-20261206064744-550e3a21@sha256:2714e09026b46edc3a4e73fa3b872b0bf575679fe72ee9112a94b13bd00a0e16 # {"$imagepolicy": "flux-system:demo"}
           ports:
             - name: http
               containerPort: 8080
