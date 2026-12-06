@@ -38,6 +38,8 @@ spec:
       retries: 3
   values:
     enabled: true
+    global:
+      storageClass: longhorn
     existingSecret: gitea-runner-token
     existingSecretKey: token
     giteaRootURL: http://gitea-http.gitea.svc.cluster.local:3000
