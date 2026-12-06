@@ -1,6 +1,6 @@
 # Backup storage (GCS)
 
-Database and Gitea backups are being moved to Google Cloud Storage, outside the VMware host and Kubernetes cluster they protect.
+Database and Gitea backups are stored in Google Cloud Storage, outside the VMware host and Kubernetes cluster they protect.
 
 | Setting | Value |
 | --- | --- |
@@ -11,11 +11,11 @@ Database and Gitea backups are being moved to Google Cloud Storage, outside the 
 | CNPG service account | `cnpg-backup-writer@tough-cider-288916.iam.gserviceaccount.com` (`Storage Object Admin`, bucket scope) |
 | Gitea service account | `gitea-backup-writer@tough-cider-288916.iam.gserviceaccount.com` (`Storage Object Creator`, bucket scope) |
 
-The private JSON keys are kept outside Git under `%USERPROFILE%\Documents\K3sLab\secrets\gcs-backups\`. The CNPG key is also stored in the repository as an SOPS-encrypted Secret. Keep the old Garage VM and disk until the copied objects and a GCS restore drill have both been verified.
+The private JSON keys are kept outside Git under `%USERPROFILE%\Documents\K3sLab\secrets\gcs-backups\`. The CNPG key is also stored in the repository as an SOPS-encrypted Secret. The old Garage VM, disk, and credentials were removed after the final object inventory matched and the production GCS backup was restored successfully.
 
-## Legacy Garage VM (migration source)
+## Retired Garage VM (historical build notes)
 
-The VM is not a cluster node; it runs only [Garage](https://garagehq.deuxfleurs.fr/), an S3-compatible object store. Do not remove its disk until the GCS inventory matches and the restore drill succeeds.
+`lab-backup` was powered off and its VMware files, virtual disk, and Garage credentials were deleted on 2026-12-06. These notes describe the former migration source only; the VM is no longer available.
 
 | Setting | Value |
 | --- | --- |
@@ -28,7 +28,7 @@ The VM is not a cluster node; it runs only [Garage](https://garagehq.deuxfleurs.
 | Bucket | `cnpg-backups` |
 | Files | `C:\Users\ondre\Documents\K3sLab\el10\lab-backup\` |
 
-The lab PC has 15.4 GB of RAM, so the budget is fixed: `k3s-cp` 10 GB + `lab-backup` 1.5 GB leaves roughly 1 GB for Windows. Before building, check that the host has at least 400 MB available, that `k3s-cp` still reports 2.5 GB `MemAvailable`, and that `vmstat` shows `bi` near zero. Shrinking `k3s-cp` was not necessary: VMware ballooning keeps the page cache of the small guest small.
+The lab PC has 15.4 GiB of RAM. After retiring `lab-backup`, `k3s-cp` was increased from 10 GiB to 11 GiB; check current host memory before adding any more VMs.
 
 ### Build the legacy VM
 
@@ -53,13 +53,13 @@ Garage replaced MinIO: the MinIO community project is archived and `dl.min.io` a
 
 ### Legacy credentials
 
-`/root/garage-s3.txt` on the VM holds the endpoint, region, bucket, key ID, and secret. The build script copies it to `C:\Users\ondre\Documents\K3sLab\secrets\garage-s3-credentials` (off Git). The cluster reads the same values from the SOPS Secret `postgres-lab-garage-s3` in `clusters/k3s-lab/secrets/`, see [secrets-sops.md](secrets-sops.md).
+Historically, `/root/garage-s3.txt` held the Garage endpoint, region, bucket, key ID, and secret. The off-Git credential file and SOPS Secret were removed when Garage was retired.
 
-Rebuilding the VM creates a new key and secret. Update the SOPS Secret after a rebuild, otherwise CloudNativePG backups fail with `403 Forbidden`.
+Do not rebuild this VM for backup storage. PostgreSQL and Gitea backups now use GCS; the old Garage VM scripts and build notes are retained only as historical migration references.
 
-### Legacy Web UI
+### Retired Web UI
 
-[garage-webui](https://github.com/khairul169/garage-webui) 1.1.0 is available at <https://192.168.93.10/garage/>: node health, buckets, keys, and an object browser, so the base backups are under `cnpg-backups` → `pg-ha-lab/base/`. It is a third-party project, archived by its author in November 2026, so it gets no fixes; the release binary still works with the Garage v2 admin API. The seed pins the binary by SHA-256.
+The former [garage-webui](https://github.com/khairul169/garage-webui) 1.1.0 route at <https://192.168.93.10/garage/> was removed with the Garage VM. The remaining details are historical; this third-party project was archived in November 2026.
 
 - `garage-webui.service` runs as the `garage` user because it reads the admin token and endpoints from `/etc/garage/garage.toml`. The admin API stays on `127.0.0.1:3903`; downloads go through the UI, not straight to the S3 port.
 - Traefik uses the same Authentik forward-auth provider and `labops-sso-admins` group as Headlamp. An existing Authentik session signs in automatically; otherwise Authentik requests login. The UI's own password login is disabled.
@@ -69,9 +69,9 @@ Rebuilding the VM creates a new key and secret. Update the SOPS Secret after a r
 
 Logs: `journalctl -u garage-webui`. Disable it with `sudo systemctl disable --now garage-webui`.
 
-### Check the legacy store
+### Historical Garage checks
 
-From any host on the lab network:
+These checks no longer work because the Garage VM and its credentials have been deleted. They are retained only to document the former source:
 
 ```bash
 KEY=$(grep access_key  secrets/garage-s3-credentials | cut -d= -f2)
@@ -221,13 +221,8 @@ kubectl -n pg-restore-drill exec pg-restore-drill-1 -c postgres -- \
 kubectl delete namespace pg-restore-drill
 ```
 
-On 2026-12-05, the plugin restored an existing in-tree backup: the PostgreSQL system identifier and database inventory matched production, and the Gitea user row count was 5 in both clusters.
+On 2026-12-06, a restore from the latest production GCS backup reached `Cluster in healthy state`. The restored PostgreSQL system identifier matched production (`7704401379043328020`), and the database names and per-database user-table counts matched. An earlier drill also restored the copied in-tree backups.
 
-## Remove
+## Retirement verification
 
-```powershell
-& 'C:\Program Files\VMware\VMware Workstation\vmrun.exe' -T ws stop "$env:USERPROFILE\Documents\K3sLab\el10\lab-backup\lab-backup.vmx" soft
-Remove-Item "$env:USERPROFILE\Documents\K3sLab\el10\lab-backup" -Recurse -Force
-```
-
-Removing the VM destroys every backup it holds. Copy `cnpg-backups` elsewhere first if the data still matters; in this lab it does not.
+The final pre-shutdown comparison found all 365 Garage CNPG objects in GCS with matching sizes and no mismatches. Six WAL objects written during cutover were copied without overwriting existing GCS objects. The production plugin backup `backup-20261206112535` completed in GCS, and all seven local Gitea archives matched their GCS copies by size.
