@@ -32,7 +32,6 @@ resources:
   - coredns.yaml
   - traefik.yaml
   - headlamp.yaml
-  - garage-webui.yaml
   - demo.yaml
   - cert-manager.yaml
   - cnpg-operator.yaml
