@@ -83,8 +83,10 @@ The data sources (VictoriaMetrics, Alertmanager) are written once at Grafana sta
 
 ## Netdata PostgreSQL view
 
-Netdata is available independently at `https://192.168.93.10/netdata/`. The
-Ingress uses the existing Authentik forward-auth provider for the lab IP
+Netdata is available independently at `https://192.168.93.10/netdata/`, which
+redirects to the bundled local dashboard at `/netdata/v3/`. The Ingress blocks
+external dashboard resources and connections with a Content Security Policy;
+do not use Netdata Cloud sign-in. It uses the existing Authentik forward-auth provider for the lab IP
 origin, shared with Headlamp, and the same `labops-sso-admins` access policy;
 Netdata is not embedded in Headlamp. Keep it on the isolated lab network.
 
@@ -94,7 +96,7 @@ certificate against its CA. The agent uses Kubernetes DNS and retries initial
 collector discovery if a database service is temporarily unavailable.
 Credentials and collector configuration are
 SOPS-encrypted. There are no node agents, host-wide monitoring privileges or
-Netdata Cloud connection; anonymous usage reporting is disabled. Netdata uses
+Netdata Cloud agent connection; anonymous usage reporting is disabled. Netdata uses
 memory rather than persistent storage, so its short history is lost on restart.
 Grafana and VictoriaMetrics remain the source of longer-lived cluster metrics.
 
