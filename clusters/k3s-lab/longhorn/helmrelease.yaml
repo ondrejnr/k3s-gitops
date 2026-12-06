@@ -1,0 +1,36 @@
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: longhorn
+  namespace: longhorn-system
+spec:
+  interval: 10m
+  timeout: 20m
+  chart:
+    spec:
+      chart: longhorn
+      version: 1.13.0
+      interval: 12h
+      sourceRef:
+        kind: HelmRepository
+        name: longhorn
+        namespace: longhorn-system
+  install:
+    crds: Create
+    remediation:
+      retries: 3
+  upgrade:
+    crds: CreateReplace
+    remediation:
+      retries: 3
+  values:
+    persistence:
+      createStorageClass: true
+      defaultClass: false
+      defaultClassReplicaCount: 2
+      dataEngine: v1
+    defaultSettings:
+      defaultDataPath: /var/lib/longhorn
+      replicaSoftAntiAffinity: false
+      v1DataEngine: true
+      v2DataEngine: false
