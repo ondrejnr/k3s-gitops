@@ -34,6 +34,7 @@ spec:
       containers:
         - name: ingester
           image: 192.168.93.10/ondrej-group/telemetry:main-20261129212936-80b67ccb@sha256:04f784ffbe94685f656b6c7d11ef8c1ef6acaefc2d8b3662edf1234f680f850e # {"$imagepolicy": "flux-system:telemetry"}
+          imagePullPolicy: IfNotPresent
           command: ["python", "-m", "telemetry.ingester"]
           ports:
             - name: http
@@ -140,6 +141,7 @@ spec:
       containers:
         - name: worker
           image: 192.168.93.10/ondrej-group/telemetry:main-20261129212936-80b67ccb@sha256:04f784ffbe94685f656b6c7d11ef8c1ef6acaefc2d8b3662edf1234f680f850e # {"$imagepolicy": "flux-system:telemetry"}
+          imagePullPolicy: IfNotPresent
           command: ["python", "-m", "telemetry.worker"]
           env:
             - name: REDIS_URL
@@ -218,6 +220,7 @@ spec:
       containers:
         - name: simulator
           image: 192.168.93.10/ondrej-group/telemetry:main-20261129212936-80b67ccb@sha256:04f784ffbe94685f656b6c7d11ef8c1ef6acaefc2d8b3662edf1234f680f850e # {"$imagepolicy": "flux-system:telemetry"}
+          imagePullPolicy: IfNotPresent
           command: ["python", "-m", "telemetry.simulator", "live", "--interval", "10"]
           env:
             - name: INGEST_URL
@@ -272,6 +275,7 @@ spec:
           containers:
             - name: backfill
               image: 192.168.93.10/ondrej-group/telemetry:main-20261129212936-80b67ccb@sha256:04f784ffbe94685f656b6c7d11ef8c1ef6acaefc2d8b3662edf1234f680f850e # {"$imagepolicy": "flux-system:telemetry"}
+              imagePullPolicy: IfNotPresent
               command: ["python", "-m", "telemetry.simulator", "backfill", "--days", "30"]
               env:
                 - name: DB_HOST
