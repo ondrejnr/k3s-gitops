@@ -265,6 +265,22 @@ spec:
       enabled: false
     kubeEtcd:
       enabled: false
+    kubelet:
+      vmScrape:
+        spec:
+          interval: 60s
+          metricRelabelConfigs:
+            - action: labeldrop
+              regex: (uid)
+            - action: labeldrop
+              regex: (id|name)
+            - action: drop
+              source_labels: [__name__]
+              regex: (rest_client_request_duration_seconds_bucket|rest_client_request_duration_seconds_sum|rest_client_request_duration_seconds_count)
+            # K3s shares its registry with the API server; keep these families only in job=apiserver.
+            - action: drop
+              source_labels: [__name__]
+              regex: (apiserver_.*|etcd_.*)
     kubeApiServer:
       vmScrape:
         spec:
