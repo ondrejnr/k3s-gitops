@@ -10,6 +10,8 @@ spec:
   address: http://gitea-http.gitea.svc.cluster.local:3000/ondrej-group/k3s-gitops
   secretRef:
     name: gitea-flux-token
+  # Gitea API calls can stall for several seconds on WAN-replicated storage.
+  timeout: 60s
 ---
 apiVersion: notification.toolkit.fluxcd.io/v1
 kind: Alert
