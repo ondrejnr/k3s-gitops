@@ -33,6 +33,10 @@ spec:
     # The data volume is ReadWriteOnce, so the old pod must stop before the new one starts.
     strategy:
       type: Recreate
+    # k3s-cp is the main side of the lab and hosts the PostgreSQL primary, so the Git
+    # server and the runner stay next to the database instead of crossing WireGuard.
+    nodeSelector:
+      kubernetes.io/hostname: k3s-cp
     # Chart 12.7.0 still defaults to Gitea 1.27.0; Gitea moved to 28.x after that chart release.
     image:
       tag: "28.4.0"

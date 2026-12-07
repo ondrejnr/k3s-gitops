@@ -44,6 +44,9 @@ spec:
     existingSecretKey: token
     giteaRootURL: http://gitea-http.gitea.svc.cluster.local:3000
     statefulset:
+      # The runner writes to PostgreSQL constantly, so it stays on the node with the primary.
+      nodeSelector:
+        kubernetes.io/hostname: k3s-cp
       extraVolumes:
         - name: lab-ca
           configMap:
