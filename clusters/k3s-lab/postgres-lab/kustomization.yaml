@@ -10,3 +10,4 @@ resources:
   - telemetry-db.yaml
   - gitea-db.yaml
   - netdata-role.yaml
+  - switchback.yaml

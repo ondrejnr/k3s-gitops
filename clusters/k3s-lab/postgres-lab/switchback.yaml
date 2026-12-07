@@ -1,0 +1,170 @@
+# k3s-cp is the main side of the lab and gcp-longhorn-test is the standby. A failover
+# therefore leaves the primary on the wrong node until somebody moves it back, and every
+# query from an application on k3s-cp then crosses WireGuard (~130 ms per round trip).
+# This CronJob puts the primary back once the old one is healthy and fully caught up.
+#
+# It only patches status.targetPrimary, which is exactly what `kubectl cnpg promote`
+# does; the operator performs the switchover itself.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: pg-switchback
+  namespace: postgres-lab
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: pg-switchback
+  namespace: postgres-lab
+rules:
+  - apiGroups:
+      - postgresql.cnpg.io
+    resources:
+      - clusters
+    verbs:
+      - get
+  - apiGroups:
+      - postgresql.cnpg.io
+    resources:
+      - clusters/status
+    verbs:
+      - get
+      - patch
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: pg-switchback
+  namespace: postgres-lab
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: pg-switchback
+subjects:
+  - kind: ServiceAccount
+    name: pg-switchback
+    namespace: postgres-lab
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: pg-switchback
+  namespace: postgres-lab
+spec:
+  schedule: "*/2 * * * *"
+  concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 90
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 2
+  jobTemplate:
+    spec:
+      backoffLimit: 0
+      activeDeadlineSeconds: 120
+      ttlSecondsAfterFinished: 600
+      template:
+        spec:
+          serviceAccountName: pg-switchback
+          restartPolicy: Never
+          # Runs next to the control plane, so it also works when the remote node is unreachable.
+          nodeSelector:
+            kubernetes.io/hostname: k3s-cp
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 65534
+            runAsGroup: 65534
+            seccompProfile:
+              type: RuntimeDefault
+          containers:
+            - name: switchback
+              image: alpine/k8s:1.37.3
+              imagePullPolicy: IfNotPresent
+              command:
+                - /bin/sh
+                - -c
+                - |
+                  set -eu
+                  NS=postgres-lab
+                  CL=pg-ha-lab
+                  WANT=pg-ha-lab-1
+
+                  field() {
+                    kubectl -n "$NS" get cluster "$CL" -o jsonpath="$1"
+                  }
+
+                  cur=$(field '{.status.currentPrimary}')
+                  tgt=$(field '{.status.targetPrimary}')
+                  phase=$(field '{.status.phase}')
+                  healthy=$(field '{.status.instancesStatus.healthy[*]}')
+
+                  if [ "$cur" = "$WANT" ]; then
+                    echo "primary is already $WANT, nothing to do"
+                    exit 0
+                  fi
+                  if [ "$cur" != "$tgt" ]; then
+                    echo "switchover or failover in progress ($cur -> $tgt), leaving it alone"
+                    exit 0
+                  fi
+                  if [ "$phase" != "Cluster in healthy state" ]; then
+                    echo "cluster phase is '$phase', waiting"
+                    exit 0
+                  fi
+                  for instance in $cur $WANT; do
+                    case " $healthy " in
+                      *" $instance "*) ;;
+                      *)
+                        echo "instance $instance is not healthy, waiting"
+                        exit 0
+                        ;;
+                    esac
+                  done
+
+                  # A switchover stops the current primary right away, so the target must already
+                  # have replayed everything. This also covers the minutes after a reboot, while
+                  # the returning instance is still catching up.
+                  ip=$(field "{.status.instancesReportedState.$cur.ip}")
+                  if [ -z "$ip" ]; then
+                    echo "no reported address for $cur, waiting"
+                    exit 0
+                  fi
+                  status=$(curl -sk -m 5 "https://$ip:8000/pg/status" || true)
+                  if [ -z "$status" ]; then
+                    echo "cannot read pg status from $cur ($ip), waiting"
+                    exit 0
+                  fi
+                  if [ "$(echo "$status" | jq -r '.isPrimary')" != "true" ]; then
+                    echo "$cur does not report itself as primary, waiting"
+                    exit 0
+                  fi
+                  lsn=$(echo "$status" | jq -r '.currentLsn')
+                  in_sync=$(echo "$status" | jq -r --arg want "$WANT" --arg lsn "$lsn" \
+                    '[.replicationInfo[]? | select(.applicationName == $want and .state == "streaming" and .replayLsn == $lsn)] | length')
+                  if [ "$in_sync" != "1" ]; then
+                    echo "$WANT is not streaming at $lsn yet, waiting"
+                    exit 0
+                  fi
+
+                  echo "switching the primary from $cur back to $WANT"
+                  kubectl -n "$NS" patch cluster "$CL" --subresource=status --type=merge -p \
+                    "{\"status\":{\"targetPrimary\":\"$WANT\",\"targetPrimaryTimestamp\":\"$(date -u +%Y-%m-%dT%H:%M:%S.000000Z)\",\"phaseReason\":\"Returning to the preferred instance $WANT\"}}"
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities:
+                  drop:
+                    - ALL
+              volumeMounts:
+                - name: tmp
+                  mountPath: /tmp
+              env:
+                - name: HOME
+                  value: /tmp
+              resources:
+                requests:
+                  cpu: 10m
+                  memory: 32Mi
+                limits:
+                  cpu: 100m
+                  memory: 96Mi
+          volumes:
+            - name: tmp
+              emptyDir: {}

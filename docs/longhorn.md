@@ -75,6 +75,30 @@ loses the API and controller needed for automatic failover; the GCP standby
 alone does not provide control-plane high availability. Longhorn replicas and
 PostgreSQL streaming replication do not replace the GCS backups.
 
+## Preferred primary
+
+`k3s-cp` is the main side of the lab: Traefik, Authentik, Headlamp, Flux and
+the Git server run there. CloudNativePG has no automatic failback, so after a
+failover the primary stays on `gcp-longhorn-test` and every query from those
+applications crosses WireGuard (~134 ms per statement, ~265 ms per commit).
+
+The `pg-switchback` CronJob in `postgres-lab` moves the primary back to
+`pg-ha-lab-1` every two minutes when all of these hold:
+
+- the cluster phase is `Cluster in healthy state` and both instances are in
+  `status.instancesStatus.healthy`,
+- no switchover or failover is already in progress,
+- `pg-ha-lab-1` streams from the current primary and has replayed exactly up
+  to the primary's current LSN, so the switchover costs nothing.
+
+It only patches `status.targetPrimary`, the same thing `kubectl cnpg promote`
+does; the operator performs the switchover. Expect a sub-second write pause.
+Gitea and the Actions runner are pinned to `k3s-cp` as well, because they write
+to PostgreSQL constantly.
+
+`gcp-longhorn-test` therefore keeps the standby, the Longhorn replica, and the
+monitoring and logging workloads.
+
 ## Web interface
 
 The Longhorn UI is available at `https://longhorn.k3s-lab.local/`. It has its
