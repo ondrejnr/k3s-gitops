@@ -69,7 +69,7 @@ spec:
     vmsingle:
       spec:
         retentionPeriod: 3d
-        # Keep the cache budget at its previous 384Mi limit's 60% while reserving room for the file cache.
+        # Keep the cache budget bounded while reserving room for queries and the file cache.
         extraArgs:
           memory.allowedBytes: 230MiB
         storage:
@@ -80,10 +80,10 @@ spec:
         resources:
           requests:
             cpu: 50m
-            memory: 384Mi
+            memory: 512Mi
           limits:
             cpu: "1"
-            memory: 640Mi
+            memory: 1Gi
 
     vmagent:
       spec:
