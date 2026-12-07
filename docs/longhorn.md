@@ -24,6 +24,31 @@ network connection fails, writes with synchronous commit wait until a standby
 is available again. Following promotion, writes likewise wait until another
 standby rejoins.
 
+The PostgreSQL volumes use the `longhorn-local` StorageClass: one replica
+next to the pod (`dataLocality: best-effort`). CNPG already keeps a
+synchronous copy on the other node, so a second Longhorn replica would only
+add another write over the WAN. With two Longhorn replicas each commit took
+400–600 ms and Gitea queries stalled for 7–30 s. With one local replica, a
+local fsync takes about 2–14 ms, and a synchronous commit takes about 130 ms
+(the WAN round trip to the standby).
+
+The `vmsingle-vmks` and `storage-loki-0` volumes were also reduced to one
+local replica in place, because losing metrics or log history is acceptable.
+Their charts still request the `longhorn` class, and changing the class of an
+existing PVC is not possible. If such a volume is recreated, it gets two
+replicas again. Reduce it by removing the remote replica first:
+
+```sh
+kubectl -n longhorn-system delete replicas.longhorn.io <remote-replica>
+kubectl -n longhorn-system patch volumes.longhorn.io <volume> --type merge \
+  -p '{"spec":{"numberOfReplicas":1,"dataLocality":"best-effort"}}'
+```
+
+The existing PostgreSQL volumes were changed the same way.
+`numberOfReplicas: 2` on the volume restores the second replica. Gitea, Grafana
+and runner volumes keep two replicas, because no application-level copy
+exists for them.
+
 The only Kubernetes control-plane runs on `k3s-cp`. Losing that node also
 loses the API and controller needed for automatic failover; the GCP standby
 alone does not provide control-plane high availability. Longhorn replicas and
