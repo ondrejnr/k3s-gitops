@@ -72,6 +72,9 @@ spec:
         # Keep the cache budget bounded while reserving room for queries and the file cache.
         extraArgs:
           memory.allowedBytes: 230MiB
+          # Longhorn replicates every fsync over the WAN (~150-250 ms); flushing
+          # in-memory parts every 30s instead of 5s cuts small parts and fsyncs.
+          inmemoryDataFlushInterval: 30s
         storage:
           storageClassName: longhorn
           resources:

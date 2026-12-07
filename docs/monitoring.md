@@ -125,7 +125,7 @@ Every reboot of `k3s-cp` makes CloudNativePG fail over, so expect `CNPGFailoverD
 
 ## Resources
 
-Requests and limits are set for every component in the chart values. Retention is 3 days. VictoriaMetrics requests 512Mi and has a 1Gi limit; its 230MiB internal cache budget leaves room for queries and the file cache. The previous 640Mi limit caused an OOM kill during slow concurrent queries; increasing the limit does not fix Longhorn WAN latency. Grafana has a 640Mi limit and `GOMEMLIMIT=200MiB` (without it the Go heap held about 270Mi), its probes allow a slow start, and `plugins.preinstall_disabled` stops it from downloading the bundled apps at start. Check the real use with `kubectl top pods -n monitoring` and the node headroom with `kubectl top nodes` before raising retention or adding targets.
+Requests and limits are set for every component in the chart values. Retention is 3 days. VictoriaMetrics requests 512Mi and has a 1Gi limit; its 230MiB internal cache budget leaves room for queries and the file cache. The previous 640Mi limit caused an OOM kill during slow concurrent queries; increasing the limit does not fix Longhorn WAN latency. `-inmemoryDataFlushInterval=30s` (default 5s) reduces the fsyncs that each wait for the WAN replica; an unclean shutdown can lose up to the last 30 seconds of samples. Grafana has a 640Mi limit and `GOMEMLIMIT=200MiB` (without it the Go heap held about 270Mi), its probes allow a slow start, and `plugins.preinstall_disabled` stops it from downloading the bundled apps at start. Check the real use with `kubectl top pods -n monitoring` and the node headroom with `kubectl top nodes` before raising retention or adding targets.
 
 ## Troubleshooting
 
