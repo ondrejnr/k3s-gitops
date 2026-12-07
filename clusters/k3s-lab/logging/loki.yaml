@@ -62,6 +62,9 @@ spec:
           value: 300MiB
     singleBinary:
       replicas: 1
+      # The 5 GiB volume has a single Longhorn replica on gcp-longhorn-test; see the vmsingle comment.
+      nodeSelector:
+        kubernetes.io/hostname: gcp-longhorn-test
       resources:
         requests:
           cpu: 50m
