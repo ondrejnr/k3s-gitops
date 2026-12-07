@@ -31,6 +31,15 @@ spec:
       limits:
         cpu: 250m
         memory: 256Mi
+    # The chart defaults to a 1s probe timeout with a 250m CPU limit. Under load the
+    # backend answered slower than 1s, kubelet killed it and the pod restarted about
+    # five times a day. A longer timeout and more tolerated failures stop that.
+    probes:
+      livenessProbe:
+        timeoutSeconds: 3
+        failureThreshold: 5
+      readinessProbe:
+        timeoutSeconds: 3
 ---
 apiVersion: traefik.io/v1alpha1
 kind: Middleware
