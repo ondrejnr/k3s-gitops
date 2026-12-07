@@ -49,6 +49,27 @@ The existing PostgreSQL volumes were changed the same way.
 and runner volumes keep two replicas, because no application-level copy
 exists for them.
 
+## Pod placement for single-replica volumes
+
+A Longhorn volume can only start on a node that holds one of its replicas.
+With a single replica, moving the pod to the other node forces Longhorn to
+copy the entire volume over WireGuard first. After a hard reboot the
+scheduler may pick the wrong node: `vmsingle-vmks` moved from `k3s-cp` to
+`gcp-longhorn-test` and spent 16 minutes copying 5 GiB, which delayed the
+whole recovery.
+
+Since a pod template cannot influence replica placement, keep the pod on the
+node that holds the replica with a `nodeSelector` (or `nodeAffinity`):
+
+- `vmsingle-vmks` and `loki-0`: pinned to `gcp-longhorn-test` in the
+  monitoring and logging HelmReleases.
+- `pg-ha-lab-1` on `k3s-cp` and `pg-ha-lab-2` on `gcp-longhorn-test`: CNPG
+  already spreads the instances and keeps the pod next to its volume; the
+  instance names make the assignment stable.
+
+When you replace the disk or move a volume to another node, update the pin in
+the same change, otherwise the pod stays `Pending`.
+
 The only Kubernetes control-plane runs on `k3s-cp`. Losing that node also
 loses the API and controller needed for automatic failover; the GCP standby
 alone does not provide control-plane high availability. Longhorn replicas and
