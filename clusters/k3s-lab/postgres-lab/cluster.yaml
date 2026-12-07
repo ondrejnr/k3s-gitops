@@ -47,4 +47,4 @@ spec:
       memory: 256Mi
   storage:
     size: 2Gi
-    storageClass: longhorn
+    storageClass: longhorn-local
