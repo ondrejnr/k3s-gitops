@@ -13,6 +13,9 @@ SOPS-encrypted in Git. The proxy uses an encrypted copy of the lab IP
 certificate; update that copy whenever the original `automation/lab-tls`
 certificate is rotated.
 
+The API startup probe allows ten minutes for initial database migrations on the
+two-vCPU worker. Tightening it can restart the API before migration completes.
+
 The database and object storage are independent of HCP Terraform. No existing
 workspaces or state have been migrated. Do not apply an existing Terraform
 configuration against a new empty state: wait for HCP to recover and plan a

@@ -44,6 +44,8 @@ spec:
         enabled: false
     api:
       loadSampleData: false
+      startupProbe:
+        failureThreshold: 120
       nodeSelector:
         kubernetes.io/hostname: gcp-longhorn-test
       resources:
@@ -159,6 +161,25 @@ spec:
   postRenderers:
     - kustomize:
         patches:
+          - target:
+              kind: Deployment
+              name: terrakube-api
+            patch: |
+              apiVersion: apps/v1
+              kind: Deployment
+              metadata:
+                name: terrakube-api
+              spec:
+                template:
+                  spec:
+                    containers:
+                      - name: terrakube-api
+                        startupProbe:
+                          timeoutSeconds: 3
+                        readinessProbe:
+                          timeoutSeconds: 3
+                        livenessProbe:
+                          timeoutSeconds: 3
           - target:
               kind: Deployment
               name: terrakube-openldap
