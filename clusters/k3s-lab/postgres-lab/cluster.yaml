@@ -28,10 +28,9 @@ spec:
   imageName: ghcr.io/cloudnative-pg/postgresql:18.7-system-trixie
   instances: 2
   postgresql:
-    synchronous:
-      method: any
-      number: 1
-      dataDurability: required
+    parameters:
+      wal_sender_timeout: "15s"
+      wal_receiver_timeout: "15s"
   probes:
     liveness:
       timeoutSeconds: 15

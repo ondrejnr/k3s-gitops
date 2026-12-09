@@ -26,6 +26,13 @@ rules:
   - apiGroups:
       - postgresql.cnpg.io
     resources:
+      - backups
+    verbs:
+      - get
+      - list
+  - apiGroups:
+      - postgresql.cnpg.io
+    resources:
       - clusters/status
     verbs:
       - get
@@ -51,9 +58,9 @@ metadata:
   name: pg-switchback
   namespace: postgres-lab
 spec:
-  schedule: "*/2 * * * *"
+  schedule: "*/15 * * * *"
   concurrencyPolicy: Forbid
-  startingDeadlineSeconds: 90
+  startingDeadlineSeconds: 300
   successfulJobsHistoryLimit: 1
   failedJobsHistoryLimit: 2
   jobTemplate:
@@ -106,6 +113,10 @@ spec:
                   fi
                   if [ "$phase" != "Cluster in healthy state" ]; then
                     echo "cluster phase is '$phase', waiting"
+                    exit 0
+                  fi
+                  if kubectl -n "$NS" get backups.postgresql.cnpg.io -o jsonpath='{range .items[*]}{.status.phase}{"\n"}{end}' | grep -qE '^(started|running)$'; then
+                    echo "backup in progress, skipping switchover"
                     exit 0
                   fi
                   for instance in $cur $WANT; do

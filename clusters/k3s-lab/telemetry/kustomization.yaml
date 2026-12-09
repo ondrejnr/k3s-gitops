@@ -5,3 +5,4 @@ resources:
   - helmrepository-bitnami.yaml
   - helmrelease-redis.yaml
   - deployment.yaml
+  - networkpolicy.yaml
