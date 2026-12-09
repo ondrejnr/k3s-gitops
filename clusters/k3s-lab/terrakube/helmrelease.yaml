@@ -1,0 +1,181 @@
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: terrakube
+  namespace: terrakube
+spec:
+  interval: 30m
+  timeout: 15m
+  chart:
+    spec:
+      chart: terrakube
+      version: 4.7.20
+      sourceRef:
+        kind: HelmRepository
+        name: terrakube
+        namespace: terrakube
+  valuesFrom:
+    - kind: Secret
+      name: terrakube-values
+      valuesKey: values.yaml
+  values:
+    enableIPv6: false
+    security:
+      useOpenLDAP: true
+      existingSecret: true
+      adminGroup: TERRAKUBE_ADMIN
+      dexClientId: terrakube-lab
+      dexClientScope: "openid profile email groups"
+    ingress:
+      useTls: true
+      ui:
+        enabled: false
+        domain: 192.168.93.10
+        port: 30443
+      api:
+        enabled: false
+        domain: 192.168.93.10
+        port: 30444
+      registry:
+        enabled: false
+        domain: 192.168.93.10
+        port: 30445
+      dex:
+        enabled: false
+    api:
+      loadSampleData: false
+      nodeSelector:
+        kubernetes.io/hostname: gcp-longhorn-test
+      resources:
+        requests:
+          cpu: 100m
+          memory: 512Mi
+        limits:
+          cpu: "1"
+          memory: 1Gi
+    executor:
+      nodeSelector:
+        kubernetes.io/hostname: gcp-longhorn-test
+      resources:
+        requests:
+          cpu: 50m
+          memory: 256Mi
+        limits:
+          cpu: "1"
+          memory: 1Gi
+    registry:
+      nodeSelector:
+        kubernetes.io/hostname: gcp-longhorn-test
+      env:
+        - name: AzBuilderRegistry
+          value: https://192.168.93.10:30445
+      resources:
+        requests:
+          cpu: 50m
+          memory: 256Mi
+        limits:
+          cpu: 500m
+          memory: 768Mi
+    ui:
+      nodeSelector:
+        kubernetes.io/hostname: gcp-longhorn-test
+      resources:
+        requests:
+          cpu: 10m
+          memory: 32Mi
+        limits:
+          cpu: 200m
+          memory: 128Mi
+    openldap:
+      version: 2.6.10-debian-12-r4
+      nodeSelector:
+        kubernetes.io/hostname: gcp-longhorn-test
+    dex:
+      nodeSelector:
+        kubernetes.io/hostname: gcp-longhorn-test
+      resources:
+        requests:
+          cpu: 10m
+          memory: 64Mi
+        limits:
+          cpu: 200m
+          memory: 256Mi
+      config:
+        issuer: https://192.168.93.10:30444/dex
+        storage:
+          type: memory
+        web:
+          http: 0.0.0.0:5556
+          allowedOrigins:
+            - https://192.168.93.10:30443
+        oauth2:
+          responseTypes: ["code"]
+          skipApprovalScreen: true
+        staticClients:
+          - id: terrakube-lab
+            name: Terrakube
+            public: true
+            redirectURIs:
+              - https://192.168.93.10:30443
+              - http://localhost:10000/login
+              - http://localhost:10001/login
+    postgresql:
+      primary:
+        nodeSelector:
+          kubernetes.io/hostname: gcp-longhorn-test
+        persistence:
+          storageClass: longhorn-local
+          size: 2Gi
+        resources:
+          requests:
+            cpu: 50m
+            memory: 128Mi
+          limits:
+            cpu: 500m
+            memory: 512Mi
+    minio:
+      nodeSelector:
+        kubernetes.io/hostname: gcp-longhorn-test
+      persistence:
+        storageClass: longhorn-local
+        size: 5Gi
+      resources:
+        requests:
+          cpu: 50m
+          memory: 256Mi
+        limits:
+          cpu: 500m
+          memory: 768Mi
+    valkey:
+      nodeSelector:
+        kubernetes.io/hostname: gcp-longhorn-test
+      resources:
+        requests:
+          cpu: 10m
+          memory: 64Mi
+        limits:
+          cpu: 200m
+          memory: 256Mi
+  postRenderers:
+    - kustomize:
+        patches:
+          - target:
+              kind: Deployment
+              name: terrakube-openldap
+            patch: |
+              apiVersion: apps/v1
+              kind: Deployment
+              metadata:
+                name: terrakube-openldap
+              spec:
+                template:
+                  spec:
+                    containers:
+                      - name: terrakube-openldap
+                        resources:
+                          requests:
+                            cpu: 10m
+                            memory: 64Mi
+                          limits:
+                            cpu: 200m
+                            memory: 256Mi
