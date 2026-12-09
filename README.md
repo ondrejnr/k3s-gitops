@@ -15,6 +15,7 @@ GitOps configuration for a three-node K3s lab on VMware Workstation. Flux CD app
 | Headlamp | `https://192.168.93.10/headlamp/` |
 | Grafana | `https://192.168.93.10/grafana/` |
 | Semaphore | `https://192.168.93.10/ansible` |
+| Terrakube | `https://192.168.93.10:30443` |
 | Demo app | `http://192.168.93.10/demo` |
 | PR previews | `http://192.168.93.10/preview/mr-<number>/` |
 
@@ -44,4 +45,5 @@ GitOps configuration for a three-node K3s lab on VMware Workstation. Flux CD app
 - [docs/centos10-rebuild.md](docs/centos10-rebuild.md): rebuild the lab nodes and the cluster
 - [docs/vmware-ephemeral-k3s.md](docs/vmware-ephemeral-k3s.md): disposable VMware K3s test
 - [docs/terraform.md](docs/terraform.md): Terraform for objects outside the cluster, run from Gitea Actions
+- [docs/terrakube.md](docs/terrakube.md): local Terraform UI and its independent state
 - [docs/backup-vm.md](docs/backup-vm.md): GCS backup configuration and the retired Garage migration source

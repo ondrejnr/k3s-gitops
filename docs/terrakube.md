@@ -1,0 +1,26 @@
+# Terrakube lab
+
+Terrakube provides a separate Terraform UI at `https://192.168.93.10:30443`.
+Its API and registry use ports 30444 and 30445. The workstation must trust the
+existing K3s Lab Local Root CA. The HTTPS proxy runs on `k3s-cp` and restricts
+access to the lab LAN and cluster pod network. The Terrakube components and
+their single-replica Longhorn volumes run on `gcp-longhorn-test`.
+
+Sign in as `admin@k3s-lab.local`; the generated password is stored outside Git
+in `secrets\terrakube-admin-password.txt`. This is a separate Dex/OpenLDAP lab
+account, not Authentik SSO. LDAP, signing, database and storage credentials are
+SOPS-encrypted in Git. The proxy uses an encrypted copy of the lab IP
+certificate; update that copy whenever the original `automation/lab-tls`
+certificate is rotated.
+
+The database and object storage are independent of HCP Terraform. No existing
+workspaces or state have been migrated. Do not apply an existing Terraform
+configuration against a new empty state: wait for HCP to recover and plan a
+verified state migration. The `longhorn-local` volumes have one replica and
+are not backups. Configure and test independent backups before storing
+important state in Terrakube.
+
+The chart uses the vendor's legacy Bitnami images for its bundled database,
+object storage and LDAP. This setup is for a trusted lab, not a production
+deployment. The executor can execute Terraform provider code with any
+credentials supplied to its workspace; grant access only to trusted users.

@@ -1,0 +1,139 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: terrakube-proxy
+  namespace: terrakube
+data:
+  nginx.conf: |
+    worker_processes 1;
+    error_log /dev/stderr warn;
+    pid /tmp/nginx.pid;
+    events { worker_connections 512; }
+    http {
+      access_log /dev/stdout;
+      client_body_temp_path /tmp/client;
+      proxy_temp_path /tmp/proxy;
+      ssl_certificate /tls/tls.crt;
+      ssl_certificate_key /tls/tls.key;
+      ssl_protocols TLSv1.2 TLSv1.3;
+      client_max_body_size 100m;
+      server {
+        listen 8443 ssl;
+        allow 192.168.93.0/24;
+        allow 10.42.0.0/16;
+        deny all;
+        location / {
+          proxy_set_header Host $host;
+          proxy_set_header X-Forwarded-Proto https;
+          proxy_pass http://terrakube-ui-service:8080;
+        }
+      }
+      server {
+        listen 8444 ssl;
+        allow 192.168.93.0/24;
+        allow 10.42.0.0/16;
+        deny all;
+        location /dex/ {
+          proxy_set_header Host $http_host;
+          proxy_set_header X-Forwarded-Proto https;
+          proxy_pass http://terrakube-dex:5556;
+        }
+        location / {
+          proxy_set_header Host $http_host;
+          proxy_set_header X-Forwarded-Proto https;
+          proxy_pass http://terrakube-api-service:8080;
+        }
+      }
+      server {
+        listen 8445 ssl;
+        allow 192.168.93.0/24;
+        allow 10.42.0.0/16;
+        deny all;
+        location / {
+          proxy_set_header Host $http_host;
+          proxy_set_header X-Forwarded-Proto https;
+          proxy_pass http://terrakube-registry-service:8075;
+        }
+      }
+    }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: terrakube-proxy
+  namespace: terrakube
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: terrakube-proxy
+  template:
+    metadata:
+      labels:
+        app: terrakube-proxy
+    spec:
+      automountServiceAccountToken: false
+      nodeSelector:
+        kubernetes.io/hostname: k3s-cp
+      containers:
+        - name: nginx
+          image: nginx:1.27.5-alpine
+          ports:
+            - name: ui
+              containerPort: 8443
+            - name: api
+              containerPort: 8444
+            - name: registry
+              containerPort: 8445
+          resources:
+            requests:
+              cpu: 10m
+              memory: 32Mi
+            limits:
+              cpu: 200m
+              memory: 128Mi
+          readinessProbe:
+            tcpSocket:
+              port: ui
+          livenessProbe:
+            tcpSocket:
+              port: ui
+          volumeMounts:
+            - name: config
+              mountPath: /etc/nginx/nginx.conf
+              subPath: nginx.conf
+              readOnly: true
+            - name: tls
+              mountPath: /tls
+              readOnly: true
+      volumes:
+        - name: config
+          configMap:
+            name: terrakube-proxy
+        - name: tls
+          secret:
+            secretName: terrakube-tls
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: terrakube-proxy
+  namespace: terrakube
+spec:
+  type: NodePort
+  externalTrafficPolicy: Local
+  selector:
+    app: terrakube-proxy
+  ports:
+    - name: ui
+      port: 8443
+      targetPort: ui
+      nodePort: 30443
+    - name: api
+      port: 8444
+      targetPort: api
+      nodePort: 30444
+    - name: registry
+      port: 8445
+      targetPort: registry
+      nodePort: 30445
