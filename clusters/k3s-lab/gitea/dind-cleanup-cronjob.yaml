@@ -1,0 +1,39 @@
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: dind-docker-cleanup
+  namespace: gitea
+  labels:
+    app.kubernetes.io/managed-by: flux
+spec:
+  schedule: "0 */6 * * *"
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 1
+  jobTemplate:
+    spec:
+      backoffLimit: 1
+      template:
+        spec:
+          restartPolicy: Never
+          hostPID: true
+          nodeSelector:
+            kubernetes.io/hostname: k3s-cp
+          containers:
+            - name: cleanup
+              image: alpine:3.21
+              securityContext:
+                privileged: true
+              command:
+                - /bin/sh
+                - -ec
+                - |
+                  PID=$(pgrep -x dockerd | head -1)
+                  if [ -z "$PID" ]; then
+                    echo "dockerd not found on this node, nothing to clean"
+                    exit 0
+                  fi
+                  echo "cleaning dind docker (pid $PID)"
+                  /proc/$PID/root/usr/local/bin/docker \
+                    -H unix:///proc/$PID/root/var/run/docker.sock \
+                    system prune -af --filter "until=48h"
