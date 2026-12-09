@@ -6,3 +6,4 @@ resources:
   - ingress.yaml
   - gitea-longhorn-pvc.yaml
   - gitea-runner-longhorn-pvc.yaml
+  - dind-cleanup-cronjob.yaml
