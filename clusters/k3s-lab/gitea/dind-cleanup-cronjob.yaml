@@ -34,6 +34,8 @@ spec:
                     exit 0
                   fi
                   echo "cleaning dind docker (pid $PID)"
+                  # removes stopped containers, unused images and build cache;
+                  # never touches images/containers in active use
                   /proc/$PID/root/usr/local/bin/docker \
                     -H unix:///proc/$PID/root/var/run/docker.sock \
-                    system prune -af --filter "until=48h"
+                    system prune -af
