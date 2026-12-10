@@ -16,7 +16,7 @@ Metrics, dashboards and alerts for the lab run in the `monitoring` namespace. Fl
 | --- | --- | --- |
 | VictoriaMetrics operator | Turns the `VM*` custom resources into deployments and scrape configuration | `k3s-cp` |
 | vmagent | Scrapes all targets every 60 s and adds the label `cluster="k3s-lab"` | `k3s-cp` |
-| vmsingle | Time series database, 3 days retention, 5Gi Longhorn volume | `gcp-longhorn-test` |
+| vmsingle | Time series database, 3 days retention, 5Gi Longhorn volume | Pinned to `k3s-cp` |
 | vmalert | Evaluates the alert and recording rules every 30 s | `k3s-cp` |
 | Alertmanager | Groups and routes alerts | `k3s-cp` |
 | Grafana | Dashboards, Explore, alert view; 1Gi Longhorn volume | `k3s-cp` |
@@ -25,11 +25,15 @@ Metrics, dashboards and alerts for the lab run in the `monitoring` namespace. Fl
 
 Logs are collected separately: see [logging.md](logging.md).
 
-Grafana and kube-state-metrics are pinned to `k3s-cp`, near the API server.
-VictoriaMetrics and Loki remain on `gcp-longhorn-test` with their
-single-replica volumes, so dashboard queries still cross WireGuard. The k3s
-process alone grows to about 1 GB, and Grafana needs about 480Mi; check both
-VM and Windows host memory before adding components.
+Grafana, kube-state-metrics and VictoriaMetrics are pinned to `k3s-cp`.
+Loki remains on `gcp-longhorn-test` with its single-replica volume, so log
+queries still cross WireGuard. The k3s process alone grows to about 1 GB, and
+Grafana needs about 480Mi; check both VM and Windows host memory before adding
+components.
+
+VictoriaMetrics has a single local Longhorn replica. A one-time snapshot backup
+was uploaded to the GCS backup bucket on 2026-12-10 and restored into an
+isolated test instance; it is not a recurring backup.
 
 Scrapes run every 60 s instead of the chart default 30 s to halve the load on the API server and on the kubelets, which are part of the k3s process. The kubelet chart has a separate interval override: `kubelet.vmScrape.spec.interval` explicitly sets 60 s for `/metrics`, `/metrics/cadvisor` and `/metrics/probes`; vmagent's global interval alone does not override its 30 s default. Alert rules still evaluate every 30 s, so the reaction time to a firing condition grows by at most one scrape interval.
 

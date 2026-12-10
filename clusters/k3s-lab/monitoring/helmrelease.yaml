@@ -69,16 +69,13 @@ spec:
     vmsingle:
       spec:
         retentionPeriod: 3d
-        # The 5 GiB volume has a single Longhorn replica on gcp-longhorn-test. Without this pin the
-        # scheduler can move the pod to k3s-cp during a restart, and Longhorn then copies the whole
-        # volume over WireGuard (about 15 minutes with heavy IO on the worker).
+        # Keep the database next to its single Longhorn replica and local Grafana.
         nodeSelector:
-          kubernetes.io/hostname: gcp-longhorn-test
+          kubernetes.io/hostname: k3s-cp
         # Keep the cache budget bounded while reserving room for queries and the file cache.
         extraArgs:
           memory.allowedBytes: 230MiB
-          # Longhorn replicates every fsync over the WAN (~150-250 ms); flushing
-          # in-memory parts every 30s instead of 5s cuts small parts and fsyncs.
+          # Flushing in-memory parts every 30s instead of 5s cuts small parts and fsyncs.
           inmemoryDataFlushInterval: 30s
         storage:
           storageClassName: longhorn

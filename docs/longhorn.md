@@ -18,19 +18,18 @@ each disk, plus metadata and snapshot overhead.
 ## PostgreSQL replication
 
 CloudNativePG runs two PostgreSQL instances on different nodes, each with its
-own 2 GiB Longhorn volume. PostgreSQL uses synchronous streaming replication
-and requires one standby to acknowledge commits. If the standby or the
-network connection fails, writes with synchronous commit wait until a standby
-is available again. Following promotion, writes likewise wait until another
-standby rejoins.
+own 2 GiB Longhorn volume. Streaming replication is asynchronous: commits do
+not wait for the remote standby. A primary failure can therefore lose writes
+that have not reached the standby. Monitor replication lag and keep the GCS
+backups and WAL archive working.
 
 The PostgreSQL volumes use the `longhorn-local` StorageClass: one replica
-next to the pod (`dataLocality: best-effort`). CNPG already keeps a
-synchronous copy on the other node, so a second Longhorn replica would only
+next to the pod (`dataLocality: best-effort`). CNPG keeps an asynchronous
+copy on the other node, so a second Longhorn replica would
 add another write over the WAN. With two Longhorn replicas each commit took
 400–600 ms and Gitea queries stalled for 7–30 s. With one local replica, a
-local fsync takes about 2–14 ms, and a synchronous commit takes about 130 ms
-(the WAN round trip to the standby).
+local fsync takes about 2–14 ms. Commits no longer wait for a synchronous
+acknowledgement over the WAN.
 
 The `vmsingle-vmks` and `storage-loki-0` volumes were also reduced to one
 local replica in place, because losing metrics or log history is acceptable.
@@ -51,18 +50,17 @@ exists for them.
 
 ## Pod placement for single-replica volumes
 
-A Longhorn volume can only start on a node that holds one of its replicas.
-With a single replica, moving the pod to the other node forces Longhorn to
-copy the entire volume over WireGuard first. After a hard reboot the
-scheduler may pick the wrong node: `vmsingle-vmks` moved from `k3s-cp` to
-`gcp-longhorn-test` and spent 16 minutes copying 5 GiB, which delayed the
-whole recovery.
+A Longhorn volume can attach to a node without a local replica, but its I/O
+then crosses WireGuard. With best-effort data locality, Longhorn may also
+rebuild a replica on the new node. After a hard reboot the scheduler picked
+the other node for `vmsingle-vmks`, and copying its 5 GiB volume delayed
+recovery by 16 minutes.
 
 Since a pod template cannot influence replica placement, keep the pod on the
 node that holds the replica with a `nodeSelector` (or `nodeAffinity`):
 
-- `vmsingle-vmks` and `loki-0`: pinned to `gcp-longhorn-test` in the
-  monitoring and logging HelmReleases.
+- `vmsingle-vmks`: pinned to `k3s-cp`; `loki-0`: pinned to
+  `gcp-longhorn-test` in their respective HelmReleases.
 - `pg-ha-lab-1` on `k3s-cp` and `pg-ha-lab-2` on `gcp-longhorn-test`: CNPG
   already spreads the instances and keeps the pod next to its volume; the
   instance names make the assignment stable.
@@ -79,25 +77,26 @@ PostgreSQL streaming replication do not replace the GCS backups.
 
 `k3s-cp` is the main side of the lab: Traefik, Authentik, Headlamp, Flux and
 the Git server run there. CloudNativePG has no automatic failback, so after a
-failover the primary stays on `gcp-longhorn-test` and every query from those
-applications crosses WireGuard (~134 ms per statement, ~265 ms per commit).
+failover the primary stays on `gcp-longhorn-test` and queries from those
+applications cross WireGuard, adding WAN latency.
 
 The `pg-switchback` CronJob in `postgres-lab` moves the primary back to
-`pg-ha-lab-1` every two minutes when all of these hold:
+`pg-ha-lab-1` every 15 minutes when all of these hold:
 
 - the cluster phase is `Cluster in healthy state` and both instances are in
   `status.instancesStatus.healthy`,
 - no switchover or failover is already in progress,
+- no CNPG backup is in the `started` or `running` phase,
 - `pg-ha-lab-1` streams from the current primary and has replayed exactly up
-  to the primary's current LSN, so the switchover costs nothing.
+  to the primary's current LSN, so there is no observed replication lag.
 
 It only patches `status.targetPrimary`, the same thing `kubectl cnpg promote`
 does; the operator performs the switchover. Expect a sub-second write pause.
 Gitea and the Actions runner are pinned to `k3s-cp` as well, because they write
 to PostgreSQL constantly.
 
-`gcp-longhorn-test` therefore keeps the standby, the Longhorn replica, and the
-monitoring and logging workloads.
+`gcp-longhorn-test` therefore keeps the standby, remote Longhorn replicas for
+volumes that use them, and the logging workload.
 
 ## Web interface
 
