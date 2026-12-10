@@ -30,12 +30,31 @@ state-upload and configuration-upload URLs; the chart's domain alone omits it.
 Increment the API's `state-hostname-version` pod annotation when changing that
 post-rendered value so its environment is reloaded.
 
-The database and object storage are independent of HCP Terraform. No existing
-workspaces or state have been migrated. Do not apply an existing Terraform
-configuration against a new empty state: wait for HCP to recover and plan a
-verified state migration. The `longhorn-local` volumes have one replica and
-are not backups. Configure and test independent backups before storing
-important state in Terrakube.
+The database and object storage are independent of HCP Terraform. The
+`lab-gitops` and `lab-gcp-iam` workspaces contain reconstructed state imported
+from the live resources, not the inaccessible original HCP state. Verify plans
+before applying changes. The `longhorn-local` volumes have one replica and are
+not backups. The local backup described below is not sufficient protection for
+important state.
+
+## Backups
+
+`terrakube-backup` runs daily at 02:35 UTC and stores a PostgreSQL dump and
+all MinIO objects in one archive on a retained `local-path` volume on
+`k3s-cp`, separate from the GCP worker. It verifies checksums before publishing
+the archive and retains 14 days of successful snapshots. The manifest inside
+the archive maps the hashed object filenames back to their original MinIO keys.
+The archive can contain credentials and Terraform state; restrict access to
+the volume and namespace. Restore pods mounting the volume must use UID 26 and
+SELinux level `s0:c751,c752`, matching the backup job.
+
+The job fails if the MinIO object list or ETags change during the backup.
+This detects some concurrent writes but does **not** make PostgreSQL and MinIO
+an atomic snapshot: avoid Terrakube jobs and state writes during the scheduled
+backup. Restore and verify both services together while Terrakube is stopped.
+The retained volume is still a single local copy, not an offsite backup; loss
+of `k3s-cp` can destroy it. Monitor CronJob failures and free disk space.
+The `local-path` requested size is not a filesystem quota.
 
 The chart uses the vendor's legacy Bitnami images for its bundled database,
 object storage and LDAP. This setup is for a trusted lab, not a production
