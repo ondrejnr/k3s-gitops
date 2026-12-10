@@ -35,6 +35,8 @@ spec:
     parent:
       hostname: postgres-monitor
       dnsPolicy: ClusterFirst
+      nodeSelector:
+        kubernetes.io/hostname: k3s-cp
       claiming:
         enabled: false
       resources:

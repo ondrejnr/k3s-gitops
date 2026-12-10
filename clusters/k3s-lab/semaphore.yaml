@@ -22,6 +22,8 @@ spec:
         app: semaphore
     spec:
       automountServiceAccountToken: false
+      nodeSelector:
+        kubernetes.io/hostname: k3s-cp
       securityContext:
         runAsNonRoot: true
         runAsUser: 1001

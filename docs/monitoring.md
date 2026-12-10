@@ -92,7 +92,8 @@ do not use Netdata Cloud sign-in. It uses the existing Authentik forward-auth pr
 origin, shared with Headlamp, and the same `labops-sso-admins` access policy;
 Netdata is not embedded in Headlamp. Keep it on the isolated lab network.
 
-The single Netdata agent monitors the primary and standby PostgreSQL services
+The single Netdata agent runs on `k3s-cp`, next to the preferred primary, and
+monitors the primary and standby PostgreSQL services
 with a dedicated `pg_monitor` role. Both connections verify the CNPG server
 certificate against its CA. The agent uses Kubernetes DNS and retries initial
 collector discovery if a database service is temporarily unavailable.
