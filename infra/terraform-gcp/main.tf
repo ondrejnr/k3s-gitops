@@ -1,5 +1,6 @@
 terraform {
   cloud {
+    hostname     = "192.168.93.10:30444"
     organization = "testnr"
     workspaces {
       name = "lab-gcp-iam"
