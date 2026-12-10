@@ -25,11 +25,9 @@ Metrics, dashboards and alerts for the lab run in the `monitoring` namespace. Fl
 
 Logs are collected separately: see [logging.md](logging.md).
 
-Grafana, kube-state-metrics and VictoriaMetrics are pinned to `k3s-cp`.
-Loki remains on `gcp-longhorn-test` with its single-replica volume, so log
-queries still cross WireGuard. The k3s process alone grows to about 1 GB, and
-Grafana needs about 480Mi; check both VM and Windows host memory before adding
-components.
+Grafana, kube-state-metrics, VictoriaMetrics and Loki are pinned to `k3s-cp`.
+The k3s process alone grows to about 1 GB, and Grafana needs about 480Mi;
+check both VM and Windows host memory before adding components.
 
 VictoriaMetrics has a single local Longhorn replica. A one-time snapshot backup
 was uploaded to the GCS backup bucket on 2026-12-10 and restored into an
@@ -134,7 +132,7 @@ Every reboot of `k3s-cp` makes CloudNativePG fail over, so expect `CNPGFailoverD
 
 ## Resources
 
-Requests and limits are set for every component in the chart values. Retention is 3 days. VictoriaMetrics requests 512Mi and has a 1Gi limit; its 230MiB internal cache budget leaves room for queries and the file cache. The previous 640Mi limit caused an OOM kill during slow concurrent queries; increasing the limit does not fix Longhorn WAN latency. `-inmemoryDataFlushInterval=30s` (default 5s) reduces the fsyncs that each wait for the WAN replica; an unclean shutdown can lose up to the last 30 seconds of samples. Grafana has a 640Mi limit and `GOMEMLIMIT=200MiB` (without it the Go heap held about 270Mi), its probes allow a slow start, and `plugins.preinstall_disabled` stops it from downloading the bundled apps at start. Check the real use with `kubectl top pods -n monitoring` and the node headroom with `kubectl top nodes` before raising retention or adding targets.
+Requests and limits are set for every component in the chart values. Retention is 3 days. VictoriaMetrics requests 512Mi and has a 1Gi limit; its 230MiB internal cache budget leaves room for queries and the file cache. The previous 640Mi limit caused an OOM kill during slow concurrent queries; increasing the limit does not fix Longhorn WAN latency. `-inmemoryDataFlushInterval=30s` (default 5s) reduces fsync frequency; an unclean shutdown can lose up to the last 30 seconds of samples. Grafana has a 640Mi limit and `GOMEMLIMIT=200MiB` (without it the Go heap held about 270Mi), its probes allow a slow start, and `plugins.preinstall_disabled` stops it from downloading the bundled apps at start. Check the real use with `kubectl top pods -n monitoring` and the node headroom with `kubectl top nodes` before raising retention or adding targets.
 
 ## Troubleshooting
 
