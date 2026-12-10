@@ -14,18 +14,23 @@ Metrics, dashboards and alerts for the lab run in the `monitoring` namespace. Fl
 
 | Component | Role | Placement |
 | --- | --- | --- |
-| VictoriaMetrics operator | Turns the `VM*` custom resources into deployments and scrape configuration | `k3s-cp` |
-| vmagent | Scrapes all targets every 60 s and adds the label `cluster="k3s-lab"` | `k3s-cp` |
+| VictoriaMetrics operator | Turns the `VM*` custom resources into deployments and scrape configuration | `gcp-longhorn-test` |
+| vmagent | Scrapes all targets every 60 s and adds the label `cluster="k3s-lab"` | `gcp-longhorn-test` |
 | vmsingle | Time series database, 3 days retention, 5Gi Longhorn volume | Pinned to `k3s-cp` |
-| vmalert | Evaluates the alert and recording rules every 30 s | `k3s-cp` |
-| Alertmanager | Groups and routes alerts | `k3s-cp` |
+| vmalert | Evaluates the alert and recording rules every 30 s | `gcp-longhorn-test` |
+| Alertmanager | Groups and routes alerts | `gcp-longhorn-test` |
 | Grafana | Dashboards, Explore, alert view; 1Gi Longhorn volume | `k3s-cp` |
-| kube-state-metrics | Kubernetes object state (pods, deployments, PVCs) | Pinned to `k3s-cp` |
+| kube-state-metrics | Kubernetes object state (pods, deployments, PVCs) | Pinned to `gcp-longhorn-test` |
 | node-exporter | Node CPU, memory, disk and network (DaemonSet, host port 9100) | Both nodes |
 
 Logs are collected separately: see [logging.md](logging.md).
 
-Grafana, kube-state-metrics, VictoriaMetrics and Loki are pinned to `k3s-cp`.
+The collecting side of the pipeline (operator, vmagent, vmalert, Alertmanager,
+kube-state-metrics) runs on `gcp-longhorn-test` so the control-plane node keeps
+its CPU for the interactive services; its query and alert traffic crosses the
+WireGuard link, which adds latency to Grafana's Alerting views (dashboards are
+unaffected). The parts a user waits on stay on `k3s-cp`: Grafana and the
+vmsingle database it queries, plus Loki.
 The k3s process alone grows to about 1 GB, and Grafana needs about 480Mi;
 check both VM and Windows host memory before adding components.
 

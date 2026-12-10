@@ -22,7 +22,7 @@ spec:
     spec:
       automountServiceAccountToken: false
       nodeSelector:
-        kubernetes.io/hostname: k3s-cp
+        kubernetes.io/hostname: gcp-longhorn-test
       imagePullSecrets:
         - name: gitea-registry
       securityContext:
@@ -129,7 +129,7 @@ spec:
     spec:
       automountServiceAccountToken: false
       nodeSelector:
-        kubernetes.io/hostname: k3s-cp
+        kubernetes.io/hostname: gcp-longhorn-test
       imagePullSecrets:
         - name: gitea-registry
       securityContext:
@@ -208,7 +208,7 @@ spec:
     spec:
       automountServiceAccountToken: false
       nodeSelector:
-        kubernetes.io/hostname: k3s-cp
+        kubernetes.io/hostname: gcp-longhorn-test
       imagePullSecrets:
         - name: gitea-registry
       securityContext:
