@@ -61,10 +61,10 @@ spec:
       resources:
         requests:
           cpu: 50m
-          memory: 256Mi
+          memory: 512Mi
         limits:
           cpu: "1"
-          memory: 1Gi
+          memory: 1536Mi
     registry:
       nodeSelector:
         kubernetes.io/hostname: gcp-longhorn-test
