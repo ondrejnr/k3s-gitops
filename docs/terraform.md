@@ -36,8 +36,11 @@ Both live as repository Actions secrets. Gitea rejects secret names that start w
 
 `.gitea/workflows/terraform.yml`:
 
-- every pull request runs `terraform plan`, which is read-only and prints the diff into the job log,
-- `apply` runs **only** on a manual dispatch (Actions → `terraform` → Run workflow), so merging a pull request cannot change anything by itself.
+- During the Terrakube migration, pull requests validate both configurations
+  without connecting to a state backend.
+- The previous HCP plan and manual apply are disabled to prevent concurrent
+  management when HCP becomes available again. Do not apply either configuration
+  until the replacement state and executor have been verified.
 
 The job downloads the Terraform binary because the runner image does not ship one.
 
