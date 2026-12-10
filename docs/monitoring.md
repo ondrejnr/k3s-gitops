@@ -16,16 +16,20 @@ Metrics, dashboards and alerts for the lab run in the `monitoring` namespace. Fl
 | --- | --- | --- |
 | VictoriaMetrics operator | Turns the `VM*` custom resources into deployments and scrape configuration | `k3s-cp` |
 | vmagent | Scrapes all targets every 60 s and adds the label `cluster="k3s-lab"` | `k3s-cp` |
-| vmsingle | Time series database, 3 days retention, 5Gi `local-path` volume | `k3s-cp` |
+| vmsingle | Time series database, 3 days retention, 5Gi Longhorn volume | `gcp-longhorn-test` |
 | vmalert | Evaluates the alert and recording rules every 30 s | `k3s-cp` |
 | Alertmanager | Groups and routes alerts | `k3s-cp` |
-| Grafana | Dashboards, Explore, alert view; 1Gi `local-path` volume | `k3s-cp` |
-| kube-state-metrics | Kubernetes object state (pods, deployments, PVCs) | `k3s-cp` |
-| node-exporter | Node CPU, memory, disk and network (DaemonSet, host port 9100) | `k3s-cp` |
+| Grafana | Dashboards, Explore, alert view; 1Gi Longhorn volume | `k3s-cp` |
+| kube-state-metrics | Kubernetes object state (pods, deployments, PVCs) | Pinned to `k3s-cp` |
+| node-exporter | Node CPU, memory, disk and network (DaemonSet, host port 9100) | Both nodes |
 
 Logs are collected separately: see [logging.md](logging.md).
 
-The cluster runs on the single node `k3s-cp` (10 GB RAM), so the chart values set no placement. Placement was the hardest part of this stack on the former three-node lab with 8 GB of VM memory spread over 3.5, 2 and 2.5 GB nodes: every node sat near its memory limit, and the components were shuffled between the nodes until the workers thrashed on their page cache (see [runbooks.md](runbooks.md#nodes)). The k3s process alone grows to about 1 GB (API server, controller manager, scheduler and the SQLite datastore), and Grafana needs about 480Mi, so check the node headroom before adding components.
+Grafana and kube-state-metrics are pinned to `k3s-cp`, near the API server.
+VictoriaMetrics and Loki remain on `gcp-longhorn-test` with their
+single-replica volumes, so dashboard queries still cross WireGuard. The k3s
+process alone grows to about 1 GB, and Grafana needs about 480Mi; check both
+VM and Windows host memory before adding components.
 
 Scrapes run every 60 s instead of the chart default 30 s to halve the load on the API server and on the kubelets, which are part of the k3s process. The kubelet chart has a separate interval override: `kubelet.vmScrape.spec.interval` explicitly sets 60 s for `/metrics`, `/metrics/cadvisor` and `/metrics/probes`; vmagent's global interval alone does not override its 30 s default. Alert rules still evaluate every 30 s, so the reaction time to a firing condition grows by at most one scrape interval.
 
