@@ -27,7 +27,7 @@ spec:
       enabled: false
     master:
       nodeSelector:
-        kubernetes.io/hostname: k3s-cp
+        kubernetes.io/hostname: gcp-longhorn-test
       persistence:
         enabled: false
       resources:

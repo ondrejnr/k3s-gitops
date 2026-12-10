@@ -39,6 +39,9 @@ spec:
             maxLines: 1000
 
     victoria-metrics-operator:
+      # Reconciles VM CRs through the API server over WireGuard; no page depends on it.
+      nodeSelector:
+        kubernetes.io/hostname: gcp-longhorn-test
       resources:
         requests:
           cpu: 20m
@@ -92,6 +95,10 @@ spec:
 
     vmagent:
       spec:
+        # Collection only: the scraping pipeline moves to the worker so the
+        # control-plane node keeps its CPU for the interactive services.
+        nodeSelector:
+          kubernetes.io/hostname: gcp-longhorn-test
         # 60s halves the scrape work on the API server and kubelets compared with the default 30s.
         scrapeInterval: 60s
         externalLabels:
@@ -106,6 +113,10 @@ spec:
 
     vmalert:
       spec:
+        # Alert evaluation only; it queries vmsingle over WireGuard, which does
+        # not touch any user-facing page.
+        nodeSelector:
+          kubernetes.io/hostname: gcp-longhorn-test
         evaluationInterval: 30s
         resources:
           requests:
@@ -119,6 +130,9 @@ spec:
     # and are visible in Grafana (Alerting, Alertmanager data source).
     alertmanager:
       spec:
+        # Receives alerts from vmalert, which now runs on the same node.
+        nodeSelector:
+          kubernetes.io/hostname: gcp-longhorn-test
         resources:
           requests:
             cpu: 10m
@@ -258,9 +272,10 @@ spec:
           memory: 64Mi
 
     kube-state-metrics:
+      # Watches the API server only; Grafana and vmsingle keep their queries local.
       nodeSelector:
         kubernetes.io/os: linux
-        kubernetes.io/hostname: k3s-cp
+        kubernetes.io/hostname: gcp-longhorn-test
       resources:
         requests:
           cpu: 10m
