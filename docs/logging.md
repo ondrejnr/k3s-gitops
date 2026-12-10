@@ -12,14 +12,23 @@ Container logs of every pod in the cluster are stored in Loki and visible in Gra
 
 | Component | Role | Placement |
 | --- | --- | --- |
-| Loki (`SingleBinary`) | Stores logs for 3 days in a 5Gi `local-path` volume; no object store, no caches, no gateway, no rules sidecar (no ConfigMap has the `loki_rule` label) | `k3s-cp` |
+| Loki (`SingleBinary`) | Stores logs for 3 days in a 5Gi Longhorn volume; no object store, no caches, no gateway, no rules sidecar (no ConfigMap has the `loki_rule` label) | `k3s-cp` |
 | Alloy | One Deployment that tails the logs of every pod through the Kubernetes API and reads the node journal, pushing both to Loki | prefers `k3s-cp`; 50m/128Mi requests and 500m/256Mi limits |
 
 Alloy tails the logs with `loki.source.kubernetes`, which reads them through the API server. Reading `/var/log/pods` from a DaemonSet on each node would keep the log text off the control plane, but the container cannot open that directory here: the nodes run SELinux in enforcing mode and Alloy does not run as root. A DaemonSet without the volume permission tailed nothing, so the API-based collection is the working choice for this lab. If you switch to file reading, run Alloy as root with the `container_logreader_t` SELinux type.
 
-Loki also stays off the control plane: its chunks are written to the same disk that holds the k3s SQLite datastore, and the volume is pinned to the node of the first start. Moving Loki to another node needs a new volume, so delete the StatefulSet and the PVC (`kubectl -n logging delete statefulset loki`, `kubectl -n logging delete pvc storage-loki-0`) and let Flux recreate them.
+Loki uses a single local Longhorn replica and is pinned to `k3s-cp` to avoid
+synchronous WAN writes. Moving it requires a healthy replica at the destination
+and a matching node selector; do not delete its PVC to move it. See
+[longhorn.md](longhorn.md#pod-placement-for-single-replica-volumes).
 
-Loki labels each stream with `namespace`, `pod`, `container`, `node` and, when the pod template sets `app.kubernetes.io/name`, `app`. `loki.source.kubernetes` keeps only labels without the `__` prefix, so the configuration copies them from the discovery labels in a `discovery.relabel`; without it the streams carry only `job` and `instance`. Retention is 72h (limit 384Mi, `GOMEMLIMIT` 300MiB) and the compactor deletes older chunks by itself. The `singleBinary.persistence` volume is deleted with the StatefulSet by the chart's default policy; the logs of the last 3 days survive pod and node restarts, not a `kubectl delete` of the release.
+A one-time snapshot of Loki's filesystem was copied to
+`gs://k3s-lab-backups-907165679331/migration-backups/loki/20261210-0801/loki.tar.gz`
+and restored into an isolated Loki instance. Three historical queries matched
+production. This is not a recurring backup, and the single replica does not
+protect log history against a disk failure.
+
+Loki labels each stream with `namespace`, `pod`, `container`, `node` and, when the pod template sets `app.kubernetes.io/name`, `app`. `loki.source.kubernetes` keeps only labels without the `__` prefix, so the configuration copies them from the discovery labels in a `discovery.relabel`; without it the streams carry only `job` and `instance`. Retention is 72h (limit 384Mi, `GOMEMLIMIT` 300MiB) and the compactor deletes older chunks by itself. The configured PVC retention policy retains the volume when the StatefulSet is scaled or deleted; it does not protect against explicit PVC deletion or disk failure.
 
 ## Node journal
 

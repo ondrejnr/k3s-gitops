@@ -35,15 +35,17 @@ The `vmsingle-vmks` and `storage-loki-0` volumes were also reduced to one
 local replica in place, because losing metrics or log history is acceptable.
 Their charts still request the `longhorn` class, and changing the class of an
 existing PVC is not possible. If such a volume is recreated, it gets two
-replicas again. Reduce it by removing the remote replica first:
+replicas again. Before reducing the replica count, verify that the engine is
+attached to `k3s-cp`, a healthy local replica exists, and all replicas are
+`RW`. With `dataLocality: best-effort`, Longhorn prefers retaining the local
+replica. After the change, verify that the remaining replica is healthy and
+local; do not delete replicas blindly:
 
 ```sh
-kubectl -n longhorn-system delete replicas.longhorn.io <remote-replica>
 kubectl -n longhorn-system patch volumes.longhorn.io <volume> --type merge \
-  -p '{"spec":{"numberOfReplicas":1,"dataLocality":"best-effort"}}'
+  -p '{"spec":{"numberOfReplicas":1}}'
 ```
 
-The existing PostgreSQL volumes were changed the same way.
 `numberOfReplicas: 2` on the volume restores the second replica. Gitea, Grafana
 and runner volumes keep two replicas, because no application-level copy
 exists for them.
@@ -59,8 +61,8 @@ recovery by 16 minutes.
 Since a pod template cannot influence replica placement, keep the pod on the
 node that holds the replica with a `nodeSelector` (or `nodeAffinity`):
 
-- `vmsingle-vmks`: pinned to `k3s-cp`; `loki-0`: pinned to
-  `gcp-longhorn-test` in their respective HelmReleases.
+- `vmsingle-vmks` and `loki-0`: pinned to `k3s-cp` in their respective
+  HelmReleases.
 - `pg-ha-lab-1` on `k3s-cp` and `pg-ha-lab-2` on `gcp-longhorn-test`: CNPG
   already spreads the instances and keeps the pod next to its volume; the
   instance names make the assignment stable.
@@ -95,8 +97,8 @@ does; the operator performs the switchover. Expect a sub-second write pause.
 Gitea and the Actions runner are pinned to `k3s-cp` as well, because they write
 to PostgreSQL constantly.
 
-`gcp-longhorn-test` therefore keeps the standby, remote Longhorn replicas for
-volumes that use them, and the logging workload.
+`gcp-longhorn-test` therefore keeps the standby and remote Longhorn replicas
+for volumes that use them.
 
 ## Web interface
 
