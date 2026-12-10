@@ -29,6 +29,9 @@ The API's `TerrakubeHostname` includes port 30444 so it generates reachable
 state-upload and configuration-upload URLs; the chart's domain alone omits it.
 Increment the API's `state-hostname-version` pod annotation when changing that
 post-rendered value so its environment is reloaded.
+The executor combines its system CA bundle with the lab CA at startup and
+sets `SSL_CERT_FILE`, allowing Terraform providers to verify both lab and
+public endpoints. Restart the executor after rotating the lab CA.
 
 The database and object storage are independent of HCP Terraform. The
 `lab-gitops` and `lab-gcp-iam` workspaces contain reconstructed state imported

@@ -197,6 +197,55 @@ spec:
                 TerrakubeHostname: "192.168.93.10:30444"
           - target:
               kind: Deployment
+              name: terrakube-executor
+            patch: |
+              apiVersion: apps/v1
+              kind: Deployment
+              metadata:
+                name: terrakube-executor
+              spec:
+                template:
+                  spec:
+                    initContainers:
+                      - name: executor-ca-bundle
+                        image: azbuilder/executor:2.34.3
+                        command:
+                          - /bin/sh
+                          - -ec
+                          - cat /etc/ssl/certs/ca-certificates.crt /lab-ca/lab.pem > /combined-ca/ca-certificates.crt
+                        securityContext:
+                          allowPrivilegeEscalation: false
+                          capabilities:
+                            drop: ["ALL"]
+                          seccompProfile:
+                            type: RuntimeDefault
+                        resources:
+                          requests:
+                            cpu: 10m
+                            memory: 32Mi
+                          limits:
+                            cpu: 100m
+                            memory: 128Mi
+                        volumeMounts:
+                          - name: ca-certs
+                            mountPath: /lab-ca
+                            readOnly: true
+                          - name: executor-ca-bundle
+                            mountPath: /combined-ca
+                    containers:
+                      - name: terrakube-executor
+                        env:
+                          - name: SSL_CERT_FILE
+                            value: /etc/terrakube/ca/ca-certificates.crt
+                        volumeMounts:
+                          - name: executor-ca-bundle
+                            mountPath: /etc/terrakube/ca
+                            readOnly: true
+                    volumes:
+                      - name: executor-ca-bundle
+                        emptyDir: {}
+          - target:
+              kind: Deployment
               name: terrakube-dex
             patch: |
               apiVersion: apps/v1
