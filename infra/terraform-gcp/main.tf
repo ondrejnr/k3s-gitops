@@ -24,3 +24,8 @@ resource "google_storage_bucket_iam_member" "cnpg_backup_bucket_viewer" {
   role   = "roles/storage.bucketViewer"
   member = "serviceAccount:cnpg-backup-writer@tough-cider-288916.iam.gserviceaccount.com"
 }
+
+output "backup_bucket_name" {
+  description = "Bucket whose backup viewer membership is managed by this workspace."
+  value       = google_storage_bucket_iam_member.cnpg_backup_bucket_viewer.bucket
+}
