@@ -17,6 +17,9 @@ The user's `labops_oidc_subject` attribute remains `labops-admin`. The `Lab SSO 
 - **Longhorn** opens at `https://longhorn.k3s-lab.local/` through its own forward-auth provider and application, restricted to `labops-sso-admins`. It is independent of Headlamp and has storage-administration privileges. See [longhorn.md](longhorn.md) for DNS and TLS trust.
 - **Grafana** shows a **Sign in with Authentik** button at `/grafana/login`. Members of `labops-sso-admins` get the Grafana `Admin` role (from the `groups` claim of the stable profile mapping); the Grafana login is the `labops-admin` subject. The local `admin` form login remains as break-glass. Grafana validates the Authentik certificate with the `lab-ca` ConfigMap. See [monitoring.md](monitoring.md).
 - **Flux Web UI** opens at `/` (the lab origin root) and authenticates directly with Authentik OIDC. The operator serves its SPA and API from absolute `/assets` and `/api/v1` paths, so it cannot be mounted under a `/flux` prefix; the root Ingress rule is a catch-all behind the more specific application paths. The `labops-sso-admins` group is granted a dedicated role for Flux reconcile/suspend/resume/download and workload restart actions, with read access limited to Flux resources, workloads, pods, and events; it does not grant access to Kubernetes Secrets. Actions use Flux Operator's fine-grained authorization mode. The operator trusts Authentik through the public lab root CA in its `flux-operator-oidc-ca` ConfigMap.
+- **Terraform** opens Terrakube through its single Authentik application. Dex
+  bridges Authentik OIDC and forwards the `labops-sso-admins` group to
+  Terrakube; the local LDAP connector is disabled. See [terrakube.md](terrakube.md).
 
 Signing in directly at `https://192.168.93.10/auth/` opens the Authentik application dashboard. The blueprint sets an explicit launch URL for each tile, because Authentik otherwise derives it from the redirect URI origin, `https://192.168.93.10`, which is the shared application origin:
 
@@ -26,6 +29,7 @@ Signing in directly at `https://192.168.93.10/auth/` opens the Authentik applica
 - Gitea opens `/git/user/oauth2/authentik`.
 - Grafana opens `/grafana/`.
 - Flux Web UI opens `/`.
+- Terraform opens `https://192.168.93.10:30443/`.
 
 The Headlamp and Longhorn proxy providers use single-application forward-auth mode for their respective origins. `/outpost.goauthentik.io/` routes to the embedded outpost on each origin for the sign-in callback and must not use the authentication middleware itself. Set the embedded outpost's `authentik_host` to the public `https://192.168.93.10/auth/` URL: this version uses that setting for browser authorization redirects, even when `authentik_host_browser` is also set. The `headlamp-tls` Secret in `kube-system` and `flux-web-tls` in `flux-system` are encrypted copies of the existing lab certificate, and the `lab-tls` copy in `automation` serves the Semaphore ingress; the `headlamp-tls` copy also backs the Traefik default certificate through the `kube-system` TLSStore. Rotate all copies together. Longhorn has a separate certificate and CA. No extra outpost deployment is needed.
 

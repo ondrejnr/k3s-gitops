@@ -5,6 +5,8 @@ authentik:
   existingSecret:
     secretName: authentik-config
 blueprints:
+  configMaps:
+    - authentik-terrakube-blueprint
   secrets:
     - authentik-blueprints
     - authentik-flux-web-blueprint
@@ -33,6 +35,8 @@ global:
         name: authentik-app-clients
     - secretRef:
         name: authentik-flux-web-client
+    - secretRef:
+        name: authentik-terrakube-client
 postgresql:
   enabled: false
 server:
