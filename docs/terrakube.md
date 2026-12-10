@@ -27,6 +27,8 @@ two-vCPU worker. Tightening it can restart the API before migration completes.
 Its 1536 MiB memory limit also gives the buildpack enough JVM heap to start.
 The API's `TerrakubeHostname` includes port 30444 so it generates reachable
 state-upload and configuration-upload URLs; the chart's domain alone omits it.
+Increment the API's `state-hostname-version` pod annotation when changing that
+post-rendered value so its environment is reloaded.
 
 The database and object storage are independent of HCP Terraform. No existing
 workspaces or state have been migrated. Do not apply an existing Terraform
