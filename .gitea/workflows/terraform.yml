@@ -40,3 +40,8 @@ jobs:
         run: |
           terraform -chdir=infra/terraform-gcp init -backend=false -input=false -no-color
           terraform -chdir=infra/terraform-gcp validate -no-color
+
+      - name: Validate exercise configuration
+        run: |
+          terraform -chdir=infra/terraform-cvicenie init -backend=false -input=false -no-color
+          terraform -chdir=infra/terraform-cvicenie validate -no-color
