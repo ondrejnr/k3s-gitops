@@ -5,6 +5,8 @@ resources:
   - helmrelease.yaml
   - proxy.yaml
   - backup.yaml
+  - gcp-iam-agent.yaml
+  - gcp-dispatch
 configMapGenerator:
   - name: terrakube-backup-script
     namespace: terrakube
