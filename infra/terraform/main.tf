@@ -70,3 +70,8 @@ resource "gitea_repository" "second" {
   allow_manual_merge          = false
   autodetect_manual_merge     = false
 }
+
+output "second_repo_url" {
+  value       = gitea_repository.second.html_url
+  description = "Odkaz na druhy repozitar v Gitei"
+}
