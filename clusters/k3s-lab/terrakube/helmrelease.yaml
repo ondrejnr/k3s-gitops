@@ -191,6 +191,25 @@ spec:
         patches:
           - target:
               kind: Deployment
+              name: terrakube-dex
+            patch: |
+              apiVersion: apps/v1
+              kind: Deployment
+              metadata:
+                name: terrakube-dex
+              spec:
+                template:
+                  spec:
+                    containers:
+                      - name: dex
+                        startupProbe:
+                          httpGet:
+                            path: /healthz/ready
+                            port: telemetry
+                          periodSeconds: 5
+                          failureThreshold: 60
+          - target:
+              kind: Deployment
               name: terrakube-api
             patch: |
               apiVersion: apps/v1
