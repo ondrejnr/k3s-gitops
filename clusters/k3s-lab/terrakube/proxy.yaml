@@ -21,6 +21,7 @@ data:
         listen 8443 ssl;
         allow 192.168.93.0/24;
         allow 10.42.0.0/16;
+        allow 10.77.0.1;
         deny all;
         location / {
           proxy_set_header Host $host;
@@ -32,6 +33,7 @@ data:
         listen 8444 ssl;
         allow 192.168.93.0/24;
         allow 10.42.0.0/16;
+        allow 10.77.0.1;
         deny all;
         location /dex/ {
           proxy_set_header Host $http_host;
@@ -48,6 +50,7 @@ data:
         listen 8445 ssl;
         allow 192.168.93.0/24;
         allow 10.42.0.0/16;
+        allow 10.77.0.1;
         deny all;
         location / {
           proxy_set_header Host $http_host;
@@ -69,6 +72,8 @@ spec:
       app: terrakube-proxy
   template:
     metadata:
+      annotations:
+        terrakube.k3s-lab.local/proxy-config-version: "2"
       labels:
         app: terrakube-proxy
     spec:
