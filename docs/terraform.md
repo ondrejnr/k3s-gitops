@@ -62,7 +62,9 @@ Two private repositories in the `ondrej-group` organization: `terraform-demo` an
 
 ## Gotchas
 
-- The lab certificate is self-signed, so the provider uses `insecure = true`. A real environment would pass a CA instead.
+- The Gitea provider verifies TLS. Local operators must trust the lab CA or set
+  `SSL_CERT_FILE` to `clusters/k3s-lab/authentik-ca.crt`; the Terrakube
+  executor includes the lab CA in its trust bundle.
 - One workspace per module. Sharing a workspace makes one module plan the destruction of the other module's objects.
 - Terraform must not manage anything that Flux reconciles from `clusters/`. Add new external objects to `infra/terraform/main.tf` instead of a Kustomization.
 - `gitea_org` and `gitea_team` **do not work with Gitea 28** and provider v0.16.0: the provider reads an organization through `/organizations/{id}` and `/admin/orgs/{name}`, and Gitea 28 answers both with 404, so `terraform plan` reports `gitea_org.lab has been deleted` and wants to create a duplicate. `gitea_team` additionally shows a permanent diff on `permission` (`"none" -> "write"`) because Gitea reports the unit map instead of the old field. Repositories are unaffected. Create organizations and teams in the Gitea UI until the provider catches up.

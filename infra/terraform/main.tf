@@ -23,8 +23,6 @@ terraform {
 provider "gitea" {
   base_url = "https://192.168.93.10/git"
   token    = var.gitea_token
-  # Lab ma self-signed certifikat, preto insecure. V produkcii by tu bolo CA.
-  insecure = true
 }
 
 # Token sa NIKDY nepise do kodu - ide z TF_VAR_gitea_token.
