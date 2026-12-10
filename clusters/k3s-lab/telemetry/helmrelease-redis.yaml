@@ -26,6 +26,8 @@ spec:
     networkPolicy:
       enabled: false
     master:
+      nodeSelector:
+        kubernetes.io/hostname: k3s-cp
       persistence:
         enabled: false
       resources:
