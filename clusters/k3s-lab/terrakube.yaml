@@ -6,6 +6,7 @@ metadata:
 spec:
   dependsOn:
     - name: secrets
+    - name: authentik
   interval: 10m
   path: ./clusters/k3s-lab/terrakube
   prune: true

@@ -23,7 +23,7 @@ spec:
     security:
       useOpenLDAP: true
       existingSecret: true
-      adminGroup: TERRAKUBE_ADMIN
+      adminGroup: labops-sso-admins
       dexClientId: terrakube-lab
       dexClientScope: "openid profile email groups"
     ingress:
@@ -95,6 +95,17 @@ spec:
     dex:
       nodeSelector:
         kubernetes.io/hostname: gcp-longhorn-test
+      envFrom:
+        - secretRef:
+            name: authentik-terrakube-client
+      volumes:
+        - name: authentik-ca
+          secret:
+            secretName: terrakube-ca-secrets
+      volumeMounts:
+        - name: authentik-ca
+          mountPath: /etc/authentik-ca
+          readOnly: true
       resources:
         requests:
           cpu: 10m
@@ -113,6 +124,23 @@ spec:
         oauth2:
           responseTypes: ["code"]
           skipApprovalScreen: true
+        connectors:
+          - type: oidc
+            id: authentik
+            name: Authentik
+            config:
+              issuer: https://192.168.93.10/auth/application/o/terrakube/
+              clientID: $AUTHENTIK_TERRAKUBE_CLIENT_ID
+              clientSecret: $AUTHENTIK_TERRAKUBE_CLIENT_SECRET
+              redirectURI: https://192.168.93.10:30444/dex/callback
+              rootCAs:
+                - /etc/authentik-ca/lab.pem
+              scopes:
+                - profile
+                - email
+              insecureEnableGroups: true
+              allowedGroups:
+                - labops-sso-admins
         staticClients:
           - id: terrakube-lab
             name: Terrakube
