@@ -1,14 +1,13 @@
 # Terrakube GCP IAM identity
 
-The `lab-gcp-iam` workspace is **not yet configured for remote execution**.
-The dedicated identity and agent have been tested independently. The gateway
-manifests below are intended to route this workspace to the agent; a successful
-remote Terrakube job must still be verified before treating the migration as
-complete.
+The `lab-gcp-iam` workspace runs remotely from `main` through the dedicated
+identity and agent below. A remote plan, an approval-gated apply changing only
+a Terraform output, and a subsequent clean plan were verified. The full bucket
+IAM policy was unchanged by that apply.
 
 The Kubernetes service account is `terrakube/terrakube-gcp-iam-agent`, with
 UID `ba9289d8-a776-4ba6-8824-b45ae1521d19`. Its manifest is managed by the
-Terrakube Flux kustomization once these changes are committed and reconciled.
+Terrakube Flux kustomization.
 Deleting and recreating it changes the UID and breaks federation.
 
 The GCP project is `tough-cider-288916` (number `907165679331`):
@@ -47,7 +46,8 @@ agent; other requests go to the shared executor. NetworkPolicies limit gateway
 ingress to API pods and agent ingress to gateway pods. These policies require
 an enforcing CNI. The gateway forwards Terrakube's authorization header and
 does not log request bodies or tokens. Unit tests cover routing and malformed
-requests; end-to-end dispatch must also be verified after deployment. The
+requests. Actual Gitea and GCP jobs were observed on their respective
+executors; the shared executor was unable to reach the GCP agent. The
 version-pinned [validator](https://github.com/terrakube-io/terrakube/blob/2.34.3/api/src/main/java/io/terrakube/api/plugin/scheduler/job/tcl/executor/persistent/AgentUrlValidator.java)
 and [dispatcher](https://github.com/terrakube-io/terrakube/blob/2.34.3/api/src/main/java/io/terrakube/api/plugin/scheduler/job/tcl/executor/persistent/PersistentExecutorService.java)
 show the distinction between an agent URL and the operator-configured default.
@@ -57,17 +57,16 @@ denied a second pod. The shared executor's default service account could not
 create pods, pod exec sessions, or service-account tokens, read Secrets, or
 patch Deployments in the namespace. The Terrakube API service account could
 not create Jobs.
-The workspace had no project or agent and its only organization team was
+At the initial audit the workspace had no project or agent and its only organization team was
 `labops-sso-admins`, with plan, approve and manage permissions. Workspace
-execution mode was local; branch and approval-permission restrictions were
-both disabled. Workspace
-permissions are additive: re-audit them before attaching an identity. A user
+permissions are additive: re-audit them when access changes. A user
 who can run arbitrary configuration in the trusted workspace can use its
 credentials even during plan; approval before apply does not prevent that.
 
-Configure a plan, explicit human approval, and apply workflow; the workspace's
-permission setting alone does not insert an approval step. Verify the remote
-plan before any apply.
+The workspace is VCS-backed and restricts apply to `main`. Its default
+template includes an approval step, and `requireApproveToApply` is enabled;
+that permission setting alone does not insert an approval step into other
+templates. Review the plan before approving any apply.
 
 ## Cleanup
 
