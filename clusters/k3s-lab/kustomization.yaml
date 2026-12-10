@@ -30,6 +30,7 @@ resources:
   - flux-system
   - secrets.yaml
   - coredns.yaml
+  - event-pruner.yaml
   - traefik.yaml
   - headlamp.yaml
   - demo.yaml

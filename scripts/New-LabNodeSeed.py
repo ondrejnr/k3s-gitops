@@ -67,6 +67,11 @@ def main() -> None:
     }
     if args.role == "server":
         k3s_config["tls-san"] = [args.server_ip]
+        # Expire Kubernetes events after 10 minutes so Headlamp's Events page
+        # does not fill with stale entries (clusters/k3s-lab/event-pruner.yaml
+        # prunes them as well, because the apiserver TTL garbage collector does
+        # not run reliably with the kine/SQLite datastore).
+        k3s_config["kube-apiserver-arg"] = ['"event-ttl=10m"']
     else:
         k3s_config["server"] = f"https://{args.server_ip}:6443"
     config_yaml = "".join(f"{key}: {json.dumps(value)}\n" for key, value in k3s_config.items())
