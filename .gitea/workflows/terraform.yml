@@ -1,10 +1,9 @@
 name: terraform
 # Terraform spravuje veci MIMO klastra (Gitea). Aplikacie v klastri spravuje Flux.
-# Pri PR sa spusti "plan" (nic nemeni) a vysledok je v logu.
-# "apply" sa spusti LEN pri rucnom spusteni: Actions -> terraform -> Run workflow.
+# HCP state is being retired. Validate without contacting a backend;
+# do not plan or apply against either backend until migration is verified.
 on:
   pull_request:
-  workflow_dispatch:
 
 env:
   TF_IN_AUTOMATION: "1"
@@ -32,38 +31,12 @@ jobs:
           echo "$HOME/bin" >> "$GITHUB_PATH"
           "$HOME/bin/terraform" version
 
-      - name: Terraform init
-        env:
-          TF_TOKEN_app_terraform_io: ${{ secrets.TF_API_TOKEN }}
-          TF_VAR_gitea_token: ${{ secrets.TF_GITEA_TOKEN }}
+      - name: Validate Gitea configuration
         run: |
-          for attempt in 1 2 3; do
-            if terraform -chdir=infra/terraform init -input=false -no-color; then
-              break
-            fi
-            if [ "$attempt" -eq 3 ]; then
-              exit 1
-            fi
-            echo "Terraform init failed on attempt $attempt; retrying in 10 seconds"
-            sleep 10
-          done
+          terraform -chdir=infra/terraform init -backend=false -input=false -no-color
+          terraform -chdir=infra/terraform validate -no-color
 
       - name: Validate GCP IAM configuration
         run: |
           terraform -chdir=infra/terraform-gcp init -backend=false -input=false -no-color
           terraform -chdir=infra/terraform-gcp validate -no-color
-
-      - name: Terraform plan
-        env:
-          TF_TOKEN_app_terraform_io: ${{ secrets.TF_API_TOKEN }}
-          TF_VAR_gitea_token: ${{ secrets.TF_GITEA_TOKEN }}
-        run: |
-          terraform -chdir=infra/terraform plan -input=false -no-color -out=tfplan
-          terraform -chdir=infra/terraform show -no-color tfplan | tail -40
-
-      - name: Terraform apply
-        if: github.event_name == 'workflow_dispatch'
-        env:
-          TF_TOKEN_app_terraform_io: ${{ secrets.TF_API_TOKEN }}
-          TF_VAR_gitea_token: ${{ secrets.TF_GITEA_TOKEN }}
-        run: terraform -chdir=infra/terraform apply -input=false -no-color -auto-approve

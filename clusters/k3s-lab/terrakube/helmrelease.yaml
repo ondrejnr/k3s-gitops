@@ -186,6 +186,16 @@ spec:
     - kustomize:
         patches:
           - target:
+              kind: ConfigMap
+              name: terrakube-api-config
+            patch: |
+              apiVersion: v1
+              kind: ConfigMap
+              metadata:
+                name: terrakube-api-config
+              data:
+                TerrakubeHostname: "192.168.93.10:30444"
+          - target:
               kind: Deployment
               name: terrakube-dex
             patch: |
@@ -214,6 +224,9 @@ spec:
                 name: terrakube-api
               spec:
                 template:
+                  metadata:
+                    annotations:
+                      terrakube.k3s-lab.local/state-hostname-version: "1"
                   spec:
                     containers:
                       - name: terrakube-api
