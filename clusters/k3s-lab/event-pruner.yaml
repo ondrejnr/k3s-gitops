@@ -1,0 +1,136 @@
+# kube-apiserver's built-in event TTL garbage collector does not run reliably
+# with the kine/SQLite datastore this lab uses, so old events accumulate forever
+# and Headlamp's Events page fills with stale entries. This CronJob deletes
+# events older than 10 minutes (matching event-ttl=10m on the control plane)
+# every two minutes. Deleting core v1 Events also removes the mirrored
+# events.k8s.io objects.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: event-pruner
+  namespace: kube-system
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: event-pruner
+rules:
+  - apiGroups: [""]
+    resources: ["events"]
+    verbs: ["list", "watch", "delete"]
+  - apiGroups: ["events.k8s.io"]
+    resources: ["events"]
+    verbs: ["list", "watch", "delete"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: event-pruner
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: event-pruner
+subjects:
+  - kind: ServiceAccount
+    name: event-pruner
+    namespace: kube-system
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: event-pruner-script
+  namespace: kube-system
+data:
+  prune.py: |
+    import datetime
+    import json
+    import ssl
+    import urllib.request
+
+    BASE = "https://kubernetes.default.svc"
+    TOKEN = "/var/run/secrets/kubernetes.io/serviceaccount/token"
+    CA = "/var/run/secrets/kubernetes.io/serviceaccount/ca.crt"
+    MAX_AGE = datetime.timedelta(minutes=10)
+
+    ctx = ssl.create_default_context(cafile=CA)
+    token = open(TOKEN, encoding="ascii").read().strip()
+    headers = {"Authorization": "Bearer " + token}
+
+    def call(method, path):
+        req = urllib.request.Request(BASE + path, method=method, headers=headers)
+        with urllib.request.urlopen(req, context=ctx, timeout=30) as resp:
+            body = resp.read()
+            return json.loads(body) if body else None
+
+    def parse(ts):
+        return datetime.datetime.strptime(ts, "%Y-%m-%dT%H:%M:%SZ").replace(
+            tzinfo=datetime.timezone.utc
+        )
+
+    now = datetime.datetime.now(datetime.timezone.utc)
+    cutoff = now - MAX_AGE
+    events = call("GET", "/api/v1/events") or {}
+    deleted = 0
+    for event in events.get("items", []):
+        md = event["metadata"]
+        created = md.get("creationTimestamp")
+        if not created:
+            continue
+        if parse(created) < cutoff:
+            call(
+                "DELETE",
+                "/api/v1/namespaces/%s/events/%s" % (md["namespace"], md["name"]),
+            )
+            deleted += 1
+    print("event-pruner: deleted %d events older than %s" % (deleted, MAX_AGE))
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: event-pruner
+  namespace: kube-system
+  labels:
+    app: event-pruner
+spec:
+  schedule: "*/2 * * * *"
+  concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 120
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 2
+  jobTemplate:
+    spec:
+      backoffLimit: 2
+      ttlSecondsAfterFinished: 300
+      template:
+        spec:
+          serviceAccountName: event-pruner
+          restartPolicy: Never
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 65534
+            runAsGroup: 65534
+            seccompProfile:
+              type: RuntimeDefault
+          containers:
+            - name: pruner
+              image: python:3.13-alpine
+              command: ["python3", "/script/prune.py"]
+              securityContext:
+                allowPrivilegeEscalation: false
+                capabilities:
+                  drop: ["ALL"]
+              resources:
+                requests:
+                  cpu: 10m
+                  memory: 32Mi
+                limits:
+                  cpu: 100m
+                  memory: 64Mi
+              volumeMounts:
+                - name: script
+                  mountPath: /script
+                  readOnly: true
+          volumes:
+            - name: script
+              configMap:
+                name: event-pruner-script

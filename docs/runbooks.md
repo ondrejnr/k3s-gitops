@@ -98,6 +98,10 @@ CoreDNS runs with two replicas (`kubectl -n kube-system scale deploy coredns --r
 
 External DNS uses `1.1.1.1` and `8.8.8.8`, configured by `clusters/k3s-lab/coredns/coredns-custom.yaml` through K3s's supported `coredns-custom` override. The node's previous upstream (`192.168.93.2`) timed out from pods. Test from inside the cluster with a short-lived BusyBox pod and `nslookup example.com`.
 
+### Event retention (Headlamp)
+
+Kubernetes events have no "resolved" state; they only expire. `/etc/rancher/k3s/config.yaml` on `k3s-cp` sets `kube-apiserver-arg: ["event-ttl=10m"]` so the API server expires events after 10 minutes. With the kine/SQLite datastore the apiserver's event TTL garbage collector does not run reliably (observed: events older than the TTL were not deleted), so `clusters/k3s-lab/event-pruner.yaml` adds a CronJob in `kube-system` that deletes events older than 10 minutes every 2 minutes — that is what actually keeps Headlamp's Events page short. The seed script writes the same `event-ttl` into new server VMs (`scripts/New-LabNodeSeed.py`), so a rebuilt `k3s-cp` keeps the setting; the CronJob comes back through Flux.
+
 Released local-path volumes: the provisioner deletes the directory of a deleted PVC with a `helper-pod-delete-pvc-*` pod and gives up after 15 failures (`VolumeFailedDelete`, `create process timeout after 120 seconds` while the node is overloaded). Then the PV stays `Released` and its data keeps using the node disk. Make sure no PVC uses it (`kubectl get pvc -A`), remove `/var/lib/rancher/k3s/storage/<pv-name>_*` on the node from `spec.nodeAffinity` as root (the directory is `0700`), delete the PV and the failed helper pod.
 
 ## Monitoring
