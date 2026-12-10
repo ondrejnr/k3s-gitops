@@ -18,6 +18,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Test Terrakube backup
+        run: python3 clusters/k3s-lab/terrakube/test_backup.py
+
       - name: Install flux, kubectl and kubeconform
         run: |
           set -euo pipefail

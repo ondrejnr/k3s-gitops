@@ -227,7 +227,7 @@ On 2026-12-06, a restore from the latest production GCS backup onto a 2 GiB Long
 
 The Longhorn cutover restores from `gcs-backups` (`pg-ha-lab` under the bucket root) and archives new WALs and base backups to `gcs-longhorn-backups` (`longhorn-20261206/pg-ha-lab`). Keep the original archive for recovery; the new archive requires its own successful base backup before it can be used independently for recovery.
 
-The backup service account's bucket metadata IAM grant is managed separately in `infra/terraform-gcp` using HCP Terraform workspace `lab-gcp-iam` in local execution mode. Authenticate to Google Cloud with Application Default Credentials, then run `terraform -chdir=infra/terraform-gcp init` and `terraform -chdir=infra/terraform-gcp plan` before applying changes. CI validates this configuration without GCP credentials; IAM plans and applies must run locally with an authorized account.
+The backup service account's bucket metadata IAM grant is managed separately in `infra/terraform-gcp` using Terrakube workspace `lab-gcp-iam` in local execution mode. Authenticate to Google Cloud with Application Default Credentials, then run `terraform -chdir=infra/terraform-gcp init` and `terraform -chdir=infra/terraform-gcp plan` before applying changes. CI validates this configuration without GCP credentials; IAM plans and applies must run locally with an authorized account.
 
 ## Retirement verification
 
