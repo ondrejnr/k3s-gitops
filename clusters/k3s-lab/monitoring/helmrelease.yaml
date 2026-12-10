@@ -133,6 +133,10 @@ spec:
     grafana:
       testFramework:
         enabled: false
+      # Keep the interactive UI next to Traefik and Authentik. Its Longhorn
+      # volume has a replica on each node.
+      nodeSelector:
+        kubernetes.io/hostname: k3s-cp
       # The chart's pin (13.3.1) lags behind the current 13.3 patch release.
       image:
         tag: 13.3.2-distroless
