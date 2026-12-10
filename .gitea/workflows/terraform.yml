@@ -1,7 +1,7 @@
 name: terraform
 # Terraform spravuje veci MIMO klastra (Gitea). Aplikacie v klastri spravuje Flux.
-# HCP state is being retired. Validate without contacting a backend;
-# do not plan or apply against either backend until migration is verified.
+# Validate without contacting a backend. Runs against Terrakube are started
+# separately from the workspaces, not from this pull-request workflow.
 on:
   pull_request:
 
