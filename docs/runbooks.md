@@ -68,6 +68,32 @@ Authentik application. The Traefik default certificate moved to the
 
 After a change to any of them: `sudo systemctl daemon-reload && sudo systemctl restart k3s`. A k3s restart stops the API for about a minute and can restart the PostgreSQL instance.
 
+### Registry trust on every node
+
+Any node that pulls images from the Gitea registry (`192.168.93.10`, used by
+`demo`, `telemetry` and the previews) needs two files, or the pull fails with
+`x509: certificate signed by unknown authority` and the pods stay in
+`ImagePullBackOff`:
+
+- `/etc/rancher/k3s/lab-ca.crt` — the lab root CA, identical to
+  [authentik-ca.crt](../clusters/k3s-lab/authentik-ca.crt).
+- `/etc/rancher/k3s/registries.yaml`:
+  ```yaml
+  configs:
+    "192.168.93.10":
+      tls:
+        ca_file: /etc/rancher/k3s/lab-ca.crt
+  ```
+
+`gcp-longhorn-test` lacked both until 2026-12-10, which only showed up once a
+workload that pulls from Gitea was scheduled there. K3s reads
+`registries.yaml` at start, so a restart is the durable fix; a running node
+picks up the same trust from
+`/var/lib/rancher/k3s/agent/etc/containerd/certs.d/192.168.93.10/hosts.toml`
+(`server`, `capabilities = ["pull", "resolve"]`, `ca = "/etc/rancher/k3s/lab-ca.crt"`),
+which containerd reads on every pull. Write both so the next k3s restart
+regenerates the same configuration.
+
 CoreDNS runs with two replicas (`kubectl -n kube-system scale deploy coredns --replicas=2`), so DNS keeps answering while one of them restarts; on the single node both run on `k3s-cp`. K3s owns the Deployment through `/var/lib/rancher/k3s/server/manifests/coredns.yaml`, which sets no `replicas`, so the scale survives a K3s restart; check it again after a K3s upgrade. The readiness timeout is set to 3 s in that K3s source manifest. Keep probe changes there: a partial Deployment in Flux conflicts with K3s ownership and cannot be safely reconciled. The Flux `coredns` Kustomization manages only the supported `coredns-custom` DNS override. With a single replica on a loaded worker, the 1 s liveness probe timed out, the kubelet restarted CoreDNS 24 times in 8 hours, and every restart was a cluster-wide DNS outage (`Temporary failure in name resolution` in the telemetry simulator and a periodic in-cluster status job). Check: `kubectl -n kube-system get pods -l k8s-app=kube-dns` shows two Running pods.
 
 External DNS uses `1.1.1.1` and `8.8.8.8`, configured by `clusters/k3s-lab/coredns/coredns-custom.yaml` through K3s's supported `coredns-custom` override. The node's previous upstream (`192.168.93.2`) timed out from pods. Test from inside the cluster with a short-lived BusyBox pod and `nslookup example.com`.
