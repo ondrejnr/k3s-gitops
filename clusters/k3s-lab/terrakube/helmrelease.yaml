@@ -44,6 +44,8 @@ spec:
         enabled: false
     api:
       loadSampleData: false
+      properties:
+        executorUrl: http://terrakube-dispatch-gateway:8080
       startupProbe:
         failureThreshold: 120
       nodeSelector:

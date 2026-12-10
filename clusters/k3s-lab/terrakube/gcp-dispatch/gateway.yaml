@@ -1,0 +1,74 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: terrakube-dispatch-gateway
+  namespace: terrakube
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: terrakube-dispatch-gateway
+  template:
+    metadata:
+      labels:
+        app: terrakube-dispatch-gateway
+    spec:
+      automountServiceAccountToken: false
+      nodeSelector:
+        kubernetes.io/hostname: k3s-cp
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 26
+        runAsGroup: 26
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: gateway
+          image: ghcr.io/cloudnative-pg/postgresql:18.7-system-trixie
+          command: ["python3", "-B", "/app/gateway.py"]
+          ports:
+            - name: http
+              containerPort: 8080
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          resources:
+            requests:
+              cpu: 20m
+              memory: 32Mi
+            limits:
+              cpu: 500m
+              memory: 256Mi
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 2
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 10
+          volumeMounts:
+            - name: scripts
+              mountPath: /app
+              readOnly: true
+      volumes:
+        - name: scripts
+          configMap:
+            name: terrakube-gcp-dispatch-scripts
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: terrakube-dispatch-gateway
+  namespace: terrakube
+spec:
+  selector:
+    app: terrakube-dispatch-gateway
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http
