@@ -14,8 +14,8 @@ Open the **Terraform** tile in Authentik and sign in with the existing lab SSO
 account. Authentik limits the application to `labops-sso-admins`; Dex passes
 that group to Terrakube and keeps the existing Terraform-compatible OIDC
 endpoint. Dex's upstream group claims can remain valid until a token expires
-after a user's group membership changes. The former local LDAP account is not
-a login option, but its credentials are retained for rollback. Signing,
+after a user's group membership changes. The former local LDAP deployment and
+account are disabled; encrypted credentials remain in Git for rollback. Signing,
 database and storage credentials are SOPS-encrypted in Git. The proxy uses an encrypted copy of the lab IP
 certificate; update that copy whenever the original `automation/lab-tls`
 certificate is rotated.

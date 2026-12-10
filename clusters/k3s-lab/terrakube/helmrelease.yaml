@@ -21,7 +21,7 @@ spec:
   values:
     enableIPv6: false
     security:
-      useOpenLDAP: true
+      useOpenLDAP: false
       existingSecret: true
       adminGroup: labops-sso-admins
       dexClientId: terrakube-lab
@@ -88,10 +88,6 @@ spec:
         limits:
           cpu: 200m
           memory: 128Mi
-    openldap:
-      version: 2.6.10-debian-12-r4
-      nodeSelector:
-        kubernetes.io/hostname: gcp-longhorn-test
     dex:
       nodeSelector:
         kubernetes.io/hostname: gcp-longhorn-test
@@ -227,23 +223,3 @@ spec:
                           timeoutSeconds: 3
                         livenessProbe:
                           timeoutSeconds: 3
-          - target:
-              kind: Deployment
-              name: terrakube-openldap
-            patch: |
-              apiVersion: apps/v1
-              kind: Deployment
-              metadata:
-                name: terrakube-openldap
-              spec:
-                template:
-                  spec:
-                    containers:
-                      - name: terrakube-openldap
-                        resources:
-                          requests:
-                            cpu: 10m
-                            memory: 64Mi
-                          limits:
-                            cpu: 200m
-                            memory: 256Mi
