@@ -4,7 +4,11 @@ Terrakube provides a separate Terraform UI at `https://192.168.93.10:30443`.
 Its API and registry use ports 30444 and 30445. The workstation must trust the
 existing K3s Lab Local Root CA. The HTTPS proxy runs on `k3s-cp` and restricts
 access to the lab LAN and cluster pod network. The Terrakube components and
-their single-replica Longhorn volumes run on `gcp-longhorn-test`.
+their single-replica Longhorn volumes run on `gcp-longhorn-test`. Its
+WireGuard node address `10.77.0.1` is also allowed because pod traffic to the
+proxy is source-NATed to that address. Update the proxy allowlist if it changes.
+The proxy mounts its configuration using `subPath`; increment its
+`proxy-config-version` pod annotation whenever that configuration changes.
 
 Sign in as `admin@k3s-lab.local`; the generated password is stored outside Git
 in `secrets\terrakube-admin-password.txt`. This is a separate Dex/OpenLDAP lab
@@ -15,6 +19,7 @@ certificate is rotated.
 
 The API startup probe allows ten minutes for initial database migrations on the
 two-vCPU worker. Tightening it can restart the API before migration completes.
+Its 1536 MiB memory limit also gives the buildpack enough JVM heap to start.
 
 The database and object storage are independent of HCP Terraform. No existing
 workspaces or state have been migrated. Do not apply an existing Terraform
