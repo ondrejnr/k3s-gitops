@@ -41,6 +41,8 @@ postgresql:
   enabled: false
 server:
   replicas: 1
+  nodeSelector:
+    kubernetes.io/hostname: k3s-cp
   deploymentStrategy:
     type: RollingUpdate
     rollingUpdate:
@@ -77,6 +79,8 @@ server:
           - 192.168.93.10
 worker:
   replicas: 1
+  nodeSelector:
+    kubernetes.io/hostname: k3s-cp
   deploymentStrategy:
     type: RollingUpdate
     rollingUpdate:
