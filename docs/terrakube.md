@@ -3,8 +3,10 @@
 Terrakube provides a separate Terraform UI at `https://192.168.93.10:30443`.
 Its API and registry use ports 30444 and 30445. The workstation must trust the
 existing K3s Lab Local Root CA. The HTTPS proxy runs on `k3s-cp` and restricts
-access to the lab LAN and cluster pod network. The Terrakube components and
-their single-replica Longhorn volumes run on `gcp-longhorn-test`. Its
+access to the lab LAN and cluster pod network. The Terrakube UI and Dex run
+on `k3s-cp`, next to the proxy and Authentik. The API, executor, registry,
+database, object storage and their single-replica Longhorn volumes remain on
+`gcp-longhorn-test`. API requests therefore still traverse WireGuard. Its
 WireGuard node address `10.77.0.1` is also allowed because pod traffic to the
 proxy is source-NATed to that address. Update the proxy allowlist if it changes.
 The proxy mounts its configuration using `subPath`; increment its

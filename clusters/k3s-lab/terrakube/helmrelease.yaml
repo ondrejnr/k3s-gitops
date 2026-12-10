@@ -80,7 +80,7 @@ spec:
           memory: 768Mi
     ui:
       nodeSelector:
-        kubernetes.io/hostname: gcp-longhorn-test
+        kubernetes.io/hostname: k3s-cp
       resources:
         requests:
           cpu: 10m
@@ -90,7 +90,7 @@ spec:
           memory: 128Mi
     dex:
       nodeSelector:
-        kubernetes.io/hostname: gcp-longhorn-test
+        kubernetes.io/hostname: k3s-cp
       envFrom:
         - secretRef:
             name: authentik-terrakube-client
