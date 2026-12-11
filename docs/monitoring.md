@@ -71,10 +71,14 @@ The chart scrapes the Kubernetes components and its own parts. [scrapes.yaml](..
 | Gatus service checks | `monitoring` | `http` (`/metrics`, 8080) |
 
 Gatus checks Authentik readiness, Gitea's health endpoint, Grafana health and
-the PostgreSQL primary TCP port once per minute. Its dashboard is internal-only;
-use `kubectl -n monitoring port-forward svc/gatus 8080:8080` and open
+the PostgreSQL primary TCP port once per minute. Its dashboard is at
+`https://status.k3s-lab.local/` behind Authentik forward-auth (group
+`labops-sso-admins`), with a TLS certificate issued by the lab web CA — the same
+pattern as the Longhorn web UI. `status.k3s-lab.local` resolves to
+`192.168.93.10` through the local hosts file. For a quick local look without
+auth, `kubectl -n monitoring port-forward svc/gatus 8080:8080` and open
 `http://localhost:8080`. The root Ingress is already used by Flux Operator, so
-Gatus is not exposed on a competing route. Its metrics are scraped by
+Gatus gets its own host instead of a competing path. Its metrics are scraped by
 VictoriaMetrics.
 
 The CNPG scrape honours its exported PostgreSQL `cluster` label over vmagent's
