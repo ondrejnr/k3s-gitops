@@ -21,35 +21,6 @@ spec:
   upgrade:
     remediation:
       retries: 3
-  values:
-    authentik:
-      web:
-        path: /auth/
-        base_url: https://192.168.93.10
-      existingSecret:
-        secretName: authentik-config
-    postgresql:
-      enabled: false
-    server:
-      replicas: 1
-      resources:
-        requests:
-          cpu: 100m
-          memory: 384Mi
-        limits:
-          cpu: 500m
-          memory: 1Gi
-      ingress:
-        enabled: false
-    worker:
-      replicas: 1
-      resources:
-        requests:
-          cpu: 100m
-          memory: 256Mi
-        limits:
-          cpu: 1000m
-          memory: 512Mi
   valuesFrom:
     - kind: ConfigMap
       name: authentik-values
