@@ -5,6 +5,7 @@ resources:
   - helmrepository.yaml
   - helmrelease.yaml
   - ingress.yaml
+  - web.yaml
   - terrakube-blueprint.yaml
 configMapGenerator:
   - name: authentik-values
