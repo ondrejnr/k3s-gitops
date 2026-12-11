@@ -14,17 +14,13 @@ metadata:
   name: authentik-web
   namespace: authentik
   annotations:
-    traefik.ingress.kubernetes.io/router.entrypoints: web,websecure
-    traefik.ingress.kubernetes.io/router.middlewares: authentik-authentik-web-https@kubernetescrd,authentik-authentik-web-authentik@kubernetescrd
+    traefik.ingress.kubernetes.io/router.middlewares: authentik-authentik-https-redirect@kubernetescrd
 spec:
   ingressClassName: traefik
   tls:
-    - hosts:
-        - authentik.k3s-lab.local
-      secretName: authentik-tls
+    - secretName: authentik-tls
   rules:
-    - host: authentik.k3s-lab.local
-      http:
+    - http:
         paths:
           - path: /auth/
             pathType: Prefix

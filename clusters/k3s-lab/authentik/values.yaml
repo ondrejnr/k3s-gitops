@@ -1,7 +1,7 @@
 authentik:
   web:
     path: /auth/
-    base_url: https://authentik.k3s-lab.local
+    base_url: https://192.168.93.10
   existingSecret:
     secretName: authentik-config
 blueprints:
@@ -15,7 +15,7 @@ global:
     - name: AUTHENTIK_WEB__PATH
       value: /auth/
     - name: AUTHENTIK_WEB__BASE_URL
-      value: https://authentik.k3s-lab.local
+      value: https://192.168.93.10
     # One gunicorn worker instead of two saves about 250 MB.
     - name: AUTHENTIK_WEB__WORKERS
       value: "1"
@@ -64,19 +64,27 @@ server:
       cpu: 500m
       memory: 1Gi
   ingress:
-    enabled: true
-    ingressClassName: traefik
-    annotations:
-      traefik.ingress.kubernetes.io/router.middlewares: authentik-authentik-https-redirect@kubernetescrd
-    hosts:
-      - authentik.k3s-lab.local
-    paths:
-      - /auth/
-    pathType: Prefix
-    tls:
-      - secretName: authentik-tls
-        hosts:
-          - authentik.k3s-lab.local
+    enabled: false
+  extraVolumes:
+    - name: blueprints-authentik-blueprints
+      secret:
+        secretName: authentik-blueprints
+    - name: blueprints-authentik-flux-web-blueprint
+      secret:
+        secretName: authentik-flux-web-blueprint
+    - name: blueprints-authentik-terrakube-blueprint
+      configMap:
+        name: authentik-terrakube-blueprint
+  extraVolumeMounts:
+    - name: blueprints-authentik-blueprints
+      mountPath: /blueprints/mounted/secret-authentik-blueprints
+      readOnly: true
+    - name: blueprints-authentik-flux-web-blueprint
+      mountPath: /blueprints/mounted/secret-authentik-flux-web-blueprint
+      readOnly: true
+    - name: blueprints-authentik-terrakube-blueprint
+      mountPath: /blueprints/mounted/configmap-authentik-terrakube-blueprint
+      readOnly: true
 worker:
   replicas: 1
   nodeSelector:
@@ -101,27 +109,6 @@ worker:
     limits:
       cpu: 1000m
       memory: 512Mi
-  extraVolumes:
-    - name: blueprints-authentik-blueprints
-      secret:
-        secretName: authentik-blueprints
-    - name: blueprints-authentik-flux-web-blueprint
-      secret:
-        secretName: authentik-flux-web-blueprint
-    - name: blueprints-authentik-terrakube-blueprint
-      configMap:
-        name: authentik-terrakube-blueprint
-  extraVolumeMounts:
-    - name: blueprints-authentik-blueprints
-      mountPath: /blueprints/mounted/secret-authentik-blueprints
-      readOnly: true
-    - name: blueprints-authentik-flux-web-blueprint
-      mountPath: /blueprints/mounted/secret-authentik-flux-web-blueprint
-      readOnly: true
-    - name: blueprints-authentik-terrakube-blueprint
-      mountPath: /blueprints/mounted/configmap-authentik-terrakube-blueprint
-      readOnly: true
-server:
   extraVolumes:
     - name: blueprints-authentik-blueprints
       secret:
