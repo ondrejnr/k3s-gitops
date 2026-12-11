@@ -101,3 +101,24 @@ worker:
     limits:
       cpu: 1000m
       memory: 512Mi
+server:
+  extraVolumes:
+    - name: blueprints-authentik-blueprints
+      secret:
+        secretName: authentik-blueprints
+    - name: blueprints-authentik-flux-web-blueprint
+      secret:
+        secretName: authentik-flux-web-blueprint
+    - name: blueprints-authentik-terrakube-blueprint
+      configMap:
+        name: authentik-terrakube-blueprint
+  extraVolumeMounts:
+    - name: blueprints-authentik-blueprints
+      mountPath: /blueprints/mounted/secret-authentik-blueprints
+      readOnly: true
+    - name: blueprints-authentik-flux-web-blueprint
+      mountPath: /blueprints/mounted/secret-authentik-flux-web-blueprint
+      readOnly: true
+    - name: blueprints-authentik-terrakube-blueprint
+      mountPath: /blueprints/mounted/configmap-authentik-terrakube-blueprint
+      readOnly: true
