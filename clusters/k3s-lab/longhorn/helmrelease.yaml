@@ -31,6 +31,7 @@ spec:
       dataEngine: v1
     defaultSettings:
       defaultDataPath: /var/lib/longhorn
+      engineReplicaTimeout: 30
       replicaSoftAntiAffinity: false
       v1DataEngine: true
       v2DataEngine: false
