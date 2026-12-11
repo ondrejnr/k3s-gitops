@@ -73,13 +73,26 @@ The chart scrapes the Kubernetes components and its own parts. [scrapes.yaml](..
 Gatus checks Authentik readiness, Gitea's health endpoint, Grafana health and
 the PostgreSQL primary TCP port once per minute. Its dashboard is at
 `https://status.k3s-lab.local/` behind Authentik forward-auth (group
-`labops-sso-admins`), with a TLS certificate issued by the lab web CA — the same
-pattern as the Longhorn web UI. `status.k3s-lab.local` resolves to
+`labops-sso-admins`), with a TLS certificate issued by its dedicated CA.
+`status.k3s-lab.local` resolves to
 `192.168.93.10` through the local hosts file. For a quick local look without
 auth, `kubectl -n monitoring port-forward svc/gatus 8080:8080` and open
 `http://localhost:8080`. The root Ingress is already used by Flux Operator, so
 Gatus gets its own host instead of a competing path. Its metrics are scraped by
 VictoriaMetrics.
+
+The Gatus CA is separate from the Longhorn CA and permits only
+`status.k3s-lab.local`; trusting the Longhorn CA for this host fails its
+certificate name constraints. On each Windows client, trust the Gatus CA in
+the current user's root store (do not bypass Chrome's certificate warning):
+
+```powershell
+$caPath = Join-Path $env:TEMP 'gatus-web-ca.crt'
+$ca = kubectl -n monitoring get secret gatus-web-ca -o jsonpath='{.data.tls\.crt}'
+[IO.File]::WriteAllBytes($caPath, [Convert]::FromBase64String($ca))
+Import-Certificate -FilePath $caPath -CertStoreLocation Cert:\CurrentUser\Root
+Remove-Item -LiteralPath $caPath
+```
 
 The CNPG scrape honours its exported PostgreSQL `cluster` label over vmagent's
 external Kubernetes cluster label. This lets the upstream CloudNativePG
