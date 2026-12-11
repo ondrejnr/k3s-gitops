@@ -1,8 +1,10 @@
 name: mirror
-# Gitea is the source of truth; this keeps the GitLab project as a read-only
-# copy of all branches and tags. The gitea-push-mirror deploy key may push to
-# the protected main branch there. Every run mirrors the current state, so a
-# failed run is repaired by the next one.
+# Gitea is the source of truth; this keeps GitHub and GitLab as read-only
+# mirrors of all branches and tags. The GitHub job uses a fine-grained PAT
+# stored as the GH_MIRROR_PAT secret (Gitea forbids GITHUB_* names); the GitLab job uses the
+# gitea-push-mirror deploy key (which may push to the protected main branch
+# there). Every run mirrors the current state, so a failed run is repaired
+# by the next one.
 on:
   push:
     branches: ['**']
@@ -11,6 +13,23 @@ on:
   workflow_dispatch:
 
 jobs:
+  github:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Push branches and tags to GitHub
+        env:
+          SRC: ${{ gitea.server_url }}/${{ gitea.repository }}.git
+          TOKEN: ${{ gitea.token }}
+          PAT: ${{ secrets.GH_MIRROR_PAT }}
+        run: |
+          set -euo pipefail
+          auth=$(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)
+          git -c http.sslCAInfo=/lab-ca/ca.crt -c http.extraHeader="Authorization: Basic $auth" \
+            clone --bare --quiet "$SRC" repo.git
+          git -C repo.git push --prune "https://x-access-token:$PAT@github.com/ondrejnr/k3s-gitops.git" \
+            '+refs/heads/*:refs/heads/*' '+refs/tags/*:refs/tags/*'
+
   gitlab:
     runs-on: ubuntu-latest
     timeout-minutes: 5
