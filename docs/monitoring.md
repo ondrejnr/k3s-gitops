@@ -68,6 +68,14 @@ The chart scrapes the Kubernetes components and its own parts. [scrapes.yaml](..
 | CloudNativePG operator | `cnpg-system` | `metrics` (8080) |
 | Traefik | `kube-system` | `metrics` (9100) |
 | Authentik server and worker | `authentik` | `metrics` (9300) |
+| Gatus service checks | `monitoring` | `http` (`/metrics`, 8080) |
+
+Gatus checks Authentik readiness, Gitea's health endpoint, Grafana health and
+the PostgreSQL primary TCP port once per minute. Its dashboard is internal-only;
+use `kubectl -n monitoring port-forward svc/gatus 8080:8080` and open
+`http://localhost:8080`. The root Ingress is already used by Flux Operator, so
+Gatus is not exposed on a competing route. Its metrics are scraped by
+VictoriaMetrics.
 
 The CNPG scrape honours its exported PostgreSQL `cluster` label over vmagent's
 external Kubernetes cluster label. This lets the upstream CloudNativePG
