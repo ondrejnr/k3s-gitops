@@ -219,14 +219,12 @@ spec:
           limits:
             cpu: 200m
             memory: 160Mi
-        datasources:
-          # Load the data sources once at start (init container) instead of running a second sidecar.
-          # The init container uses watchMethod too: with the default WATCH it never exits.
-          # After a data source change Grafana needs a restart (see docs/monitoring.md).
-          watchMethod: LIST
         dashboards:
           # Other namespaces can ship dashboards as ConfigMaps labelled grafana_dashboard=1.
           searchNamespace: ALL
+        # Datasources are statically configured in grafana.ini and defaultDatasources.extra,
+        # so the datasources sidecar is not needed. The LIST watchMethod caused the sidecar
+        # to exit after listing and restart in a loop, blocking pod readiness.
       grafana.ini:
         server:
           domain: 192.168.93.10
