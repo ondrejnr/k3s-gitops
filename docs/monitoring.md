@@ -117,7 +117,7 @@ The chart's sync job (a Helm post-install and post-upgrade hook) downloads the d
 
 Grafana's dashboard sidecar loads every ConfigMap labelled `grafana_dashboard: "1"` in any namespace. Dashboards edited in the Grafana UI are stored in its volume only; export them to a ConfigMap in Git to keep them.
 
-The data sources (VictoriaMetrics, Alertmanager) are written once at Grafana start by an init container. After a data source change in the chart values, restart Grafana: `kubectl -n monitoring rollout restart deployment/vmks-grafana`.
+The data sources (VictoriaMetrics, Alertmanager and Loki) are written once at Grafana start by an init container (`sidecar.datasources.initDatasources: true`, `skipReload: true`). A one-shot `LIST` method must not run as a regular container: it exits successfully and Kubernetes restarts it, removing the pod from Service endpoints during backoff. Using an init container also avoids a health-port collision with the dashboard sidecar. After changing data sources, bump `grafana.podAnnotations.lab/datasources-rev` in Git.
 
 ## Netdata PostgreSQL view
 
@@ -162,9 +162,11 @@ Every reboot of `k3s-cp` makes CloudNativePG fail over, so expect `CNPGFailoverD
 
 ## Resources
 
-Requests and limits are set for every component in the chart values. Retention is 3 days. VictoriaMetrics requests 512Mi and has a 1Gi limit; its 230MiB internal cache budget leaves room for queries and the file cache. The previous 640Mi limit caused an OOM kill during slow concurrent queries; increasing the limit does not fix Longhorn WAN latency. `-inmemoryDataFlushInterval=30s` (default 5s) reduces fsync frequency; an unclean shutdown can lose up to the last 30 seconds of samples. Grafana has a 640Mi limit and `GOMEMLIMIT=200MiB` (without it the Go heap held about 270Mi), its probes allow a slow start, and `plugins.preinstall_disabled` stops it from downloading the bundled apps at start. Check the real use with `kubectl top pods -n monitoring` and the node headroom with `kubectl top nodes` before raising retention or adding targets.
+Requests and limits are set for every component in the chart values. Retention is 3 days. VictoriaMetrics requests 512Mi and has a 1Gi limit; its 230MiB internal cache budget leaves room for queries and the file cache. The previous 640Mi limit caused an OOM kill during slow concurrent queries; increasing the limit does not fix Longhorn WAN latency. `-inmemoryDataFlushInterval=30s` (default 5s) reduces fsync frequency; an unclean shutdown can lose up to the last 30 seconds of samples. Grafana requests 300m CPU/512Mi, has limits of 2 CPU/1536Mi and `GOMEMLIMIT=512MiB`; its probes allow a slow start, and `plugins.preinstall_disabled` stops it from downloading bundled apps at start. Check the real use with `kubectl top pods -n monitoring` and the node headroom with `kubectl top nodes` before raising retention or adding targets.
 
 ## Troubleshooting
+
+Keep the release under Flux ownership; do not install the chart manually with default values or delete its Helm history. With `fullnameOverride: vmks`, the intended VMAgent, VMAlert, VMAlertmanager and VMSingle are all named `vmks`. A parallel set named `vmks-victoria-metrics-k8s-stack` indicates a default-value installation, not HA. Its datasource ConfigMap can overwrite the intended sources with the same UIDs, and its scrapes duplicate API/kubelet work. Compare objects with `helm get manifest vmks -n monitoring` before targeted cleanup; preserve PVCs and the original `vmsingle-vmks` data.
 
 - Status: `kubectl -n monitoring get helmrelease,pods,pvc` and `kubectl -n flux-system get kustomization monitoring monitoring-config`.
 - Operator logs: `kubectl -n monitoring logs deployment/vmks-victoria-metrics-operator`.
