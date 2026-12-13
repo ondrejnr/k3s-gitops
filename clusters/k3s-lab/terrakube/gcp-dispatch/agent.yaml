@@ -1,4 +1,4 @@
-﻿apiVersion: v1
+apiVersion: v1
 kind: ConfigMap
 metadata:
   name: terrakube-gcp-iam-credentials
@@ -31,7 +31,7 @@ spec:
       serviceAccountName: terrakube-gcp-iam-agent
       automountServiceAccountToken: false
       nodeSelector:
-        kubernetes.io/hostname: vmware-worker
+        kubernetes.io/hostname: gcp-longhorn-test
       securityContext:
         fsGroup: 1000
       initContainers:
@@ -143,4 +143,3 @@ spec:
     - name: http
       port: 8090
       targetPort: http
-
