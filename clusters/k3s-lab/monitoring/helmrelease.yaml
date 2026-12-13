@@ -1,4 +1,4 @@
-apiVersion: helm.toolkit.fluxcd.io/v2
+﻿apiVersion: helm.toolkit.fluxcd.io/v2
 kind: HelmRelease
 metadata:
   name: vmks
@@ -41,7 +41,7 @@ spec:
     victoria-metrics-operator:
       # Reconciles VM CRs through the API server over WireGuard; no page depends on it.
       nodeSelector:
-        kubernetes.io/hostname: gcp-longhorn-test
+        kubernetes.io/hostname: vmware-worker
       resources:
         requests:
           cpu: 20m
@@ -98,7 +98,7 @@ spec:
         # Collection only: the scraping pipeline moves to the worker so the
         # control-plane node keeps its CPU for the interactive services.
         nodeSelector:
-          kubernetes.io/hostname: gcp-longhorn-test
+          kubernetes.io/hostname: vmware-worker
         # 60s halves the scrape work on the API server and kubelets compared with the default 30s.
         scrapeInterval: 60s
         externalLabels:
@@ -116,7 +116,7 @@ spec:
         # Alert evaluation only; it queries vmsingle over WireGuard, which does
         # not touch any user-facing page.
         nodeSelector:
-          kubernetes.io/hostname: gcp-longhorn-test
+          kubernetes.io/hostname: vmware-worker
         evaluationInterval: 30s
         resources:
           requests:
@@ -132,7 +132,7 @@ spec:
       spec:
         # Receives alerts from vmalert, which now runs on the same node.
         nodeSelector:
-          kubernetes.io/hostname: gcp-longhorn-test
+          kubernetes.io/hostname: vmware-worker
         resources:
           requests:
             cpu: 10m
@@ -274,7 +274,7 @@ spec:
       # Watches the API server only; Grafana and vmsingle keep their queries local.
       nodeSelector:
         kubernetes.io/os: linux
-        kubernetes.io/hostname: gcp-longhorn-test
+        kubernetes.io/hostname: vmware-worker
       resources:
         requests:
           cpu: 10m
@@ -319,3 +319,4 @@ spec:
               tlsConfig:
                 caFile: /var/run/secrets/kubernetes.io/serviceaccount/ca.crt
                 serverName: kubernetes
+
