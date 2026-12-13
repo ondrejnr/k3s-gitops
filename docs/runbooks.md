@@ -79,7 +79,7 @@ the issue. Memory pressure and paging on Windows were also observed.
 On 2026-12-13 a reversible guest CPU-hotplug test reduced active CPUs from six
 to four. API handler timeouts fell from 72 to 3 per 90 seconds and guest load
 fell to about 7. The guest now boots with `maxcpus=4`, leaving scheduling
-headroom on Windows without disabling its security features or restarting K3s.
+headroom on Windows without disabling its security features or rebooting the VM.
 This is not exclusive CPU reservation. Do not copy this setting to the
 two-vCPU GCP worker.
 
@@ -94,8 +94,12 @@ sudo grubby --info=ALL
 ```
 
 Verify `0-3`, `maxcpus=4` in every boot entry, sustained API responsiveness,
-controller restart counts and real Grafana queries. No reboot is required for
+controller restart counts and real Grafana queries. No VM reboot is required for
 the immediate CPU-hotplug change; the boot argument preserves it after a reboot.
+Kubelet can retain the old CPU capacity after hotplug. If it still advertises six
+CPUs, take a consistent SQLite backup first, then restart only `k3s` in a
+maintenance window (brief API outage). Wait for both node capacity and allocatable
+CPU to report four; the update is not instantaneous after service startup.
 At a planned VM shutdown, configuring VMware itself with four vCPUs is another
 option. Reassess the cap if the physical host changes. To undo on this VM:
 
@@ -104,6 +108,17 @@ sudo grubby --update-kernel=ALL --remove-args=maxcpus
 echo 1 | sudo tee /sys/devices/system/cpu/cpu4/online
 echo 1 | sudo tee /sys/devices/system/cpu/cpu5/online
 ```
+
+After recovery, all Flux Kustomizations applied `fadd0d4` and monitoring Helm
+revision 4 held the intended datasource-init configuration. A real authenticated
+Edge test of `Kubernetes / Views / Global` (one-hour range, 1440x1000 viewport)
+completed its 12 visible-panel requests without errors in five navigations.
+The first navigation settled in 7.1 s and subsequent ones in 3.8-5.3 s, including
+a deliberate one-second observation period. Panel request durations peaked at
+0.21-0.47 s. A separate batch exercised all 57 visible query targets with populated
+results. These are point-in-time measurements, not a latency guarantee or a
+VM-reboot/failover test. The SQLite backup passed `PRAGMA quick_check` and was
+retained on the VM with mode `0600`.
 
 ### Registry trust on every node
 
