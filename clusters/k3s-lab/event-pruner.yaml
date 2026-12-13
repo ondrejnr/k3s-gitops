@@ -4,6 +4,7 @@
 # events older than 10 minutes (matching event-ttl=10m on the control plane)
 # every two minutes. Deleting core v1 Events also removes the mirrored
 # events.k8s.io objects.
+# Concurrent TTL deletions (404) are logged and skipped; other API errors fail the Job.
 apiVersion: v1
 kind: ServiceAccount
 metadata:
@@ -45,6 +46,7 @@ data:
     import datetime
     import json
     import ssl
+    import urllib.error
     import urllib.request
 
     BASE = "https://kubernetes.default.svc"
@@ -77,11 +79,15 @@ data:
         if not created:
             continue
         if parse(created) < cutoff:
-            call(
-                "DELETE",
-                "/api/v1/namespaces/%s/events/%s" % (md["namespace"], md["name"]),
-            )
-            deleted += 1
+            path = "/api/v1/namespaces/%s/events/%s" % (md["namespace"], md["name"])
+            try:
+                call("DELETE", path)
+            except urllib.error.HTTPError as error:
+                if error.code != 404:
+                    raise
+                print("event-pruner: event already removed: %s" % path)
+            else:
+                deleted += 1
     print("event-pruner: deleted %d events older than %s" % (deleted, MAX_AGE))
 ---
 apiVersion: batch/v1

@@ -68,6 +68,43 @@ Authentik application. The Traefik default certificate moved to the
 
 After a change to any of them: `sudo systemctl daemon-reload && sudo systemctl restart k3s`. A k3s restart stops the API for about a minute and can restart the PostgreSQL instance.
 
+### CPU scheduling on the Windows VMware host
+
+The six-core Windows host also runs VS Code and VMware itself. Giving `k3s-cp`
+six busy vCPUs left Windows at 100% CPU with a processor queue of 21-57, while
+the guest load stayed around 30-40. VMware logged `Monitor Mode: ULM` with
+Hyper-V present; this is an observation, not proof that Hyper-V alone caused
+the issue. Memory pressure and paging on Windows were also observed.
+
+On 2026-12-13 a reversible guest CPU-hotplug test reduced active CPUs from six
+to four. API handler timeouts fell from 72 to 3 per 90 seconds and guest load
+fell to about 7. The guest now boots with `maxcpus=4`, leaving scheduling
+headroom on Windows without disabling its security features or restarting K3s.
+This is not exclusive CPU reservation. Do not copy this setting to the
+two-vCPU GCP worker.
+
+On this CentOS `k3s-cp` VM, the persistent setting and immediate equivalent are:
+
+```sh
+sudo grubby --update-kernel=ALL --args=maxcpus=4
+echo 0 | sudo tee /sys/devices/system/cpu/cpu5/online
+echo 0 | sudo tee /sys/devices/system/cpu/cpu4/online
+cat /sys/devices/system/cpu/online
+sudo grubby --info=ALL
+```
+
+Verify `0-3`, `maxcpus=4` in every boot entry, sustained API responsiveness,
+controller restart counts and real Grafana queries. No reboot is required for
+the immediate CPU-hotplug change; the boot argument preserves it after a reboot.
+At a planned VM shutdown, configuring VMware itself with four vCPUs is another
+option. Reassess the cap if the physical host changes. To undo on this VM:
+
+```sh
+sudo grubby --update-kernel=ALL --remove-args=maxcpus
+echo 1 | sudo tee /sys/devices/system/cpu/cpu4/online
+echo 1 | sudo tee /sys/devices/system/cpu/cpu5/online
+```
+
 ### Registry trust on every node
 
 Any node that pulls images from the Gitea registry (`192.168.93.10`, used by
