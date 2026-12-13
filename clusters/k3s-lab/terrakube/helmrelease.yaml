@@ -49,7 +49,7 @@ spec:
       startupProbe:
         failureThreshold: 120
       nodeSelector:
-        kubernetes.io/hostname: k3s-cp
+        kubernetes.io/hostname: gcp-longhorn-test
       resources:
         requests:
           cpu: 100m
@@ -59,7 +59,7 @@ spec:
           memory: 1536Mi
     executor:
       nodeSelector:
-        kubernetes.io/hostname: k3s-cp
+        kubernetes.io/hostname: gcp-longhorn-test
       resources:
         requests:
           cpu: 50m
@@ -69,7 +69,7 @@ spec:
           memory: 1536Mi
     registry:
       nodeSelector:
-        kubernetes.io/hostname: k3s-cp
+        kubernetes.io/hostname: gcp-longhorn-test
       env:
         - name: AzBuilderRegistry
           value: https://192.168.93.10:30445
@@ -187,6 +187,14 @@ spec:
   postRenderers:
     - kustomize:
         patches:
+          - target:
+              kind: Deployment
+              name: terrakube-minio
+            patch: |
+              - op: replace
+                path: /spec/strategy
+                value:
+                  type: Recreate
           - target:
               kind: ConfigMap
               name: terrakube-api-config
