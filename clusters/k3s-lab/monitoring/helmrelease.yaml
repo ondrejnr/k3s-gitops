@@ -177,15 +177,16 @@ spec:
         type: Recreate
       resources:
         requests:
-          cpu: 100m
-          memory: 192Mi
+          cpu: 200m
+          memory: 384Mi
         limits:
           cpu: "1"
-          memory: 640Mi
+          memory: 1Gi
       # Without a soft limit the Go heap grew to about 270Mi, which made a 2.5 GB node thrash with the
       # Authentik server next to it. The limit makes the garbage collector return memory sooner.
+      # Increased to 350MiB to reduce GC thrashing with many dashboard panels.
       env:
-        GOMEMLIMIT: 200MiB
+        GOMEMLIMIT: 350MiB
       # Grafana 13 installs its bundled apps through a background installer on first start, which took over
       # 5 minutes on this lab and made the default 3-failure readiness probe and the 384Mi limit too tight.
       readinessProbe:
@@ -222,7 +223,6 @@ spec:
           # Load the data sources once at start (init container) instead of running a second sidecar.
           # The init container uses watchMethod too: with the default WATCH it never exits.
           # After a data source change Grafana needs a restart (see docs/monitoring.md).
-          initDatasources: true
           watchMethod: LIST
         dashboards:
           # Other namespaces can ship dashboards as ConfigMaps labelled grafana_dashboard=1.
@@ -232,6 +232,7 @@ spec:
           domain: 192.168.93.10
           root_url: https://192.168.93.10/grafana/
           serve_from_sub_path: true
+          refresh_interval: 60
         analytics:
           check_for_updates: false
           reporting_enabled: false

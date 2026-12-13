@@ -4,6 +4,8 @@ name: terraform
 # separately from the workspaces, not from this pull-request workflow.
 on:
   pull_request:
+  schedule:
+    - cron: '0 6 * * *'  # Daily drift detection at 06:00 UTC
 
 env:
   TF_IN_AUTOMATION: "1"
@@ -45,3 +47,49 @@ jobs:
         run: |
           terraform -chdir=infra/terraform-cvicenie init -backend=false -input=false -no-color
           terraform -chdir=infra/terraform-cvicenie validate -no-color
+
+  drift:
+    name: Drift detection
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    if: github.event_name == 'schedule'
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Terraform
+        run: |
+          set -euo pipefail
+          mkdir -p "$HOME/bin"
+          curl -fsSLo /tmp/terraform.zip "https://releases.hashicorp.com/terraform/${TF_VERSION}/terraform_${TF_VERSION}_linux_amd64.zip"
+          if command -v unzip >/dev/null 2>&1; then
+            unzip -oq /tmp/terraform.zip -d "$HOME/bin"
+          else
+            python3 -c "import zipfile; zipfile.ZipFile('/tmp/terraform.zip').extractall('$HOME/bin')"
+          fi
+          chmod +x "$HOME/bin/terraform"
+          echo "$HOME/bin" >> "$GITHUB_PATH"
+          "$HOME/bin/terraform" version
+
+      - name: Detect drift
+        id: drift
+        run: |
+          set -euo pipefail
+          cd infra/terraform
+          terraform init -input=false -no-color
+          terraform plan -detailed-exitcode -out=tfplan.out -no-color
+          if [ $? -eq 1 ]; then
+            echo "Drift detected!" >> $GITHUB_STEP_SUMMARY
+            echo "Drift detected!" >&2
+            exit 1
+          elif [ $? -eq 2 ]; then
+            echo "Changes present in configuration" >> $GITHUB_STEP_SUMMARY
+            echo "Changes present in configuration" >&2
+          else
+            echo "No drift detected" >> $GITHUB_STEP_SUMMARY
+            echo "No drift detected" >&2
+          fi
+        env:
+          TF_VAR_gitea_token: ${{ secrets.GITEA_TOKEN }}
+          TF_CLI_ARGS: "-input=false"
+        continue-on-error: false
+
