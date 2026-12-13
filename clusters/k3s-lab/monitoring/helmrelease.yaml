@@ -177,16 +177,16 @@ spec:
         type: Recreate
       resources:
         requests:
-          cpu: 200m
-          memory: 384Mi
+          cpu: 300m
+          memory: 512Mi
         limits:
-          cpu: "1"
-          memory: 1Gi
+          cpu: "2"
+          memory: 1536Mi
       # Without a soft limit the Go heap grew to about 270Mi, which made a 2.5 GB node thrash with the
       # Authentik server next to it. The limit makes the garbage collector return memory sooner.
-      # Increased to 350MiB to reduce GC thrashing with many dashboard panels.
+      # Increased to 512MiB to reduce GC thrashing with many dashboard panels after the VM reboot.
       env:
-        GOMEMLIMIT: 350MiB
+        GOMEMLIMIT: 512MiB
       # Grafana 13 installs its bundled apps through a background installer on first start, which took over
       # 5 minutes on this lab and made the default 3-failure readiness probe and the 384Mi limit too tight.
       readinessProbe:
