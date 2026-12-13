@@ -13,7 +13,8 @@ Terraform manages what Flux cannot: objects **outside** the Kubernetes cluster. 
 ## Layout
 
 ```
-infra/terraform/main.tf            # cloud block, Gitea provider, one resource per object
+infra/terraform/main.tf            # cloud block and Gitea provider
+infra/terraform/cluster.tf         # external Gitea resources, when declared
 infra/terraform/.terraform.lock.hcl # pinned provider versions, committed on purpose
 infra/terraform-gcp/main.tf        # GCP bucket IAM membership
 .gitea/workflows/terraform.yml      # backend-free validation on pull requests
@@ -36,7 +37,7 @@ infra/terraform-gcp/main.tf        # GCP bucket IAM membership
 | --- | --- |
 | Terrakube CLI token | Authenticates Terraform CLI to the Terrakube API |
 | `terrakube-source` | Read-only access to the private GitOps source repository |
-| `TF_VAR_gitea_token` | Sensitive workspace variable for `terrakube-gitea`, which administers only the two managed repositories |
+| `TF_VAR_gitea_token` | Sensitive workspace variable for `lab-gitops`, used for any Gitea repositories declared in Terraform |
 | GCP federated external-account credentials | Authorize the isolated GCP executor without a service-account key |
 
 The source connection uses HTTPS with Gitea's token-as-user authentication,
@@ -70,7 +71,7 @@ The job downloads the Terraform binary because the runner image does not ship on
 
 ## Objects
 
-Two private repositories in the `ondrej-group` organization: `terraform-demo` and `terraform-demo-2`. `terraform destroy` removes both. Provider v0.16 does not refresh several repository settings but sends them when updating a repository. Check the live Gitea settings as well as the plan before applying updates.
+No Gitea repositories are currently managed by Terraform. The test repositories `terraform-demo` and `terraform-demo-2` were removed on 2026-12-13; `ondrej-group/k3s-gitops` remains outside Terraform management. Declare any future external Gitea resources in `infra/terraform/cluster.tf`. Provider v0.16 does not refresh several repository settings but sends them when updating a repository. Check the live Gitea settings as well as the plan before applying updates.
 
 The GCP workspace manages one bucket IAM membership. Its federated executor
 can change the whole bucket IAM policy, not only that membership; restrict
