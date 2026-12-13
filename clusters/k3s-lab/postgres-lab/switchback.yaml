@@ -1,4 +1,4 @@
-﻿# k3s-cp is the main side of the lab and vmware-worker is the standby. A failover
+# k3s-cp is the main side of the lab and gcp-longhorn-test is the standby. A failover
 # therefore leaves the primary on the wrong node until somebody moves it back, and every
 # query from an application on k3s-cp then crosses WireGuard (~130 ms per round trip).
 # This CronJob puts the primary back once the old one is healthy and fully caught up.
@@ -179,4 +179,3 @@ spec:
           volumes:
             - name: tmp
               emptyDir: {}
-
