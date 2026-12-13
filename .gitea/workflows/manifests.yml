@@ -18,6 +18,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Test event pruning
+        run: python3 clusters/k3s-lab/test_event_pruner.py
+
       - name: Test Terrakube backup
         run: python3 clusters/k3s-lab/terrakube/test_backup.py
 
