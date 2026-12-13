@@ -31,7 +31,7 @@ spec:
       serviceAccountName: terrakube-gcp-iam-agent
       automountServiceAccountToken: false
       nodeSelector:
-        kubernetes.io/hostname: gcp-longhorn-test
+        kubernetes.io/hostname: k3s-cp
       securityContext:
         fsGroup: 1000
       initContainers:

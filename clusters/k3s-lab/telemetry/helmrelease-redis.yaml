@@ -27,7 +27,7 @@ spec:
       enabled: false
     master:
       nodeSelector:
-        kubernetes.io/hostname: gcp-longhorn-test
+        kubernetes.io/hostname: vmware-worker
       persistence:
         enabled: false
       resources:
