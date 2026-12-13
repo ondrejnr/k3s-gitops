@@ -1081,7 +1081,13 @@ spec:
           periodSeconds: 10
           tcpSocket:
             port: 9090
-        resources: {}
+        resources:
+          requests:
+            cpu: 100m
+            memory: 256Mi
+          limits:
+            cpu: 500m
+            memory: 512Mi
         securityContext:
           allowPrivilegeEscalation: false
           capabilities:
