@@ -157,10 +157,9 @@ spec:
           endpoints:
             - port: service
               path: /grafana/metrics
-      # The data source list is read by an init container, so changing it needs a new pod template.
-      # Bump this value whenever defaultDatasources changes.
+      # Datasources are provisioned by an init container; bump after datasource changes.
       podAnnotations:
-        lab/datasources-rev: "2"
+        lab/datasources-rev: "3"
       admin:
         existingSecret: grafana-admin
       # GF_AUTH_GENERIC_OAUTH_CLIENT_ID and GF_AUTH_GENERIC_OAUTH_CLIENT_SECRET for the Authentik login.
@@ -222,15 +221,16 @@ spec:
         dashboards:
           # Other namespaces can ship dashboards as ConfigMaps labelled grafana_dashboard=1.
           searchNamespace: ALL
-        # Datasources are statically configured in grafana.ini and defaultDatasources.extra,
-        # so the datasources sidecar is not needed. The LIST watchMethod caused the sidecar
-        # to exit after listing and restart in a loop, blocking pod readiness.
+        datasources:
+          # LIST must finish before Grafana starts, not restart as a regular container.
+          initDatasources: true
+          watchMethod: LIST
+          skipReload: true
       grafana.ini:
         server:
           domain: 192.168.93.10
           root_url: https://192.168.93.10/grafana/
           serve_from_sub_path: true
-          refresh_interval: 60
         analytics:
           check_for_updates: false
           reporting_enabled: false
