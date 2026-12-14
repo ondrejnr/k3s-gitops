@@ -50,6 +50,28 @@
       when: "item in ansible_facts.services"
       notify: Reload systemd
 
+    # Pods run under the transient kubepods.slice, which has no ordering
+    # against the data mount, and K3s stops with KillMode=process. At shutdown
+    # systemd could unmount /var/lib/longhorn while Longhorn still ran, and
+    # Longhorn then recreated longhorn-disk.cfg and replicas/ on the root
+    # filesystem under the mountpoint. Ordering the slice after the mount
+    # stops every pod before the disk is unmounted.
+    - name: Create the kubepods.slice drop-in directory
+      ansible.builtin.file:
+        path: /etc/systemd/system/kubepods.slice.d
+        state: directory
+        mode: "0755"
+
+    - name: Stop pods before the Longhorn data mount at shutdown
+      ansible.builtin.copy:
+        dest: /etc/systemd/system/kubepods.slice.d/10-longhorn-disk.conf
+        content: |
+          # Managed by ansible/playbooks/configure-k3s-network.yaml.
+          [Unit]
+          After=var-lib-longhorn.mount
+        mode: "0644"
+      notify: Reload systemd
+
     - name: Read the device mounted at /var/lib/longhorn
       ansible.builtin.command: findmnt -n -o SOURCE --mountpoint /var/lib/longhorn
       register: longhorn_mount
