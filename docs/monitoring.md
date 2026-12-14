@@ -104,6 +104,8 @@ Grafana serves from the `/grafana/` sub-path, so its scrape uses `path: /grafana
 
 node-exporter runs with the SELinux type `spc_t`. The node has SELinux enforcing, and the default `container_t` type may not read `/host/proc/1/mountinfo` (`permission denied`, no AVC in the audit log because the policy hides it with `dontaudit`). The filesystem collector then failed, every `node_filesystem_*` series disappeared and the node dashboards showed `N/A` for disk usage. The pod keeps its non-root user, dropped capabilities and read-only root file system.
 
+node-exporter skips the per-pod `veth*` interfaces (netclass and netdev collectors) and the containerd sandbox `shm` mounts under `/run/k3s/containerd/` (filesystem collector), the same exclusions kube-prometheus uses. Pod traffic comes from the cAdvisor `container_network_*` series. Its CPU limit is 500m because each scrape is one short burst of about 140 ms CPU; at 200m the burst was throttled over about seven CFS periods and `CPUThrottlingHigh` flapped around its 25 % threshold.
+
 Check the targets in vmagent: `kubectl -n monitoring port-forward svc/vmagent-vmks 8429` and open `http://localhost:8429/targets`.
 
 ## Dashboards
