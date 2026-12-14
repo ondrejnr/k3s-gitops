@@ -38,11 +38,6 @@ jobs:
           terraform -chdir=infra/terraform init -backend=false -input=false -no-color
           terraform -chdir=infra/terraform validate -no-color
 
-      - name: Validate GCP IAM configuration
-        run: |
-          terraform -chdir=infra/terraform-gcp init -backend=false -input=false -no-color
-          terraform -chdir=infra/terraform-gcp validate -no-color
-
       - name: Validate exercise configuration
         run: |
           terraform -chdir=infra/terraform-cvicenie init -backend=false -input=false -no-color

@@ -1,6 +1,0 @@
-apiVersion: v1
-kind: ServiceAccount
-metadata:
-  name: terrakube-gcp-iam-agent
-  namespace: terrakube
-automountServiceAccountToken: false

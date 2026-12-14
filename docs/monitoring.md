@@ -33,9 +33,9 @@ the GCP node `gcp-longhorn-test` to keep CPU on `k3s-cp` free.
 The k3s process alone grows to about 1 GB, and Grafana needs about 480Mi;
 check both VM and Windows host memory before adding components.
 
-VictoriaMetrics has a single local Longhorn replica. A one-time snapshot backup
-was uploaded to the GCS backup bucket on 2026-12-10 and restored into an
-isolated test instance; it is not a recurring backup.
+VictoriaMetrics has a single local Longhorn replica and no backup. The one-time
+snapshot uploaded to the GCS backup bucket on 2026-12-10 was deleted with GCP on
+2026-12-14.
 
 Scrapes run every 60 s instead of the chart default 30 s to halve the load on the API server and on the kubelets, which are part of the k3s process. The kubelet chart has a separate interval override: `kubelet.vmScrape.spec.interval` explicitly sets 60 s for `/metrics`, `/metrics/cadvisor` and `/metrics/probes`; vmagent's global interval alone does not override its 30 s default. Alert rules still evaluate every 30 s, so the reaction time to a firing condition grows by at most one scrape interval.
 

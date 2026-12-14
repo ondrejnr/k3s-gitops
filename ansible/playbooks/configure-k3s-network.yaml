@@ -2,6 +2,10 @@
   hosts: all
   serial: 1
   become: true
+  vars:
+    # udev builds this link from the NVMe model, serial and namespace in sysfs;
+    # VMware attaches the Longhorn disk as the second namespace (nvme0:1).
+    longhorn_data_device: /dev/disk/by-id/nvme-VMware_Virtual_NVMe_Disk_VMware_NVME_0000_2
   tasks:
     - name: Gather systemd services
       ansible.builtin.service_facts:
@@ -46,11 +50,44 @@
       when: "item in ansible_facts.services"
       notify: Reload systemd
 
+    - name: Read the device mounted at /var/lib/longhorn
+      ansible.builtin.command: findmnt -n -o SOURCE --mountpoint /var/lib/longhorn
+      register: longhorn_mount
+      changed_when: false
+      check_mode: false
+
+    - name: Resolve the stable Longhorn disk link
+      ansible.builtin.stat:
+        path: "{{ longhorn_data_device }}"
+      register: longhorn_link
+
+    - name: Check that the link points at the mounted Longhorn disk
+      ansible.builtin.assert:
+        that:
+          - longhorn_link.stat.islnk | default(false)
+          - longhorn_link.stat.lnk_source == longhorn_mount.stdout
+        fail_msg: >-
+          {{ longhorn_data_device }} does not resolve to {{ longhorn_mount.stdout }},
+          the disk mounted at /var/lib/longhorn; fix longhorn_data_device first.
+
+    # The by-uuid link comes from a blkid probe. When fsck has replayed the
+    # journal, udev re-probes the disk while systemd mounts it; the probe can
+    # miss the superblock, the link vanishes and systemd kills the mount, so
+    # K3s does not start. The by-id link does not depend on blkid.
+    - name: Mount the Longhorn disk by its stable link
+      ansible.builtin.lineinfile:
+        path: /etc/fstab
+        regexp: '^\S+\s+/var/lib/longhorn\s'
+        line: "{{ longhorn_data_device }} /var/lib/longhorn ext4 defaults,nofail,x-systemd.device-timeout=30s 0 2"
+        backup: true
+      notify: Reload systemd
+
     - name: Read the running Flannel VXLAN device
       ansible.builtin.command: ip -d link show flannel.1
       register: flannel_link
       changed_when: false
       failed_when: false
+      check_mode: false
 
     # A running K3s keeps its Flannel interface until it restarts; stopping
     # wg0 underneath it would cut the pod network, so only disable at boot then.
@@ -60,6 +97,12 @@
         enabled: false
         state: "{{ 'started' if 'dev wg0' in flannel_link.stdout else 'stopped' }}"
       when: "'wg-quick@wg0.service' in ansible_facts.services"
+
+    - name: Remove the retired WireGuard configuration and keys
+      ansible.builtin.file:
+        path: /etc/wireguard
+        state: absent
+      when: "'dev wg0' not in flannel_link.stdout"
 
   handlers:
     - name: Reload systemd

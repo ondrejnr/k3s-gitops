@@ -46,4 +46,4 @@ GitOps configuration for a three-node K3s lab on VMware Workstation. Flux CD app
 - [docs/vmware-ephemeral-k3s.md](docs/vmware-ephemeral-k3s.md): disposable VMware K3s test
 - [docs/terraform.md](docs/terraform.md): Terraform for objects outside the cluster, run from Gitea Actions
 - [docs/terrakube.md](docs/terrakube.md): local Terraform UI and its independent state
-- [docs/backup-vm.md](docs/backup-vm.md): GCS backup configuration and the retired Garage migration source
+- [docs/backup-vm.md](docs/backup-vm.md): what is (and is not) backed up after the GCS retirement, and the retired Garage VM

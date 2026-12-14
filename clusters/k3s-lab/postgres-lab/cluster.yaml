@@ -10,21 +10,12 @@ spec:
     enablePodAntiAffinity: true
     podAntiAffinityType: required
     topologyKey: kubernetes.io/hostname
+  # The cluster was originally restored from GCS. GCP is gone and the lab keeps no off-site
+  # backups or WAL archive; new instances clone from the primary with pg_basebackup.
   bootstrap:
-    recovery:
-      source: gcs-backup
-  externalClusters:
-    - name: gcs-backup
-      plugin:
-        name: barman-cloud.cloudnative-pg.io
-        parameters:
-          barmanObjectName: gcs-backups
-          serverName: pg-ha-lab
-  plugins:
-    - name: barman-cloud.cloudnative-pg.io
-      isWALArchiver: true
-      parameters:
-        barmanObjectName: gcs-longhorn-backups
+    initdb:
+      database: app
+      owner: app
   imageName: ghcr.io/cloudnative-pg/postgresql:18.7-system-trixie
   instances: 2
   postgresql:

@@ -81,16 +81,14 @@ The mirror is also the disaster-recovery source: the read-only deploy key `flux-
 
 ## Backup
 
-`scripts\Backup-Gitea.ps1` runs `gitea dump` in the pod and copies the archive to `%USERPROFILE%\Documents\K3sLab\backups\gitea\gitea-<date>-<time>.tar.gz`. It checks the size and that the archive contains `gitea-db.sql`, then uploads it to `gs://k3s-lab-backups-907165679331/gitea/` using [Upload-Gcs.py](../scripts/Upload-Gcs.py). It keeps the newest 7 local files and logs to `backup.log` in the same folder. Uploads that fail are retried on the next scheduled run; local archives are not removed until their `.gcs-uploaded` marker exists. The archive (about 220 MB, mostly registry images) holds:
+`scripts\Backup-Gitea.ps1` runs `gitea dump` in the pod and copies the archive to `%USERPROFILE%\Documents\K3sLab\backups\gitea\gitea-<date>-<time>.tar.gz`. It checks the size and that the archive contains `gitea-db.sql`, keeps the newest 7 files and logs to `backup.log` in the same folder. There is no off-site copy: the GCS upload ended with the GCP retirement on 2026-12-14 ([backup-vm.md](backup-vm.md)), so the archives share the lab PC's disk with the VMs. Copy one to another disk yourself if you need protection against losing the PC. The archive (about 220 MB, mostly registry images) holds:
 
 - `gitea-db.sql`: the whole database (users, tokens, PRs, settings, Actions secrets).
 - `repos/`: the bare repositories.
 - `data/`: registry packages, avatars, Actions logs, JWT keys.
 - `app.ini`: configuration including `SECRET_KEY` and `INTERNAL_TOKEN`. Actions secrets in the database are encrypted with `SECRET_KEY`.
 
-The archive contains secrets: keep it as private as `secrets\`. The GCS copy uses Google-managed encryption; the Gitea upload key is kept off Git at `%USERPROFILE%\Documents\K3sLab\secrets\gcs-backups\gitea-backup-writer.json` and has bucket-level `Storage Object Creator` access only.
-
-The uploader requires the `google-cloud-storage` Python package (`python -m pip install --user google-cloud-storage`).
+The archive contains secrets: keep it as private as `secrets\`.
 
 The Scheduled Task `K3sLab Gitea backup` (registered with `-Register`) starts the script every hour while you are signed in. It takes a backup only when the newest one is older than 20 hours and skips quietly while the lab is off. Run a backup by hand before risky changes:
 
