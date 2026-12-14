@@ -64,6 +64,16 @@ spec:
         # No prometheus-operator CRDs in this cluster: use VMServiceScrape, VMPodScrape and VMRule directly.
         disable_prometheus_converter: true
 
+    defaultRules:
+      rules:
+        # N-1 checks: all requests must fit after losing the largest node, i.e. on the 2 vCPU / 3 GB
+        # worker alone. That cannot hold with two nodes and one server, and losing k3s-cp stops the
+        # cluster anyway (docs/monitoring.md, Alerts).
+        KubeCPUOvercommit:
+          enabled: false
+        KubeMemoryOvercommit:
+          enabled: false
+
     defaultDashboards:
       sources:
         cloudnative-pg:
@@ -223,6 +233,11 @@ spec:
         dashboards:
           # Other namespaces can ship dashboards as ConfigMaps labelled grafana_dashboard=1.
           searchNamespace: ALL
+          # With the default 60 s the sidecar reopened its watches every minute and received all
+          # dashboard ConfigMaps again (44, 1.7 MB), which kept it CPU-throttled (CPUThrottlingHigh).
+          # The client timeout must exceed the server timeout, or idle watches drop after 66 s.
+          watchServerTimeout: 3600
+          watchClientTimeout: 3660
         datasources:
           # LIST must finish before Grafana starts, not restart as a regular container.
           initDatasources: true
