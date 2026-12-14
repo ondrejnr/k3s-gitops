@@ -6,6 +6,8 @@ metadata:
 spec:
   interval: 10m0s
   timeout: 10m0s
+  dependsOn:
+    - name: victoria-logs
   chart:
     spec:
       chart: alloy
@@ -116,7 +118,7 @@ spec:
 
           loki.source.kubernetes "pods" {
             targets    = discovery.relabel.pods.output
-            forward_to = [loki.write.local.receiver]
+            forward_to = [loki.write.local.receiver, loki.write.victorialogs.receiver]
           }
 
           // The systemd journal of the node: the k3s log, kubelet messages, the kernel (OOM killer, AVC,
@@ -150,11 +152,17 @@ spec:
             path          = "/journal"
             labels        = { job = "journal", node = "k3s-cp" }
             relabel_rules = loki.relabel.journal.rules
-            forward_to    = [loki.write.local.receiver]
+            forward_to    = [loki.write.local.receiver, loki.write.victorialogs.receiver]
           }
 
           loki.write "local" {
             endpoint {
               url = "http://loki.logging.svc.cluster.local:3100/loki/api/v1/push"
+            }
+          }
+
+          loki.write "victorialogs" {
+            endpoint {
+              url = "http://victoria-logs-victoria-logs-single-server.logging.svc.cluster.local:9428/insert/loki/api/v1/push"
             }
           }

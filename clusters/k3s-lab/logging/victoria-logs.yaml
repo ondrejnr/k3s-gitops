@@ -1,0 +1,39 @@
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: victoria-logs
+  namespace: logging
+spec:
+  interval: 10m
+  timeout: 15m
+  chart:
+    spec:
+      chart: victoria-logs-single
+      version: 0.13.15
+      interval: 12h
+      sourceRef:
+        kind: HelmRepository
+        name: victoriametrics
+        namespace: monitoring
+  install:
+    remediation:
+      retries: 3
+  upgrade:
+    remediation:
+      retries: 3
+  values:
+    server:
+      retentionPeriod: 72h
+      nodeSelector:
+        kubernetes.io/hostname: k3s-cp
+      persistentVolume:
+        enabled: true
+        storageClassName: local-path
+        size: 5Gi
+      resources:
+        requests:
+          cpu: 50m
+          memory: 128Mi
+        limits:
+          cpu: 500m
+          memory: 384Mi
