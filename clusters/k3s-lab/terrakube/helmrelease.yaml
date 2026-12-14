@@ -188,6 +188,28 @@ spec:
     - kustomize:
         patches:
           - target:
+              kind: Deployment
+              name: terrakube-minio
+            patch: |
+              - op: replace
+                path: /spec/strategy
+                value:
+                  type: Recreate
+          # Terrakube is scaled down (docs/terrakube.md, "Scaled down"); the PVCs and the
+          # database stay. Remove these two patches to start it again.
+          - target:
+              kind: Deployment
+            patch: |
+              - op: add
+                path: /spec/replicas
+                value: 0
+          - target:
+              kind: StatefulSet
+            patch: |
+              - op: add
+                path: /spec/replicas
+                value: 0
+          - target:
               kind: ConfigMap
               name: terrakube-api-config
             patch: |

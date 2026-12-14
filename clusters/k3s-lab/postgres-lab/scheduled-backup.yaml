@@ -7,6 +7,9 @@ spec:
   # 02:10 every day, cron in UTC with a seconds field.
   schedule: "0 10 2 * * *"
   backupOwnerReference: self
+  # GCP is being decommissioned and the lab keeps no off-site backups any more; the
+  # nightly base backup to GCS also loaded the small worker. WAL archiving is unchanged.
+  suspend: true
   immediate: true
   method: plugin
   pluginConfiguration:

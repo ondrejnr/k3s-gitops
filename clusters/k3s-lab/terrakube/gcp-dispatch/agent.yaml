@@ -19,7 +19,7 @@ metadata:
   name: terrakube-gcp-iam-agent
   namespace: terrakube
 spec:
-  replicas: 1
+  replicas: 0
   selector:
     matchLabels:
       app: terrakube-gcp-iam-agent

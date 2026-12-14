@@ -1,5 +1,26 @@
 # Terrakube lab
 
+## Scaled down
+
+Terrakube is scaled to zero since December 2026. Its three JVMs, PostgreSQL,
+MinIO and Valkey needed about 3 GiB of RAM, which the two local VMware nodes
+(see [runbooks.md](runbooks.md#nodes)) cannot spare: with it running, both
+nodes thrashed their page cache, the K3s datastore slowed down and Longhorn
+volumes faulted. The API and Dex were not becoming ready at that time either.
+Git keeps every Deployment and StatefulSet at `replicas: 0` (post-renderers in
+`clusters/k3s-lab/terrakube/helmrelease.yaml`, patches in
+`clusters/k3s-lab/terrakube/kustomization.yaml`) and suspends the
+`terrakube-backup` CronJob. The PVCs, the database contents, the Secrets and
+the Authentik application remain, so the UI below is unreachable but nothing is
+lost. The GCP IAM agent stays at zero on its own (see
+[terrakube-gcp-identity.md](terrakube-gcp-identity.md)).
+
+To start it again, first free about 3 GiB on `k3s-cp` (`free -m` must keep at
+least 2 GiB available afterwards), then remove the replica post-renderers and
+the `patches` block in the same change and check
+`kubectl -n terrakube get pods` and `kubectl -n terrakube get helmrelease terrakube`.
+
+## Overview
 Terrakube provides a separate Terraform UI at `https://192.168.93.10:30443`.
 Its API and registry use ports 30444 and 30445. The workstation must trust the
 existing K3s Lab Local Root CA. The HTTPS proxy runs on `k3s-cp` and restricts
