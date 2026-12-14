@@ -22,10 +22,10 @@ synchronous WAN writes. Moving it requires a healthy replica at the destination
 and a matching node selector; do not delete its PVC to move it. See
 [longhorn.md](longhorn.md#pod-placement-for-single-replica-volumes).
 
-A one-time snapshot of Loki's filesystem was copied to
-`gs://k3s-lab-backups-907165679331/migration-backups/loki/20261210-0801/loki.tar.gz`
-and restored into an isolated Loki instance. Three historical queries matched
-production. This is not a recurring backup, and the single replica does not
+A one-time snapshot of Loki's filesystem was copied to the GCS backup bucket on
+2026-12-10 and restored into an isolated Loki instance; three historical queries
+matched production. The bucket was deleted with GCP on 2026-12-14, so that
+snapshot no longer exists. There is no recurring backup, and the single replica does not
 protect log history against a disk failure.
 
 Loki labels each stream with `namespace`, `pod`, `container`, `node` and, when the pod template sets `app.kubernetes.io/name`, `app`. `loki.source.kubernetes` keeps only labels without the `__` prefix, so the configuration copies them from the discovery labels in a `discovery.relabel`; without it the streams carry only `job` and `instance`. Retention is 72h (limit 384Mi, `GOMEMLIMIT` 300MiB) and the compactor deletes older chunks by itself. The configured PVC retention policy retains the volume when the StatefulSet is scaled or deleted; it does not protect against explicit PVC deletion or disk failure.

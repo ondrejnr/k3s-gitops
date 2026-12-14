@@ -2,9 +2,7 @@ apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 resources:
   - namespace.yaml
-  - objectstore.yaml
   - cluster.yaml
-  - scheduled-backup.yaml
   - semaphore-db.yaml
   - authentik-db.yaml
   - telemetry-db.yaml

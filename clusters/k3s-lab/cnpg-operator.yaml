@@ -20,7 +20,3 @@ spec:
       kind: Deployment
       name: cnpg-controller-manager
       namespace: cnpg-system
-    - apiVersion: apps/v1
-      kind: Deployment
-      name: barman-cloud
-      namespace: cnpg-system

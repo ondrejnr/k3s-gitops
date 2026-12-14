@@ -85,4 +85,4 @@ You need this once per CentOS image. The scripts need Python with `pycdlib` (`pi
 - The K3s installer relabels its binary only when it installs the SELinux RPM itself. The lab installs the EL10 testing RPM separately, so the install script runs `restorecon` and fails when the label is wrong.
 - On a fresh cluster, pods can start before Flux decrypts their Secrets. They show `ImagePullBackOff` or `FailedMount` for a few minutes and recover on their own; delete the pod to retry at once.
 - The CI job in [vmware-ephemeral-k3s.md](vmware-ephemeral-k3s.md) still uses its own Ubuntu image and does not touch these VMs.
-- Database and Gitea backups are stored in GCS outside VMware. The former Garage VM is retired; see [backup-vm.md](backup-vm.md).
+- The lab keeps no off-site backups since GCP was retired (2026-12-14); Gitea dumps stay on the lab PC. See [backup-vm.md](backup-vm.md).

@@ -26,8 +26,9 @@ each disk, plus metadata and snapshot overhead.
 CloudNativePG runs two PostgreSQL instances on different nodes, each with its
 own 2 GiB Longhorn volume. Streaming replication is asynchronous: commits do
 not wait for the remote standby. A primary failure can therefore lose writes
-that have not reached the standby. Monitor replication lag and keep the GCS
-backups and WAL archive working.
+that have not reached the standby. Monitor replication lag. There is no WAL
+archive or base backup any more ([backup-vm.md](backup-vm.md)), so the two
+instances are the only copies of the data.
 
 The PostgreSQL volumes use the `longhorn-local` StorageClass: one replica
 next to the pod (`dataLocality: best-effort`). CNPG keeps an asynchronous
@@ -79,7 +80,8 @@ the same change, otherwise the pod stays `Pending`.
 The only Kubernetes control-plane runs on `k3s-cp`. Losing that node also
 loses the API and controller needed for automatic failover; the standby on
 `vmware-worker` alone does not provide control-plane high availability. Longhorn replicas and
-PostgreSQL streaming replication do not replace the GCS backups.
+PostgreSQL streaming replication are not backups: a deletion or a bad write
+reaches every copy, and the lab keeps no off-site backup.
 
 ## Preferred primary
 

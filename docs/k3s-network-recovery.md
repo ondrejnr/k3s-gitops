@@ -25,8 +25,14 @@ change keep MTU 1330 until they are recreated, which is safe.
 - removes the WireGuard drop-in and orders `k3s`/`k3s-agent` after the
   `/var/lib/longhorn` data mount on every node (the worker had no such
   ordering because the previous version only added it next to WireGuard);
+- mounts the Longhorn disk through its `/dev/disk/by-id/nvme-...` link with
+  `nofail` and a 30 s device timeout instead of `UUID=` (see
+  [runbooks.md](runbooks.md#nodes), "Longhorn disk not mounted after boot"),
+  after checking that the link points at the disk currently mounted on
+  `/var/lib/longhorn`;
 - disables `wg-quick@wg0` and stops it unless the running Flannel still uses
-  it (then it disappears at the next boot together with the K3s restart);
+  it (then it disappears at the next boot together with the K3s restart), and
+  removes `/etc/wireguard` once Flannel no longer uses `wg0`;
 - does not restart K3s. A Flannel interface change takes effect when K3s
   restarts; on `k3s-cp` that is a short API outage while pods keep running
   (`KillMode=process`).

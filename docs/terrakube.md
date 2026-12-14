@@ -12,8 +12,7 @@ Git keeps every Deployment and StatefulSet at `replicas: 0` (post-renderers in
 `clusters/k3s-lab/terrakube/kustomization.yaml`) and suspends the
 `terrakube-backup` CronJob. The PVCs, the database contents, the Secrets and
 the Authentik application remain, so the UI below is unreachable but nothing is
-lost. The GCP IAM agent stays at zero on its own (see
-[terrakube-gcp-identity.md](terrakube-gcp-identity.md)).
+lost.
 
 To start it again, first free about 3 GiB on `k3s-cp` (`free -m` must keep at
 least 2 GiB available afterwards), then remove the replica post-renderers and
@@ -54,12 +53,18 @@ Increment the API's `state-hostname-version` pod annotation when changing that
 post-rendered value so its environment is reloaded.
 Both executors combine their system CA bundle with the lab CA at startup and
 set `SSL_CERT_FILE`, allowing Terraform providers to verify both lab and
-public endpoints. Restart both executors after rotating the lab CA. The
-[GCP executor identity](terrakube-gcp-identity.md) has additional recovery and
-signing-key rotation requirements.
+public endpoints. Restart both executors after rotating the lab CA.
+
+Until 2026-12-14 a dispatch gateway in front of the executor sent the
+`lab-gcp-iam` workspace to a separate GCP executor with a federated identity.
+GCP is gone, so the gateway, the GCP agent, its service account and
+NetworkPolicies were removed and the API uses the chart's default executor URL
+again. The `lab-gcp-iam` workspace and its state still exist in the Terrakube
+database; delete the workspace in the UI after Terrakube is started again,
+because its directory `infra/terraform-gcp` no longer exists.
 
 The database and object storage are independent of HCP Terraform. The
-`lab-gitops` and `lab-gcp-iam` workspaces contain reconstructed state imported
+`lab-gitops` workspace contains reconstructed state imported
 from the live resources, not the inaccessible original HCP state. Verify plans
 before applying changes. The `longhorn-local` volumes have one replica and are
 not backups. The local backup described below is not sufficient protection for
@@ -69,7 +74,7 @@ important state.
 
 `terrakube-backup` runs daily at 02:35 UTC and stores a PostgreSQL dump and
 all MinIO objects in one archive on a retained `local-path` volume on
-`k3s-cp`, separate from the GCP worker. It verifies checksums before publishing
+`k3s-cp`, separate from the volumes on `vmware-worker`. It verifies checksums before publishing
 the archive and retains 14 days of successful snapshots. The manifest inside
 the archive maps the hashed object filenames back to their original MinIO keys.
 The archive can contain credentials and Terraform state; restrict access to
