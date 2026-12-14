@@ -10,19 +10,3 @@ configMapGenerator:
     namespace: terrakube
     files:
       - backup.py
-# Terrakube is scaled down (docs/terrakube.md, "Scaled down"). Remove these patches and the
-# replica post-renderers in helmrelease.yaml to start it again.
-patches:
-  - target:
-      kind: Deployment
-    patch: |
-      - op: replace
-        path: /spec/replicas
-        value: 0
-  - target:
-      kind: CronJob
-      name: terrakube-backup
-    patch: |
-      - op: add
-        path: /spec/suspend
-        value: true
