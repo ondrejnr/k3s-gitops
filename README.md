@@ -41,7 +41,7 @@ GitOps configuration for a three-node K3s lab on VMware Workstation. Flux CD app
 - [docs/secrets-sops.md](docs/secrets-sops.md): encrypted Secrets and off-Git files
 - [docs/authentik-sso.md](docs/authentik-sso.md): single sign-on
 - [docs/monitoring.md](docs/monitoring.md): metrics, Grafana dashboards, alerts
-- [docs/logging.md](docs/logging.md): container logs in Loki
+- [docs/logging.md](docs/logging.md): container and node-journal logs in VictoriaLogs
 - [docs/centos10-rebuild.md](docs/centos10-rebuild.md): rebuild the lab nodes and the cluster
 - [docs/vmware-ephemeral-k3s.md](docs/vmware-ephemeral-k3s.md): disposable VMware K3s test
 - [docs/terraform.md](docs/terraform.md): Terraform for objects outside the cluster, run from Gitea Actions

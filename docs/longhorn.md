@@ -40,11 +40,12 @@ acknowledgement over the WAN.
 
 The `vmsingle-vmks` and `storage-loki-0` volumes were also reduced to one
 local replica in place, because losing metrics or log history is acceptable.
-Their charts still request the `longhorn` class, and changing the class of an
-existing PVC is not possible. If such a volume is recreated, it gets two
-replicas again. Before reducing the replica count, verify that the engine is
-attached to `k3s-cp`, a healthy local replica exists, and all replicas are
-`RW`. With `dataLocality: best-effort`, Longhorn prefers retaining the local
+The active VMSingle chart still requests the `longhorn` class; the removed Loki
+release left its `storage-loki-0` claim retained on Longhorn for rollback.
+Changing the class of an existing PVC is not possible. If a volume is recreated,
+it gets two replicas again. Before reducing the replica count, verify that the
+engine is attached to `k3s-cp`, a healthy local replica exists, and all replicas
+are `RW`. With `dataLocality: best-effort`, Longhorn prefers retaining the local
 replica. After the change, verify that the remaining replica is healthy and
 local; do not delete replicas blindly:
 
@@ -68,8 +69,8 @@ recovery by 16 minutes.
 Since a pod template cannot influence replica placement, keep the pod on the
 node that holds the replica with a `nodeSelector` (or `nodeAffinity`):
 
-- `vmsingle-vmks` and `loki-0`: pinned to `k3s-cp` in their respective
-  HelmReleases.
+- `vmsingle-vmks`: pinned to `k3s-cp` in its HelmRelease. The retained
+  `storage-loki-0` PVC is not attached to a pod; keep it intact for rollback.
 - `pg-ha-lab-1` on `k3s-cp` and `pg-ha-lab-2` on `vmware-worker`: CNPG
   already spreads the instances and keeps the pod next to its volume; the
   instance names make the assignment stable.
