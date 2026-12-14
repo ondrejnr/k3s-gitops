@@ -57,6 +57,9 @@ spec:
         # v0.76 reconciles VMEstimator objects by default, which needs that CRD and extra RBAC rules
         # that the chart does not ship yet. The lab has no VMEstimator objects.
         controller.disableReconcileFor: VMEstimator
+        # Ride out datastore write stalls instead of exiting (docs/runbooks.md, "Controller leader leases").
+        leader-elect-lease-duration: 60s
+        leader-elect-renew-deadline: 40s
       operator:
         # No prometheus-operator CRDs in this cluster: use VMServiceScrape, VMPodScrape and VMRule directly.
         disable_prometheus_converter: true
