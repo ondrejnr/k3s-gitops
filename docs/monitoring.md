@@ -114,7 +114,7 @@ The chart's sync job (a Helm post-install and post-upgrade hook) downloads the d
 - Traefik (`traefik/traefik` contrib)
 - Flux control plane (`fluxcd/flux2-monitoring-example`)
 
-Grafana's dashboard sidecar loads every ConfigMap labelled `grafana_dashboard: "1"` in any namespace. Dashboards edited in the Grafana UI are stored in its volume only; export them to a ConfigMap in Git to keep them.
+Grafana's dashboard sidecar loads every ConfigMap labelled `grafana_dashboard: "1"` in any namespace. Dashboards edited in the Grafana UI are stored in its volume only; export them to a ConfigMap in Git to keep them. The sidecar reopens its watches hourly (`watchServerTimeout: 3600`, `watchClientTimeout: 3660`); every reopen receives all dashboard ConfigMaps again, which with the default 60 s kept the sidecar CPU-throttled. New dashboards still appear immediately through the open watch.
 
 The data sources (VictoriaMetrics, Alertmanager and Loki) are written once at Grafana start by an init container (`sidecar.datasources.initDatasources: true`, `skipReload: true`). A one-shot `LIST` method must not run as a regular container: it exits successfully and Kubernetes restarts it, removing the pod from Service endpoints during backoff. Using an init container also avoids a health-port collision with the dashboard sidecar. After changing data sources, bump `grafana.podAnnotations.lab/datasources-rev` in Git.
 
@@ -149,9 +149,11 @@ The default kube-prometheus rules cover crash-looping pods, node readiness, memo
 | `CNPGInstanceMissing` | No PostgreSQL instance of `pg-ha-lab` reports metrics for 5 minutes |
 | `CNPGReplicationLagHigh` | A replica is over 60 s behind for 5 minutes |
 | `CNPGFailoverDetected` | An instance changed its role in the last 10 minutes (info) |
-| `CNPGBackupTooOld` | The last base backup in `postgres-lab` is older than 26 hours (or none exists) for 15 minutes |
-| `CNPGWALArchivingFailing` | The last failed WAL archive attempt is newer than the last successful one for 10 minutes (critical) |
 | `TraefikHighErrorRate` | A service returns over 5% HTTP 5xx for 10 minutes |
+
+The lab keeps no backups of `pg-ha-lab` since GCP was retired (see [backup-vm.md](backup-vm.md)), so there are no backup or WAL archiving alerts.
+
+`KubeCPUOvercommit` and `KubeMemoryOvercommit` are disabled (`defaultRules.rules` in the HelmRelease). They fire when the pod requests no longer fit after losing the largest node, i.e. on the 2 vCPU / 3 GB `vmware-worker` alone; with requests of about 3.3 CPU and 4.9 GB that can never pass, and `k3s-cp` is the only server, so losing it stops the cluster regardless. Node memory, CPU and disk alerts still cover the real capacity limits.
 
 Flux Operator label values are capitalised: use `ready="False"` and `suspended="True"` in queries.
 
