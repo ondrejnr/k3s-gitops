@@ -42,42 +42,60 @@ spec:
         port: 30445
       dex:
         enabled: false
+    # The buildpack sizes the JVM heap from the memory limit (250 threads, 240M code cache), so each
+    # JVM grew to its limit: about 1.2Gi for the API and the executor. A fixed heap and fewer threads
+    # keep all three JVMs at about half of that.
     api:
       loadSampleData: false
       startupProbe:
         failureThreshold: 120
       nodeSelector:
         kubernetes.io/hostname: k3s-cp
+      env:
+        - name: BPL_JVM_THREAD_COUNT
+          value: "60"
+        - name: JAVA_TOOL_OPTIONS
+          value: -Xmx384m -Xss512k -XX:ReservedCodeCacheSize=64m -XX:+UseSerialGC -XX:TieredStopAtLevel=1
       resources:
         requests:
           cpu: 100m
-          memory: 512Mi
+          memory: 384Mi
         limits:
           cpu: "1"
-          memory: 1536Mi
+          memory: 1Gi
     executor:
       nodeSelector:
         kubernetes.io/hostname: k3s-cp
+      # The limit also covers the Terraform and provider processes of a run.
+      env:
+        - name: BPL_JVM_THREAD_COUNT
+          value: "40"
+        - name: JAVA_TOOL_OPTIONS
+          value: -Xmx256m -Xss512k -XX:ReservedCodeCacheSize=48m -XX:+UseSerialGC -XX:TieredStopAtLevel=1
       resources:
         requests:
           cpu: 50m
-          memory: 512Mi
+          memory: 256Mi
         limits:
           cpu: "1"
-          memory: 1536Mi
+          memory: 1Gi
     registry:
       nodeSelector:
         kubernetes.io/hostname: k3s-cp
       env:
         - name: AzBuilderRegistry
           value: https://192.168.93.10:30445
+        - name: BPL_JVM_THREAD_COUNT
+          value: "40"
+        - name: JAVA_TOOL_OPTIONS
+          value: -Xmx128m -Xss512k -XX:ReservedCodeCacheSize=48m -XX:+UseSerialGC -XX:TieredStopAtLevel=1
       resources:
         requests:
           cpu: 50m
-          memory: 256Mi
+          memory: 192Mi
         limits:
           cpu: 500m
-          memory: 768Mi
+          memory: 512Mi
     ui:
       nodeSelector:
         kubernetes.io/hostname: k3s-cp
@@ -193,20 +211,6 @@ spec:
                 path: /spec/strategy
                 value:
                   type: Recreate
-          # Terrakube is scaled down (docs/terrakube.md, "Scaled down"); the PVCs and the
-          # database stay. Remove these two patches to start it again.
-          - target:
-              kind: Deployment
-            patch: |
-              - op: add
-                path: /spec/replicas
-                value: 0
-          - target:
-              kind: StatefulSet
-            patch: |
-              - op: add
-                path: /spec/replicas
-                value: 0
           - target:
               kind: ConfigMap
               name: terrakube-api-config

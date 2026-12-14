@@ -39,8 +39,8 @@ spec:
             maxLines: 1000
 
     victoria-metrics-operator:
-      # The 3 GiB worker thrashed its page cache with the monitoring stack on it; k3s-cp has
-      # the spare memory since Terrakube is scaled down (docs/runbooks.md, Nodes).
+      # The 3 GiB worker thrashed its page cache with the monitoring stack on it, so it stays
+      # on k3s-cp (docs/runbooks.md, Nodes).
       nodeSelector:
         kubernetes.io/hostname: k3s-cp
       resources:

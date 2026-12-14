@@ -14,7 +14,7 @@ data by mistake or losing the lab PC:
 | PostgreSQL `pg-ha-lab` | Two CloudNativePG instances on different nodes with streaming replication; each instance has its own `longhorn-local` volume (one replica, kept on the instance's node) | No point-in-time recovery: a bad write or `DROP` reaches the replica immediately |
 | Gitea | `scripts\Backup-Gitea.ps1`: daily `gitea dump` to `%USERPROFILE%\Documents\K3sLab\backups\gitea\`, seven copies ([gitea.md](gitea.md)) | The copies live on the same PC as the VMs |
 | Other Longhorn volumes | Replicas per storage class (`longhorn`: 2, `longhorn-local`: 1); Longhorn has no backup target | Same as above |
-| Terrakube | `terrakube-backup` CronJob writes to a retained local volume; suspended while Terrakube is scaled down ([terrakube.md](terrakube.md)) | |
+| Terrakube | `terrakube-backup` CronJob writes to a retained local volume daily at 02:35 UTC ([terrakube.md](terrakube.md#backups)) | |
 
 ## CloudNativePG without an object store
 
