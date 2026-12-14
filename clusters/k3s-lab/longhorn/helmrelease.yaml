@@ -35,3 +35,18 @@ spec:
       replicaSoftAntiAffinity: false
       v1DataEngine: true
       v2DataEngine: false
+      # Both VMs share one laptop disk: one rebuild per node at a time keeps a node restart
+      # from saturating it (the default is 5).
+      concurrentReplicaRebuildPerNodeLimit: 1
+      upgradeChecker: false
+    # Two small nodes: the HA defaults (three CSI sidecars of each kind, three global managers,
+    # two UI pods) cost about 0.5 GiB of RAM and API leases without adding availability.
+    csi:
+      attacherReplicaCount: 1
+      provisionerReplicaCount: 1
+      resizerReplicaCount: 1
+      snapshotterReplicaCount: 1
+    longhornGlobalManager:
+      replicas: 1
+    longhornUI:
+      replicas: 1

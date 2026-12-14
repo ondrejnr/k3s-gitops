@@ -1,7 +1,12 @@
 # Terrakube GCP IAM identity
 
+The dedicated GCP agent is disabled during the GCP retirement. The
+`lab-gcp-iam` workspace cannot run while its agent has zero replicas; other
+workspaces continue to use the shared executor. Scaling the agent down does
+not revoke its GCP permissions: follow the cleanup procedure below.
+
 The `lab-gcp-iam` workspace runs remotely from `main` through the dedicated
-identity and agent below. A remote plan, an approval-gated apply changing only
+identity and agent below when enabled. A remote plan, an approval-gated apply changing only
 a Terraform output, and a subsequent clean plan were verified. The full bucket
 IAM policy was unchanged by that apply.
 

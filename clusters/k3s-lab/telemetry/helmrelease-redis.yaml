@@ -28,6 +28,12 @@ spec:
     master:
       nodeSelector:
         kubernetes.io/hostname: vmware-worker
+      livenessProbe:
+        periodSeconds: 15
+        failureThreshold: 2
+      readinessProbe:
+        periodSeconds: 15
+        failureThreshold: 2
       persistence:
         enabled: false
       resources:
