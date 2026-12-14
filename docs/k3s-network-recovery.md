@@ -25,6 +25,9 @@ change keep MTU 1330 until they are recreated, which is safe.
 - removes the WireGuard drop-in and orders `k3s`/`k3s-agent` after the
   `/var/lib/longhorn` data mount on every node (the worker had no such
   ordering because the previous version only added it next to WireGuard);
+- orders `kubepods.slice` after the same mount, so at shutdown every pod
+  stops before the disk is unmounted (see [runbooks.md](runbooks.md#nodes),
+  "Longhorn files under the mountpoint");
 - mounts the Longhorn disk through its `/dev/disk/by-id/nvme-...` link with
   `nofail` and a 30 s device timeout instead of `UUID=` (see
   [runbooks.md](runbooks.md#nodes), "Longhorn disk not mounted after boot"),
