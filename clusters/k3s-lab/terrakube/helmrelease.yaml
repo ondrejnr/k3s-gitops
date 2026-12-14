@@ -44,7 +44,8 @@ spec:
         enabled: false
     # The buildpack sizes the JVM heap from the memory limit (250 threads, 240M code cache), so each
     # JVM grew to its limit: about 1.2Gi for the API and the executor. A fixed heap and fewer threads
-    # keep all three JVMs at about half of that.
+    # keep the JVMs smaller. The buildpack also attaches the OpenTelemetry agent although otel is
+    # disabled; it instrumented every class at startup and the API ran out of a 384m heap.
     api:
       loadSampleData: false
       startupProbe:
@@ -54,8 +55,12 @@ spec:
       env:
         - name: BPL_JVM_THREAD_COUNT
           value: "60"
+        - name: BPL_OPENTELEMETRY_ENABLED
+          value: "false"
+        - name: OTEL_JAVAAGENT_ENABLED
+          value: "false"
         - name: JAVA_TOOL_OPTIONS
-          value: -Xmx384m -Xss512k -XX:ReservedCodeCacheSize=64m -XX:+UseSerialGC -XX:TieredStopAtLevel=1
+          value: -Xmx512m -Xss512k -XX:ReservedCodeCacheSize=64m -XX:+UseSerialGC -XX:TieredStopAtLevel=1
       resources:
         requests:
           cpu: 100m
@@ -70,6 +75,10 @@ spec:
       env:
         - name: BPL_JVM_THREAD_COUNT
           value: "40"
+        - name: BPL_OPENTELEMETRY_ENABLED
+          value: "false"
+        - name: OTEL_JAVAAGENT_ENABLED
+          value: "false"
         - name: JAVA_TOOL_OPTIONS
           value: -Xmx256m -Xss512k -XX:ReservedCodeCacheSize=48m -XX:+UseSerialGC -XX:TieredStopAtLevel=1
       resources:
@@ -87,6 +96,10 @@ spec:
           value: https://192.168.93.10:30445
         - name: BPL_JVM_THREAD_COUNT
           value: "40"
+        - name: BPL_OPENTELEMETRY_ENABLED
+          value: "false"
+        - name: OTEL_JAVAAGENT_ENABLED
+          value: "false"
         - name: JAVA_TOOL_OPTIONS
           value: -Xmx128m -Xss512k -XX:ReservedCodeCacheSize=48m -XX:+UseSerialGC -XX:TieredStopAtLevel=1
       resources:
