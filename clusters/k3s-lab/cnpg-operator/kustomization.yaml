@@ -2,3 +2,17 @@ apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 resources:
   - cnpg-1.30.2.yaml
+patches:
+  # Kine compaction can hold the SQLite write lock for seconds; with the default 15 s lease and
+  # 10 s renew deadline the operator lost its lease and exited (docs/runbooks.md, "Controller
+  # leader leases"). One replica, so a longer lease only delays takeover after a crash.
+  - target:
+      kind: Deployment
+      name: cnpg-controller-manager
+    patch: |-
+      - op: add
+        path: /spec/template/spec/containers/0/args/-
+        value: --leader-lease-duration=60
+      - op: add
+        path: /spec/template/spec/containers/0/args/-
+        value: --leader-renew-deadline=40
