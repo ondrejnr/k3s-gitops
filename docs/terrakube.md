@@ -8,9 +8,12 @@ each), which the two local VMware nodes (see [runbooks.md](runbooks.md#nodes))
 could not spare. The images are Paketo buildpacks, whose memory calculator sizes
 the heap from the container limit with 250 thread stacks and a 240M code cache,
 so each JVM grew to its limit. `clusters/k3s-lab/terrakube/helmrelease.yaml` now
-sets `JAVA_TOOL_OPTIONS` with a fixed heap (`-Xmx384m` API, `-Xmx256m` executor,
+sets `JAVA_TOOL_OPTIONS` with a fixed heap (`-Xmx512m` API, `-Xmx256m` executor,
 `-Xmx128m` registry), a smaller code cache, the serial GC and C1 only, and
-`BPL_JVM_THREAD_COUNT`. The calculator adds the remaining regions and refuses to
+`BPL_JVM_THREAD_COUNT`. The buildpack also attached the OpenTelemetry agent even
+though `otel.enabled` is false; it instrumented every class at startup (load
+about 25 on `k3s-cp`) and the API ran out of a 384m heap before it listened, so
+`BPL_OPENTELEMETRY_ENABLED` and `OTEL_JAVAAGENT_ENABLED` are `false`. The calculator adds the remaining regions and refuses to
 start the JVM if the total exceeds the limit (`insufficient memory`), so raise
 the limit or lower the thread count together with the heap. A Terraform run in
 the executor needs memory on top of its JVM. Check `free -m` on both nodes
