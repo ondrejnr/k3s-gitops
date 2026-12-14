@@ -1,11 +1,11 @@
 # Lab Ansible Playbooks
 
-Playbooks for the three lab nodes, run through Semaphore at `https://192.168.93.10/ansible`.
+Playbooks for the lab nodes (`k3s-cp`, `vmware-worker`), run through Semaphore at `https://192.168.93.10/ansible`.
 
 Semaphore keeps its own inventory and the `k3s-admin` SSH key, so the playbooks only declare hosts and tasks.
 
 - `playbooks/ping.yaml` — connectivity check against all nodes.
 - `playbooks/update-nodes.yaml` — upgrade packages and reboot one node at a time; k3s workloads move to the remaining nodes.
-- `playbooks/configure-k3s-network.yaml` — align WireGuard/Flannel MTUs and order K3s after WireGuard and the Longhorn data mount; configuration is staged without restarting services.
+- `playbooks/configure-k3s-network.yaml` — keep Flannel on the LAN interface, order K3s after the Longhorn data mount and disable the retired WireGuard tunnel; configuration is staged without restarting K3s. See [docs/k3s-network-recovery.md](../docs/k3s-network-recovery.md).
 
 Planned: CNPG database dump/restore drill and node maintenance (drain → reboot → uncordon).

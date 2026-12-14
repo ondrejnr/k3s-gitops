@@ -27,6 +27,9 @@ jobs:
       - name: Test Terrakube executor dispatch
         run: python3 -m unittest discover -s clusters/k3s-lab/terrakube/gcp-dispatch -p test_gateway.py
 
+      - name: Test kine compaction script
+        run: python3 scripts/test_compact_kine.py
+
       - name: Install flux, kubectl and kubeconform
         run: |
           set -euo pipefail

@@ -2,7 +2,8 @@
 
 Longhorn 1.13.0 is managed by Flux in `longhorn-system`. It uses the V1 data
 engine and the dedicated ext4 disks mounted at `/var/lib/longhorn` on
-`k3s-cp` and `gcp-longhorn-test`.
+`k3s-cp` and `vmware-worker` (until 2026-12 the second node was the GCP VM
+`gcp-longhorn-test`; the WAN measurements below date from that period).
 
 The existing `local-path` StorageClass remains the cluster default. New
 Longhorn PVCs must request `storageClassName: longhorn` explicitly. The
@@ -58,7 +59,7 @@ exists for them.
 ## Pod placement for single-replica volumes
 
 A Longhorn volume can attach to a node without a local replica, but its I/O
-then crosses WireGuard. With best-effort data locality, Longhorn may also
+then crosses the node network. With best-effort data locality, Longhorn may also
 rebuild a replica on the new node. After a hard reboot the scheduler picked
 the other node for `vmsingle-vmks`, and copying its 5 GiB volume delayed
 recovery by 16 minutes.
@@ -68,7 +69,7 @@ node that holds the replica with a `nodeSelector` (or `nodeAffinity`):
 
 - `vmsingle-vmks` and `loki-0`: pinned to `k3s-cp` in their respective
   HelmReleases.
-- `pg-ha-lab-1` on `k3s-cp` and `pg-ha-lab-2` on `gcp-longhorn-test`: CNPG
+- `pg-ha-lab-1` on `k3s-cp` and `pg-ha-lab-2` on `vmware-worker`: CNPG
   already spreads the instances and keeps the pod next to its volume; the
   instance names make the assignment stable.
 
@@ -76,16 +77,16 @@ When you replace the disk or move a volume to another node, update the pin in
 the same change, otherwise the pod stays `Pending`.
 
 The only Kubernetes control-plane runs on `k3s-cp`. Losing that node also
-loses the API and controller needed for automatic failover; the GCP standby
-alone does not provide control-plane high availability. Longhorn replicas and
+loses the API and controller needed for automatic failover; the standby on
+`vmware-worker` alone does not provide control-plane high availability. Longhorn replicas and
 PostgreSQL streaming replication do not replace the GCS backups.
 
 ## Preferred primary
 
 `k3s-cp` is the main side of the lab: Traefik, Authentik, Headlamp, Flux and
 the Git server run there. CloudNativePG has no automatic failback, so after a
-failover the primary stays on `gcp-longhorn-test` and queries from those
-applications cross WireGuard, adding WAN latency.
+failover the primary stays on `vmware-worker` and queries from those
+applications cross the node network.
 
 The `pg-switchback` CronJob in `postgres-lab` moves the primary back to
 `pg-ha-lab-1` every 15 minutes when all of these hold:
@@ -102,7 +103,7 @@ does; the operator performs the switchover. Expect a sub-second write pause.
 Gitea and the Actions runner are pinned to `k3s-cp` as well, because they write
 to PostgreSQL constantly.
 
-`gcp-longhorn-test` therefore keeps the standby and remote Longhorn replicas
+`vmware-worker` therefore keeps the standby and remote Longhorn replicas
 for volumes that use them.
 
 ## Web interface

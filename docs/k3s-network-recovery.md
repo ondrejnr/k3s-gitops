@@ -1,12 +1,49 @@
 # K3s network recovery
 
-The K3s nodes communicate over WireGuard (`wg0`) and Flannel VXLAN. The
+## Current layout (since 2026-12-14)
+
+Both nodes are VMware VMs on the same LAN (`k3s-cp` 192.168.93.10,
+`vmware-worker` 192.168.93.20). Flannel VXLAN runs directly over `ens160`
+with MTU 1450; there is no WireGuard tunnel any more.
+
+After the GCP node was retired, `k3s-cp` still had `flannel-iface: wg0`: its
+VXLAN endpoint was the tunnel address `10.77.0.2`, its pod MTU stayed at 1330
+while the worker used 1450, the worker reached that address only through
+static routes added during the migration, and `k3s.service` required
+`wg-quick@wg0`, whose only peer was the stopped GCP VM. The fix set
+`flannel-iface: ens160`, removed the `10-wireguard.conf` drop-in, restarted K3s
+on `k3s-cp`, disabled `wg-quick@wg0` and deleted the `10.77.0.x` routes from the
+worker's `cloud-init ens160` NetworkManager profile. Afterwards both nodes
+report the VXLAN endpoint on `192.168.93.x` and MTU 1450, a DF ping with a
+1450-byte IP packet across the overlay succeeds in both directions, and the
+round trip fell from 1.1–25 ms to 0.6–1.2 ms. Pods that existed before the
+change keep MTU 1330 until they are recreated, which is safe.
+
+`playbooks/configure-k3s-network.yaml` keeps this configuration:
+
+- sets `flannel-iface` on K3s servers to the interface of the default route;
+- removes the WireGuard drop-in and orders `k3s`/`k3s-agent` after the
+  `/var/lib/longhorn` data mount on every node (the worker had no such
+  ordering because the previous version only added it next to WireGuard);
+- disables `wg-quick@wg0` and stops it unless the running Flannel still uses
+  it (then it disappears at the next boot together with the K3s restart);
+- does not restart K3s. A Flannel interface change takes effect when K3s
+  restarts; on `k3s-cp` that is a short API outage while pods keep running
+  (`KillMode=process`).
+
+Check: `ip -d link show flannel.1` shows `local 192.168.93.x dev ens160`,
+`/run/flannel/subnet.env` shows `FLANNEL_MTU=1450`, and
+`ping -M do -s 1422 <podCIDR .1 of the other node>` succeeds.
+
+## WireGuard period (until 2026-12-14)
+
+The K3s nodes communicated over WireGuard (`wg0`) and Flannel VXLAN. The
 measured path MTU between the nodes is 1330 bytes. The GCP node already used
 `wg0` (MTU 1380, Flannel MTU 1330), while `k3s-cp` had selected `ens160`
 (Flannel MTU 1450). That mismatch caused oversized pod-network packets and
 intermittent packet loss during Longhorn replica rebuilds.
 
-Run `playbooks/configure-k3s-network.yaml` from Semaphore to make the host
+The previous version of `playbooks/configure-k3s-network.yaml` made the host
 configuration persistent. It:
 
 - sets WireGuard MTU to 1380, which gives Flannel VXLAN a 1330-byte MTU;

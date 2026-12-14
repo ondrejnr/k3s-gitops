@@ -87,11 +87,23 @@ On this CentOS `k3s-cp` VM, the persistent setting and immediate equivalent are:
 
 ```sh
 sudo grubby --update-kernel=ALL --args=maxcpus=4
+sudo sed -n '/^# Memory hotadd/,$p' /usr/lib/udev/rules.d/40-redhat-hotplug.rules | sudo tee /etc/udev/rules.d/40-redhat-hotplug.rules
+sudo udevadm control --reload
 echo 0 | sudo tee /sys/devices/system/cpu/cpu5/online
 echo 0 | sudo tee /sys/devices/system/cpu/cpu4/online
 cat /sys/devices/system/cpu/online
 sudo grubby --info=ALL
 ```
+
+`maxcpus=4` alone does not survive a reboot on EL10: the kernel starts four CPUs
+(`smp: Brought up 1 node, 4 CPUs`), and nine seconds later udev onlines the other
+two through the `CPU hotadd request` block of
+`/usr/lib/udev/rules.d/40-redhat-hotplug.rules`. That is how the VM ran with six
+CPUs from 2026-12-13 17:27 until 2026-12-14 03:20. The file of the same name in
+`/etc/udev/rules.d/` overrides the vendor rule and keeps only its memory hotadd
+block; `udevadm test --action=add /sys/devices/system/cpu/cpu4` then reports
+`Skipping overridden file` for the vendor rule. Package updates of `systemd-udev`
+no longer change this rule, so compare the two files after an upgrade.
 
 Verify `0-3`, `maxcpus=4` in every boot entry, sustained API responsiveness,
 controller restart counts and real Grafana queries. No VM reboot is required for
@@ -105,6 +117,8 @@ option. Reassess the cap if the physical host changes. To undo on this VM:
 
 ```sh
 sudo grubby --update-kernel=ALL --remove-args=maxcpus
+sudo rm /etc/udev/rules.d/40-redhat-hotplug.rules
+sudo udevadm control --reload
 echo 1 | sudo tee /sys/devices/system/cpu/cpu4/online
 echo 1 | sudo tee /sys/devices/system/cpu/cpu5/online
 ```
@@ -156,6 +170,31 @@ Kubernetes events have no "resolved" state; they only expire. `/etc/rancher/k3s/
 
 Released local-path volumes: the provisioner deletes the directory of a deleted PVC with a `helper-pod-delete-pvc-*` pod and gives up after 15 failures (`VolumeFailedDelete`, `create process timeout after 120 seconds` while the node is overloaded). Then the PV stays `Released` and its data keeps using the node disk. Make sure no PVC uses it (`kubectl get pvc -A`), remove `/var/lib/rancher/k3s/storage/<pv-name>_*` on the node from `spec.nodeAffinity` as root (the directory is `0700`), delete the PV and the failed helper pod.
 
+### Datastore compaction (kine)
+
+Kine keeps every revision of every object in the `kine` table of `/var/lib/rancher/k3s/server/db/state.db` and deletes old revisions every 5 minutes, 1000 revisions per transaction with a fixed 5 s timeout that K3s does not expose. When the API server's own reads hold the database long enough, the delete never finishes in time: the log repeats `Compact failed: failed to compact to revision … context deadline exceeded`, the table only grows, and every list gets slower (`Slow SQL` warnings), which makes compaction fail again. On 2026-12-14 the table had 103 975 rows for about 8 000 live objects, the file was 530 MB, and the same `DELETE` that timed out inside kine took 0.02–0.5 s from a separate connection.
+
+Check: `sudo journalctl -u k3s --since -1h | grep -c 'Compact failed'` should be 0, and `COMPACT … compacted to X/Y` lines should keep `Y - X` near 1000 or below. To read the table without blocking kine:
+
+```sh
+sudo python3 -c "import sqlite3; c=sqlite3.connect('file:/var/lib/rancher/k3s/server/db/state.db?mode=ro',uri=True); print(c.execute(\"SELECT (SELECT prev_revision FROM kine WHERE name='compact_rev_key'), MAX(id), COUNT(*) FROM kine\").fetchone())"
+```
+
+The output is the compact revision, the newest revision and the row count.
+
+Fix: [Compact-Kine.py](../scripts/Compact-Kine.py) runs kine's own statements from a separate connection in batches of 250 revisions, each in a short `BEGIN IMMEDIATE` transaction, and keeps the newest 5000 revisions. It first writes a consistent backup through the SQLite backup API, sets it to mode `0600` (the datastore holds every Secret) and checks it with `PRAGMA quick_check`. K3s keeps running, and kine continues from the new compact revision:
+
+```sh
+scp scripts/Compact-Kine.py k3s-cp:/tmp/
+ssh k3s-cp sudo systemd-run --unit=kine-compact --collect --nice=10 /usr/bin/python3 /tmp/Compact-Kine.py \
+  --backup /var/lib/rancher/k3s/server/db/state-pre-compact-$(date +%Y%m%d).db
+ssh k3s-cp sudo journalctl -fu kine-compact
+```
+
+Deleting rows does not shrink the file. Kine runs `VACUUM` at startup, so restart k3s once in a quiet moment to rebuild it (brief API outage). On 2026-12-14 the script deleted 98 508 rows (103 975 → 7 420) and `Slow SQL` warnings fell from 12 to 0 in the next 5 minutes; the restart shrank `state.db` from 530 MB to 66 MB. Kine's own runs then succeeded again (45 ms to 6 s per transaction of up to 1000 revisions), with one `Compact failed` during a load spike at 03:17, while the VM still ran on six CPUs (see "CPU scheduling on the Windows VMware host"); the next run caught up. A single failure is harmless; repeated failures for an hour mean the table is growing again. The same script run on a copy of the backup kept every live object and every revision above the compact revision unchanged. Remove the backup once the cluster is healthy.
+
+Large Helm history also slows every Secret list, because a release secret holds the whole rendered chart. Flux HelmReleases keep 5 revisions. The K3s `gateway-api-crd` HelmChart had kept eight failed 656 KiB revisions from repeated install retries on 2026-12-06. Failed revisions are not rollback targets, so they were deleted (`kubectl -n kube-system delete secret -l owner=helm,name=gateway-api-crd,status=failed`), leaving the deployed and the last superseded revision.
+
 ## Monitoring
 
 - URL: `https://192.168.93.10/grafana/` (Sign in with Authentik; local `admin` as break-glass).
@@ -196,7 +235,7 @@ Released local-path volumes: the provisioner deletes the directory of a deleted 
 - Pipeline: simulator → ingester (FastAPI) → Redis Stream `telemetry:raw` → worker → PostgreSQL `telemetry` (CNPG).
 - Redis is pinned to `vmware-worker` together with the ingester, worker and
   simulator, so the stream traffic stays inside that node. Only the database
-  writes cross the WireGuard link to the PostgreSQL primary on `k3s-cp`. Its
+  writes cross the node network to the PostgreSQL primary on `k3s-cp`. Its
   storage is ephemeral: replacing the Redis pod loses its streams, pending
   entries, and status keys. PostgreSQL retains readings already committed by
   the worker.
