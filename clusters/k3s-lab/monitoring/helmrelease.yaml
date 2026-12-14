@@ -279,12 +279,22 @@ spec:
       securityContext:
         seLinuxOptions:
           type: spc_t
+      # Chart defaults plus the kube-prometheus exclusions: one veth per pod (43 of 47 interfaces on k3s-cp)
+      # and one containerd sandbox shm tmpfs per pod made each scrape walk ~90 objects that only duplicate the
+      # cAdvisor pod metrics. The list replaces the chart default, so its two entries are repeated here.
+      extraArgs:
+        - --collector.filesystem.mount-points-exclude=^/(dev|proc|sys|run/k3s/containerd/.+|var/lib/docker/.+|var/lib/kubelet/.+)($|/)
+        - --collector.filesystem.fs-types-exclude=^(autofs|binfmt_misc|bpf|cgroup2?|configfs|debugfs|devpts|devtmpfs|fusectl|hugetlbfs|iso9660|mqueue|nsfs|overlay|proc|procfs|pstore|rpc_pipefs|securityfs|selinuxfs|squashfs|erofs|sysfs|tracefs)$
+        - --collector.netclass.ignored-devices=^(veth.*|[a-f0-9]{15})$
+        - --collector.netdev.device-exclude=^(veth.*|[a-f0-9]{15})$
       resources:
         requests:
           cpu: 10m
           memory: 24Mi
         limits:
-          cpu: 200m
+          # A scrape is one ~140 ms CPU burst across all collectors; at 200m it spread over ~7 CFS periods,
+          # took 0.5 s and kept CPUThrottlingHigh flapping around 25 %. The request stays 10m.
+          cpu: 500m
           memory: 64Mi
 
     kube-state-metrics:
