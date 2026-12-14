@@ -259,9 +259,8 @@ spec:
           check_for_updates: false
           reporting_enabled: false
         plugins:
-          # Do not download the bundled apps (advisor, metrics drilldown, ...) on start: the lab has no
-          # reachable plugin catalog and the downloads added several minutes to the first start.
-          preinstall_disabled: true
+          # Keep pre-install enabled so the VictoriaLogs plugin from grafana.plugins is installed.
+          preinstall_disabled: false
         auth:
           signout_redirect_url: https://192.168.93.10/auth/application/o/grafana/end-session/
         auth.generic_oauth:
