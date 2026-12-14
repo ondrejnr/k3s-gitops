@@ -91,8 +91,23 @@ spec:
       dind:
         # 29.10.1 replaces the chart default 29.9.2.
         tag: 29.10.1-dind
-        # The job containers run inside this container's cgroup, so the limit also caps their page cache.
-        # With 1Gi a CI run took about 550Mi and pushed a 2.5 GB node into page-cache thrashing.
+        # A privileged container shares the host cgroup namespace, so dockerd (cgroupfs driver) puts the
+        # job containers in /sys/fs/cgroup/docker on the node, outside this pod, its limits and its metrics.
+        # The wrapper caps that cgroup before dockerd starts: low CPU weight (system.slice and kubepods
+        # have 100 and 157), at most 2 of the 4 CPUs, and memory with headroom over the 355Mi peak of a run.
+        # Without it a CI run pushed k3s-cp to load 35 and made every probe on the node time out.
+        extraArgs:
+          - sh
+          - -ec
+          - >-
+            d=/sys/fs/cgroup/docker;
+            mkdir -p $d;
+            echo 10 > $d/cpu.weight;
+            echo '200000 100000' > $d/cpu.max;
+            echo 768M > $d/memory.high;
+            echo 1536M > $d/memory.max;
+            exec dockerd-entrypoint.sh
+        # These limits apply to dockerd itself.
         resources:
           requests:
             cpu: 100m
