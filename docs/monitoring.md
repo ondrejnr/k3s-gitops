@@ -14,23 +14,22 @@ Metrics, dashboards and alerts for the lab run in the `monitoring` namespace. Fl
 
 | Component | Role | Placement |
 | --- | --- | --- |
-| VictoriaMetrics operator | Turns the `VM*` custom resources into deployments and scrape configuration | `gcp-longhorn-test` |
-| vmagent | Scrapes all targets every 60 s and adds the label `cluster="k3s-lab"` | `gcp-longhorn-test` |
+| VictoriaMetrics operator | Turns the `VM*` custom resources into deployments and scrape configuration | Pinned to `k3s-cp` |
+| vmagent | Scrapes all targets every 60 s and adds the label `cluster="k3s-lab"` | Pinned to `k3s-cp` |
 | vmsingle | Time series database, 3 days retention, 5Gi Longhorn volume | Pinned to `k3s-cp` |
-| vmalert | Evaluates the alert and recording rules every 30 s | `gcp-longhorn-test` |
-| Alertmanager | Groups and routes alerts | `gcp-longhorn-test` |
+| vmalert | Evaluates the alert and recording rules every 30 s | Pinned to `k3s-cp` |
+| Alertmanager | Groups and routes alerts | Pinned to `k3s-cp` |
 | Grafana | Dashboards, Explore, alert view; 1Gi Longhorn volume | `k3s-cp` |
-| kube-state-metrics | Kubernetes object state (pods, deployments, PVCs) | Pinned to `gcp-longhorn-test` |
+| kube-state-metrics | Kubernetes object state (pods, deployments, PVCs) | Pinned to `k3s-cp` |
 | node-exporter | Node CPU, memory, disk and network (DaemonSet, host port 9100) | Both nodes |
 
 Logs are collected separately: see [logging.md](logging.md).
 
-The collecting side of the pipeline (operator, vmagent, vmalert, Alertmanager,
-kube-state-metrics) runs on `gcp-longhorn-test` so the control-plane node keeps
-its CPU for the interactive services; its query and alert traffic crosses the
-WireGuard link, which adds latency to Grafana's Alerting views (dashboards are
-unaffected). The parts a user waits on stay on `k3s-cp`: Grafana and the
-vmsingle database it queries, plus Loki.
+The whole stack except node-exporter runs on `k3s-cp`. The 3 GB
+`vmware-worker` thrashed with the collecting side on it, and kube-state-metrics
+failed its `/livez` probe (which calls the API server) in a loop; see
+[runbooks.md](runbooks.md), Nodes. Until 2026-12 the collecting side ran on
+the GCP node `gcp-longhorn-test` to keep CPU on `k3s-cp` free.
 The k3s process alone grows to about 1 GB, and Grafana needs about 480Mi;
 check both VM and Windows host memory before adding components.
 

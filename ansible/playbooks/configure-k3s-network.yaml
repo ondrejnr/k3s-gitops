@@ -1,4 +1,4 @@
-- name: Align K3s networking with WireGuard
+- name: Keep K3s networking on the lab LAN
   hosts: all
   serial: 1
   become: true
@@ -6,39 +6,22 @@
     - name: Gather systemd services
       ansible.builtin.service_facts:
 
-    - name: Check for the WireGuard interface configuration
-      ansible.builtin.stat:
-        path: /etc/wireguard/wg0.conf
-      register: wg0_config
-
-    - name: Enable WireGuard at boot
-      ansible.builtin.systemd:
-        name: wg-quick@wg0.service
-        enabled: true
-        state: started
-      when:
-        - wg0_config.stat.exists
-        - "'k3s.service' in ansible_facts.services or 'k3s-agent.service' in ansible_facts.services"
-
-    - name: Set the WireGuard MTU to the measured path-safe value
-      ansible.builtin.lineinfile:
-        path: /etc/wireguard/wg0.conf
-        regexp: '^MTU\s*='
-        line: "MTU = 1380"
-        insertafter: '^\[Interface\]$'
-      when:
-        - wg0_config.stat.exists
-        - "'k3s.service' in ansible_facts.services or 'k3s-agent.service' in ansible_facts.services"
-
-    - name: Use WireGuard as the Flannel interface on K3s servers
+    - name: Use the LAN interface as the Flannel interface on K3s servers
       ansible.builtin.lineinfile:
         path: /etc/rancher/k3s/config.yaml
         regexp: '^flannel-iface:'
-        line: "flannel-iface: wg0"
+        line: "flannel-iface: {{ ansible_default_ipv4.interface }}"
         insertafter: EOF
-      when:
-        - wg0_config.stat.exists
-        - "'k3s.service' in ansible_facts.services"
+      when: "'k3s.service' in ansible_facts.services"
+
+    - name: Remove the WireGuard ordering from the K3s units
+      ansible.builtin.file:
+        path: "/etc/systemd/system/{{ item }}.d/10-wireguard.conf"
+        state: absent
+      loop:
+        - k3s.service
+        - k3s-agent.service
+      notify: Reload systemd
 
     - name: Create K3s systemd drop-in directories
       ansible.builtin.file:
@@ -48,26 +31,35 @@
       loop:
         - k3s.service
         - k3s-agent.service
-      when:
-        - wg0_config.stat.exists
-        - "item in ansible_facts.services"
+      when: "item in ansible_facts.services"
 
-    - name: Start K3s only after WireGuard is ready
+    - name: Start K3s only after the Longhorn data mount
       ansible.builtin.copy:
-        dest: "/etc/systemd/system/{{ item }}.d/10-wireguard.conf"
+        dest: "/etc/systemd/system/{{ item }}.d/longhorn-storage.conf"
         content: |
           [Unit]
-          Requires=wg-quick@wg0.service
-          After=wg-quick@wg0.service
           RequiresMountsFor=/var/lib/longhorn
         mode: "0644"
       loop:
         - k3s.service
         - k3s-agent.service
-      when:
-        - wg0_config.stat.exists
-        - "item in ansible_facts.services"
+      when: "item in ansible_facts.services"
       notify: Reload systemd
+
+    - name: Read the running Flannel VXLAN device
+      ansible.builtin.command: ip -d link show flannel.1
+      register: flannel_link
+      changed_when: false
+      failed_when: false
+
+    # A running K3s keeps its Flannel interface until it restarts; stopping
+    # wg0 underneath it would cut the pod network, so only disable at boot then.
+    - name: Disable the retired WireGuard tunnel to GCP
+      ansible.builtin.systemd:
+        name: wg-quick@wg0.service
+        enabled: false
+        state: "{{ 'started' if 'dev wg0' in flannel_link.stdout else 'stopped' }}"
+      when: "'wg-quick@wg0.service' in ansible_facts.services"
 
   handlers:
     - name: Reload systemd
