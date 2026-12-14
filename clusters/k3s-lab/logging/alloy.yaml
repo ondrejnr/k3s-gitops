@@ -117,12 +117,12 @@ spec:
 
           loki.source.kubernetes "pods" {
             targets    = discovery.relabel.pods.output
-            forward_to = [loki.write.local.receiver, loki.write.victorialogs.receiver]
+            forward_to = [loki.write.victorialogs.receiver]
           }
 
           // The systemd journal of the node: the k3s log, kubelet messages, the kernel (OOM killer, AVC,
           // I/O errors) and every other unit. The Kubernetes API only exposes pod logs, so without this the
-          // control plane and the kernel are invisible in Loki. Journald persists locally under /var/log/journal;
+          // control plane and the kernel are invisible in pod logs. Journald persists locally under /var/log/journal;
           // this is not a remote backup.
           loki.relabel "journal" {
             forward_to = []
@@ -151,13 +151,7 @@ spec:
             path          = "/journal"
             labels        = { job = "journal", node = "k3s-cp" }
             relabel_rules = loki.relabel.journal.rules
-            forward_to    = [loki.write.local.receiver, loki.write.victorialogs.receiver]
-          }
-
-          loki.write "local" {
-            endpoint {
-              url = "http://loki.logging.svc.cluster.local:3100/loki/api/v1/push"
-            }
+            forward_to    = [loki.write.victorialogs.receiver]
           }
 
           loki.write "victorialogs" {

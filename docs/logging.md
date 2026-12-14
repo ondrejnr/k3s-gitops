@@ -1,85 +1,98 @@
 # Logs
 
-Container logs of every pod in the cluster are stored in Loki and visible in Grafana next to the metrics (see [monitoring.md](monitoring.md)). VictoriaLogs is being introduced alongside Loki as a staged replacement; Loki remains the Grafana data source until the new store has been verified.
+Pod logs and the persistent journal from `k3s-cp` are stored in VictoriaLogs and
+queried in Grafana (see [monitoring.md](monitoring.md)). Alloy writes only to
+VictoriaLogs; Loki has been removed from the GitOps configuration.
 
 | What | Where |
 | --- | --- |
-| Query logs | Grafana → **Explore** → data source **VictoriaLogs** (Loki remains during verification) |
-| Chart values | [logging/loki.yaml](../clusters/k3s-lab/logging/loki.yaml), [logging/alloy.yaml](../clusters/k3s-lab/logging/alloy.yaml) |
-| Grafana data sources | `defaultDatasources.extra` and `grafana.plugins` in [monitoring/helmrelease.yaml](../clusters/k3s-lab/monitoring/helmrelease.yaml) |
-| Candidate log store | [logging/victoria-logs.yaml](../clusters/k3s-lab/logging/victoria-logs.yaml), `local-path` PVC, 72h retention |
+| Query logs | Grafana → **Explore** → data source **VictoriaLogs** |
+| Chart values | [logging/victoria-logs.yaml](../clusters/k3s-lab/logging/victoria-logs.yaml), [logging/alloy.yaml](../clusters/k3s-lab/logging/alloy.yaml) |
+| Grafana data sources and plugin | [monitoring/helmrelease.yaml](../clusters/k3s-lab/monitoring/helmrelease.yaml) |
+| Storage | 5Gi `local-path` PVC, 72h retention; no remote backup |
 
 ## Components
 
 | Component | Role | Placement |
 | --- | --- | --- |
-| Loki (`SingleBinary`) | Stores logs for 3 days in a 5Gi Longhorn volume; no object store, no caches, no gateway, no rules sidecar (no ConfigMap has the `loki_rule` label) | `k3s-cp` |
-| VictoriaLogs (`Single`) | Staged replacement; receives the same logs as Loki, stores them for 72h on `local-path`, and is queryable through its Grafana plugin | `k3s-cp` |
-| Alloy | One Deployment that tails the logs of every pod through the Kubernetes API and reads the persistent `k3s-cp` journal from `/var/log/journal`, dual-writing to Loki and VictoriaLogs | prefers `k3s-cp`; 50m/128Mi requests and 500m/256Mi limits |
+| VictoriaLogs (`Single`) | Stores pod and journal logs for 72h on a local-path volume; a single instance, not replicated | `k3s-cp` |
+| Alloy | One Deployment tails pod logs through the Kubernetes API and reads the persistent `k3s-cp` journal from `/var/log/journal`; sends both to VictoriaLogs | prefers `k3s-cp`; 50m/128Mi requests and 500m/256Mi limits |
 
-During migration Alloy dual-writes pod and journal logs to both stores. Keep the existing Loki release and PVC until VictoriaLogs ingestion and querying have been verified in Grafana. This avoids changing or deleting Loki's existing data during the initial rollout.
+The former Loki StatefulSet used `whenDeleted: Retain`; its `storage-loki-0`
+PVC was verified `Bound` on Longhorn before the release was removed. It is
+intentionally left in place for rollback. Removing the Loki release did not
+delete that claim; do not delete it unless you explicitly intend to discard
+the retained Loki data. The old snapshot that was once copied to GCS was
+deleted with GCP on 2026-12-14. No remote logging backups remain.
 
-Alloy tails the logs with `loki.source.kubernetes`, which reads them through the API server. Reading `/var/log/pods` from a DaemonSet on each node would keep the log text off the control plane, but the container cannot open that directory here: the nodes run SELinux in enforcing mode and Alloy does not run as root. A DaemonSet without the volume permission tailed nothing, so the API-based collection is the working choice for this lab. If you switch to file reading, run Alloy as root with the `container_logreader_t` SELinux type.
+Alloy tails logs with `loki.source.kubernetes`, which reads them through the
+API server and forwards them using VictoriaLogs' Loki-compatible ingestion
+endpoint. Reading `/var/log/pods` from a DaemonSet would keep log text off the
+control plane, but the container cannot open that directory here: the nodes
+run SELinux in enforcing mode and Alloy does not run as root. A DaemonSet
+without the volume permission tailed nothing, so API-based collection is the
+working choice for this lab. If switching to file reading, run Alloy as root
+with the `container_logreader_t` SELinux type.
 
-Loki uses a single local Longhorn replica and is pinned to `k3s-cp` to avoid
-synchronous WAN writes. Moving it requires a healthy replica at the destination
-and a matching node selector; do not delete its PVC to move it. See
-[longhorn.md](longhorn.md#pod-placement-for-single-replica-volumes).
-
-A one-time snapshot of Loki's filesystem was copied to the GCS backup bucket on
-2026-12-10 and restored into an isolated Loki instance; three historical queries
-matched production. The bucket was deleted with GCP on 2026-12-14, so that
-snapshot no longer exists. There is no recurring backup, and the single replica does not
-protect log history against a disk failure.
-
-Loki labels each stream with `namespace`, `pod`, `container`, `node` and, when the pod template sets `app.kubernetes.io/name`, `app`. `loki.source.kubernetes` keeps only labels without the `__` prefix, so the configuration copies them from the discovery labels in a `discovery.relabel`; without it the streams carry only `job` and `instance`. Retention is 72h (limit 384Mi, `GOMEMLIMIT` 300MiB) and the compactor deletes older chunks by itself. The configured PVC retention policy retains the volume when the StatefulSet is scaled or deleted; it does not protect against explicit PVC deletion or disk failure.
+Streams are labelled with `namespace`, `pod`, `container`, `node` and, when the
+pod template sets `app.kubernetes.io/name`, `app`. The `discovery.relabel`
+copies these labels before the source drops its internal `__` labels.
 
 ## Node journal
 
-The Kubernetes API only exposes pod logs, so the k3s process (API server, controller manager, kubelet, kine), the kernel (OOM killer, SELinux `AVC`, I/O errors) and every systemd unit were missing from Loki. Alloy reads the persistent journal on `k3s-cp` from `/var/log/journal` with `loki.source.journal` and pushes it with `job="journal"`, labelled with `unit` (systemd unit) and `identifier` (syslog identifier, `kernel` for kernel messages):
+The Kubernetes API only exposes pod logs, so it does not include the k3s
+process (API server, controller manager, kubelet, kine), the kernel (OOM
+killer, SELinux `AVC`, I/O errors) or systemd units. Alloy reads the persistent
+journal on `k3s-cp` from `/var/log/journal` with `loki.source.journal` and
+labels it with `job="journal"`, `unit` (systemd unit) and `identifier` (syslog
+identifier, `kernel` for kernel messages). In Grafana Explore, LogsQL queries
+such as these can be used:
 
-```logql
-{job="journal"}
-{job="journal", unit="k3s.service"}
-{job="journal", identifier="kernel"} |~ "(?i)oom|avc|error"
+```text
+job:journal
+namespace:kube-system
 ```
 
-This is the layer to look at for control-plane problems: every restart of `k3s.service` and its Go runtime messages appear here, not in the pod logs.
+This is the layer to inspect for control-plane problems: restarts of
+`k3s.service` and its Go runtime messages appear here, not in pod logs.
 
 Implementation notes:
 
-- `journald` is configured with `Storage=persistent` in `/etc/systemd/journald.conf.d/persistent.conf`; Alloy mounts `/var/log/journal` read-only. This history lives only on the VM's local disk and is not backed up remotely. Check its disk use with `journalctl --disk-usage`.
-- Alloy runs as **root** with the `spc_t` SELinux type for this source: the journal files are `root:systemd-journal` with mode 0640 and SELinux confines `container_t` away from them. This is a deliberate weakening of the pod, limited to the mount of `/journal` (read-only). The pod log collection through the API is unaffected.
-- Alloy's `loki.source.journal` has no `format` argument in v1.22; the line is the raw journal message and the fields come from the labels. `format_as_json = true` would forward the whole journal entry instead.
-- On every start the reader sends the journal of the current boot from its beginning, whatever `max_age` says (2m and 15m behaved the same, so the argument is not set). Loki keeps entries of the last hour and answers `entry too far behind` for older ones, which Alloy logs as dropped batches. VictoriaLogs is configured for 72h retention and receives the same stream during the staged migration.
-- The `unit` label collapses every `session-N.scope` into `session.scope`: each SSH login and `kubectl exec` creates such a unit, so the raw label would add a stream per session forever. `identifier` still separates `sudo` from `sshd` from `kernel`. Streams created before this rule keep their old `unit` value until the 72h retention drops them.
-
-
-## Queries
-
-```logql
-{namespace="cnpg-system"}
-{namespace="flux-system"} |= "error"
-{namespace="monitoring", pod=~"vmks-grafana.*"} | json | level="error"
-sum by (namespace) (count_over_time({namespace=~".+"}[5m]))
-{job="journal", unit="k3s.service"}
-```
-
-Note that `{namespace=~".+"}` covers pod logs only; the node journal is a separate stream set with `job="journal"`. `{job=~".+"}` returns both.
-
-Open **Explore**, pick `Loki`, and use the builder or the code mode. A dashboard is not shipped: the Loki dashboards from the chart's sync job need the VictoriaLogs/LogQL datasource plugins, which the lab does not install.
+- `journald` is configured with `Storage=persistent` in
+  `/etc/systemd/journald.conf.d/persistent.conf`; Alloy mounts
+  `/var/log/journal` read-only. This history lives only on the VM's local disk.
+  Check its disk use with `journalctl --disk-usage`.
+- Alloy runs as **root** with the `spc_t` SELinux type for this source: the
+  journal files are `root:systemd-journal` with mode 0640 and SELinux confines
+  `container_t` away from them. This is a deliberate weakening of the pod,
+  limited to the read-only `/journal` mount. Pod log collection through the
+  API is unaffected.
+- Alloy's `loki.source.journal` has no `format` argument in v1.22; the line is
+  the raw journal message and fields come from labels. `format_as_json = true`
+  would forward the whole journal entry instead.
+- The `unit` label collapses every `session-N.scope` into `session.scope`:
+  each SSH login and `kubectl exec` creates such a unit, so the raw label
+  would add a stream per session. `identifier` still separates `sudo` from
+  `sshd` and `kernel`.
 
 ## Operations
 
-- Check: `kubectl -n logging get pods,pvc` and `kubectl -n logging logs deploy/alloy`.
-- Loki ready: `kubectl -n logging port-forward svc/loki 3100` then `http://localhost:3100/ready`.
-- Alloy UI with the running components: `kubectl -n logging port-forward deploy/alloy 12345` then `http://localhost:12345`.
-- Disk: `kubectl -n logging exec loki-0 -- du -sh /var/loki`; lower `limits_config.retention_period` if the 5Gi volume fills.
-- If Grafana shows no Loki data source, the Grafana pod predates the change: `kubectl -n monitoring rollout restart deployment/vmks-grafana`.
-- If logs stop arriving, check the Alloy logs for `429` or `connection refused` from either `http://loki.logging.svc.cluster.local:3100` or the VictoriaLogs ingest endpoint. To inspect the candidate directly, run `kubectl -n logging port-forward svc/victoria-logs-victoria-logs-single-server 9428:9428`, then query `http://localhost:9428/select/logsql/query` with `query=namespace:kube-system`. Do not remove Loki until this and Grafana querying have been checked.
+- Check: `kubectl -n logging get pods,pvc` and
+  `kubectl -n logging logs deploy/alloy`.
+- VictoriaLogs health: `kubectl -n logging port-forward svc/victoria-logs-victoria-logs-single-server 9428:9428`,
+  then open `http://localhost:9428/health`.
+- Query the API with `curl -G --data-urlencode "query=job:journal" http://localhost:9428/select/logsql/query`.
+- Alloy UI: `kubectl -n logging port-forward deploy/alloy 12345:12345`,
+  then open `http://localhost:12345`.
+- If logs stop arriving, check Alloy logs and VictoriaLogs health, then query
+  `namespace:kube-system` in Grafana Explore.
+- If Grafana does not show the VictoriaLogs data source, check the Grafana
+  HelmRelease and its rollout: `kubectl -n monitoring get helmrelease vmks`
+  and `kubectl -n monitoring rollout status deployment/vmks-grafana`.
 
 ## Exercises
 
-- Add `discovery.relabel` rules in the Alloy configuration to drop the `kube-system` logs, then watch `sum by (namespace) (count_over_time({namespace=~".+"}[5m]))` change.
-- Add a `loki.source.file` DaemonSet that reads `/var/log/pods` as root to keep the log text off the API server.
-- Lower the retention to 24h in a pull request and watch the compactor free disk space.
+- Add `discovery.relabel` rules in the Alloy configuration to drop `kube-system`
+  logs, then compare the results for `namespace:kube-system` in Grafana Explore.
+- Lower the retention to 24h in a pull request and watch the local volume use
+  after VictoriaLogs applies the change.

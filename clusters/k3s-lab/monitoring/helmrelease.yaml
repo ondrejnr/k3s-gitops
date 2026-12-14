@@ -27,16 +27,9 @@ spec:
   values:
     fullnameOverride: vmks
 
-    # Loki in the logging namespace (see clusters/k3s-lab/logging and docs/logging.md).
+    # VictoriaLogs in the logging namespace (see clusters/k3s-lab/logging and docs/logging.md).
     defaultDatasources:
       extra:
-        - name: Loki
-          type: loki
-          access: proxy
-          uid: Loki
-          url: http://loki.logging.svc.cluster.local:3100
-          jsonData:
-            maxLines: 1000
         - name: VictoriaLogs
           type: victoriametrics-logs-datasource
           access: proxy
@@ -178,7 +171,7 @@ spec:
               path: /grafana/metrics
       # Datasources are provisioned by an init container; bump after datasource changes.
       podAnnotations:
-        lab/datasources-rev: "3"
+        lab/datasources-rev: "4"
       admin:
         existingSecret: grafana-admin
       # GF_AUTH_GENERIC_OAUTH_CLIENT_ID and GF_AUTH_GENERIC_OAUTH_CLIENT_SECRET for the Authentik login.
