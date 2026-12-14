@@ -15,7 +15,7 @@ Container logs of every pod in the cluster are stored in Loki and visible in Gra
 | --- | --- | --- |
 | Loki (`SingleBinary`) | Stores logs for 3 days in a 5Gi Longhorn volume; no object store, no caches, no gateway, no rules sidecar (no ConfigMap has the `loki_rule` label) | `k3s-cp` |
 | VictoriaLogs (`Single`) | Staged replacement candidate; receives the same logs as Loki and stores them for 72h on `local-path` | `k3s-cp` |
-| Alloy | One Deployment that tails the logs of every pod through the Kubernetes API and reads the node journal, dual-writing both to Loki and VictoriaLogs | prefers `k3s-cp`; 50m/128Mi requests and 500m/256Mi limits |
+| Alloy | One Deployment that tails the logs of every pod through the Kubernetes API and reads the persistent `k3s-cp` journal from `/var/log/journal`, dual-writing to Loki and VictoriaLogs | prefers `k3s-cp`; 50m/128Mi requests and 500m/256Mi limits |
 
 During migration Alloy dual-writes pod and journal logs to both stores. Keep the existing Loki release and PVC until VictoriaLogs ingestion and querying have been verified; the candidate is not yet a Grafana data source. This avoids changing or deleting Loki's existing data during the initial rollout.
 
@@ -36,7 +36,7 @@ Loki labels each stream with `namespace`, `pod`, `container`, `node` and, when t
 
 ## Node journal
 
-The Kubernetes API only exposes pod logs, so the k3s process (API server, controller manager, kubelet, kine), the kernel (OOM killer, SELinux `AVC`, I/O errors) and every systemd unit were missing from Loki. Alloy now also reads the node journal with `loki.source.journal` and pushes it with `job="journal"`, labelled with `unit` (systemd unit) and `identifier` (syslog identifier, `kernel` for kernel messages):
+The Kubernetes API only exposes pod logs, so the k3s process (API server, controller manager, kubelet, kine), the kernel (OOM killer, SELinux `AVC`, I/O errors) and every systemd unit were missing from Loki. Alloy reads the persistent journal on `k3s-cp` from `/var/log/journal` with `loki.source.journal` and pushes it with `job="journal"`, labelled with `unit` (systemd unit) and `identifier` (syslog identifier, `kernel` for kernel messages):
 
 ```logql
 {job="journal"}
@@ -48,10 +48,10 @@ This is the layer to look at for control-plane problems: every restart of `k3s.s
 
 Implementation notes:
 
-- `journald` uses the default volatile storage on this VM (no `/var/log/journal`), so the journal lives in `/run/log/journal` and holds only the current boot. It is **lost on every reboot**. Loki keeps what it already received for 72h. Enable `Storage=persistent` in `/etc/systemd/journald.conf` plus `mkdir /var/log/journal` if the history has to survive a restart, then change the `hostPath` to `/var/log/journal`.
+- `journald` is configured with `Storage=persistent` in `/etc/systemd/journald.conf.d/persistent.conf`; Alloy mounts `/var/log/journal` read-only. This history lives only on the VM's local disk and is not backed up remotely. Check its disk use with `journalctl --disk-usage`.
 - Alloy runs as **root** with the `spc_t` SELinux type for this source: the journal files are `root:systemd-journal` with mode 0640 and SELinux confines `container_t` away from them. This is a deliberate weakening of the pod, limited to the mount of `/journal` (read-only). The pod log collection through the API is unaffected.
 - Alloy's `loki.source.journal` has no `format` argument in v1.22; the line is the raw journal message and the fields come from the labels. `format_as_json = true` would forward the whole journal entry instead.
-- On every start the reader sends the journal of the current boot from its beginning, whatever `max_age` says (2m and 15m behaved the same, so the argument is not set). Loki keeps the entries of the last hour and answers `entry too far behind` for the older ones, which Alloy logs as a handful of dropped batches. That is expected and also backfills a gap: Loki deduplicates entries with the same stream, timestamp and line. The journal of one boot is only about 17 MB.
+- On every start the reader sends the journal of the current boot from its beginning, whatever `max_age` says (2m and 15m behaved the same, so the argument is not set). Loki keeps entries of the last hour and answers `entry too far behind` for older ones, which Alloy logs as dropped batches. VictoriaLogs is configured for 72h retention and receives the same stream during the staged migration.
 - The `unit` label collapses every `session-N.scope` into `session.scope`: each SSH login and `kubectl exec` creates such a unit, so the raw label would add a stream per session forever. `identifier` still separates `sudo` from `sshd` from `kernel`. Streams created before this rule keep their old `unit` value until the 72h retention drops them.
 
 

@@ -32,11 +32,10 @@ spec:
       replicas: 1
       volumes:
         extra:
-          # The node journal lives in /run/log/journal because journald runs with the default volatile
-          # storage: it holds only the current boot and is lost on restart.
+          # Journald stores data persistently on this VM under /var/log/journal.
           - name: journal
             hostPath:
-              path: /run/log/journal
+              path: /var/log/journal
               type: Directory
       affinity:
         nodeAffinity:
@@ -123,8 +122,8 @@ spec:
 
           // The systemd journal of the node: the k3s log, kubelet messages, the kernel (OOM killer, AVC,
           // I/O errors) and every other unit. The Kubernetes API only exposes pod logs, so without this the
-          // control plane and the kernel are invisible in Loki. The journal is volatile, so a restart of the
-          // VM loses the history; Loki keeps everything it already received for 72h.
+          // control plane and the kernel are invisible in Loki. Journald persists locally under /var/log/journal;
+          // this is not a remote backup.
           loki.relabel "journal" {
             forward_to = []
 
