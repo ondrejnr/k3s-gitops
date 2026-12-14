@@ -4,9 +4,9 @@ Container logs of every pod in the cluster are stored in Loki and visible in Gra
 
 | What | Where |
 | --- | --- |
-| Query logs | Grafana → **Explore** → data source **Loki** |
+| Query logs | Grafana → **Explore** → data source **VictoriaLogs** (Loki remains during verification) |
 | Chart values | [logging/loki.yaml](../clusters/k3s-lab/logging/loki.yaml), [logging/alloy.yaml](../clusters/k3s-lab/logging/alloy.yaml) |
-| Grafana data source | `defaultDatasources.extra` in [monitoring/helmrelease.yaml](../clusters/k3s-lab/monitoring/helmrelease.yaml) |
+| Grafana data sources | `defaultDatasources.extra` and `grafana.plugins` in [monitoring/helmrelease.yaml](../clusters/k3s-lab/monitoring/helmrelease.yaml) |
 | Candidate log store | [logging/victoria-logs.yaml](../clusters/k3s-lab/logging/victoria-logs.yaml), `local-path` PVC, 72h retention |
 
 ## Components
@@ -14,10 +14,10 @@ Container logs of every pod in the cluster are stored in Loki and visible in Gra
 | Component | Role | Placement |
 | --- | --- | --- |
 | Loki (`SingleBinary`) | Stores logs for 3 days in a 5Gi Longhorn volume; no object store, no caches, no gateway, no rules sidecar (no ConfigMap has the `loki_rule` label) | `k3s-cp` |
-| VictoriaLogs (`Single`) | Staged replacement candidate; receives the same logs as Loki and stores them for 72h on `local-path` | `k3s-cp` |
+| VictoriaLogs (`Single`) | Staged replacement; receives the same logs as Loki, stores them for 72h on `local-path`, and is queryable through its Grafana plugin | `k3s-cp` |
 | Alloy | One Deployment that tails the logs of every pod through the Kubernetes API and reads the persistent `k3s-cp` journal from `/var/log/journal`, dual-writing to Loki and VictoriaLogs | prefers `k3s-cp`; 50m/128Mi requests and 500m/256Mi limits |
 
-During migration Alloy dual-writes pod and journal logs to both stores. Keep the existing Loki release and PVC until VictoriaLogs ingestion and querying have been verified; the candidate is not yet a Grafana data source. This avoids changing or deleting Loki's existing data during the initial rollout.
+During migration Alloy dual-writes pod and journal logs to both stores. Keep the existing Loki release and PVC until VictoriaLogs ingestion and querying have been verified in Grafana. This avoids changing or deleting Loki's existing data during the initial rollout.
 
 Alloy tails the logs with `loki.source.kubernetes`, which reads them through the API server. Reading `/var/log/pods` from a DaemonSet on each node would keep the log text off the control plane, but the container cannot open that directory here: the nodes run SELinux in enforcing mode and Alloy does not run as root. A DaemonSet without the volume permission tailed nothing, so the API-based collection is the working choice for this lab. If you switch to file reading, run Alloy as root with the `container_logreader_t` SELinux type.
 

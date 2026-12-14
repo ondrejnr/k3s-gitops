@@ -37,6 +37,11 @@ spec:
           url: http://loki.logging.svc.cluster.local:3100
           jsonData:
             maxLines: 1000
+        - name: VictoriaLogs
+          type: victoriametrics-logs-datasource
+          access: proxy
+          uid: VictoriaLogs
+          url: http://victoria-logs-victoria-logs-single-server.logging.svc.cluster.local:9428
 
     victoria-metrics-operator:
       # The 3 GiB worker thrashed its page cache with the monitoring stack on it, so it stays
@@ -154,6 +159,8 @@ spec:
             memory: 96Mi
 
     grafana:
+      plugins:
+        - victoriametrics-logs-datasource
       testFramework:
         enabled: false
       # Keep the interactive UI next to Traefik and Authentik. Its Longhorn
