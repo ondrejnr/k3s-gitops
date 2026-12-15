@@ -93,7 +93,7 @@ spec:
           # Flushing in-memory parts every 30s instead of 5s cuts small parts and fsyncs.
           inmemoryDataFlushInterval: 30s
         storage:
-          storageClassName: longhorn
+          storageClassName: local-path
           resources:
             requests:
               storage: 5Gi
@@ -180,8 +180,8 @@ spec:
       persistence:
         enabled: true
         type: pvc
-        existingClaim: vmks-grafana-longhorn
-        storageClassName: longhorn
+        existingClaim: vmks-grafana-local
+        storageClassName: local-path
         size: 1Gi
       # The data volume is ReadWriteOnce, so the old pod must stop before the new one starts.
       deploymentStrategy:
