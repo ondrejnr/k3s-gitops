@@ -1,6 +1,7 @@
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 resources:
+  - grafana-datasource-cleanup.yaml
   - grafana-local-path-pvc.yaml
   - helmrepository.yaml
   - helmrelease.yaml
