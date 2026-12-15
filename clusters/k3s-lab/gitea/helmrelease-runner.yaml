@@ -88,6 +88,8 @@ spec:
             # The source path lives in the DinD container, which mounts the lab CA there.
             volumes:
               - /lab-ca:/lab-ca:ro
+              # Share the runner PVC so Terraform local state persists across jobs.
+              - /data:/data
       dind:
         # 29.10.1 replaces the chart default 29.9.2.
         tag: 29.10.1-dind

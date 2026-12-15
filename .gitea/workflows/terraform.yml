@@ -1,9 +1,18 @@
 name: terraform
 # Terraform spravuje veci MIMO klastra (Gitea). Aplikacie v klastri spravuje Flux.
-# Validate without contacting a backend. Runs against Terrakube are started
-# separately from the workspaces, not from this pull-request workflow.
+# State je na PVC Gitea Actions runnera (/data/terraform/*.tfstate), nie v Terrakube.
 on:
   pull_request:
+  workflow_dispatch:
+    inputs:
+      apply:
+        description: "Skutočne aplikovať zmeny (plan and apply)"
+        type: choice
+        options:
+          - "false"
+          - "true"
+        required: true
+        default: "false"
   schedule:
     - cron: '0 6 * * *'  # Daily drift detection at 06:00 UTC
 
@@ -87,4 +96,35 @@ jobs:
           TF_VAR_gitea_token: ${{ secrets.GITEA_TOKEN }}
           TF_CLI_ARGS: "-input=false"
         continue-on-error: false
+
+  apply:
+    name: Plan and apply
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    if: github.event_name == 'workflow_dispatch' && inputs.apply == 'true'
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Terraform
+        run: |
+          set -euo pipefail
+          mkdir -p "$HOME/bin"
+          curl -fsSLo /tmp/terraform.zip "https://releases.hashicorp.com/terraform/${TF_VERSION}/terraform_${TF_VERSION}_linux_amd64.zip"
+          if command -v unzip >/dev/null 2>&1; then
+            unzip -oq /tmp/terraform.zip -d "$HOME/bin"
+          else
+            python3 -c "import zipfile; zipfile.ZipFile('/tmp/terraform.zip').extractall('$HOME/bin')"
+          fi
+          chmod +x "$HOME/bin/terraform"
+          echo "$HOME/bin" >> "$GITHUB_PATH"
+          "$HOME/bin/terraform" version
+
+      - name: Apply Gitea configuration
+        run: |
+          set -euo pipefail
+          cd infra/terraform
+          terraform init -input=false -no-color
+          terraform apply -auto-approve -no-color
+        env:
+          TF_VAR_gitea_token: ${{ secrets.GITEA_TOKEN }}
 
