@@ -55,4 +55,6 @@ resources:
   - monitoring.yaml
   - logging-namespace.yaml
   - logging.yaml
+  - terrakube-namespace.yaml
+  - terrakube.yaml
   - longhorn

@@ -1,0 +1,17 @@
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: terrakube
+  namespace: flux-system
+spec:
+  dependsOn:
+    - name: secrets
+    - name: authentik
+  interval: 10m
+  path: ./clusters/k3s-lab/terrakube
+  prune: true
+  wait: true
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+  timeout: 15m

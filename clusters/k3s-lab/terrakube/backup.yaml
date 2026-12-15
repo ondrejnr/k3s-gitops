@@ -1,0 +1,138 @@
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: terrakube-backup
+  namespace: terrakube
+spec:
+  schedule: "35 2 * * *"
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 2
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 2
+      activeDeadlineSeconds: 1800
+      template:
+        spec:
+          automountServiceAccountToken: false
+          restartPolicy: Never
+          nodeSelector:
+            kubernetes.io/hostname: k3s-cp
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 26
+            runAsGroup: 26
+            fsGroup: 26
+            seLinuxOptions:
+              level: "s0:c751,c752"
+          initContainers:
+            - name: secure-backup-directory
+              image: rancher/mirrored-library-busybox:1.38.0
+              command: ["/bin/sh", "-ec", "chmod 700 /backup; chown 26:26 /backup"]
+              securityContext:
+                runAsNonRoot: false
+                runAsUser: 0
+                runAsGroup: 0
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities:
+                  drop: ["ALL"]
+                  add: ["CHOWN", "FOWNER"]
+                seccompProfile:
+                  type: RuntimeDefault
+              resources:
+                requests:
+                  cpu: 5m
+                  memory: 8Mi
+                limits:
+                  cpu: 100m
+                  memory: 32Mi
+              volumeMounts:
+                - name: backup
+                  mountPath: /backup
+          containers:
+            - name: backup
+              image: ghcr.io/cloudnative-pg/postgresql:18.7-system-trixie
+              command: ["python3", "/scripts/backup.py"]
+              env:
+                - name: PGHOST
+                  value: terrakube-postgresql
+                - name: PGPORT
+                  value: "5432"
+                - name: PGUSER
+                  value: terrakube
+                - name: PGDATABASE
+                  value: terrakube
+                - name: PGPASSWORD
+                  valueFrom:
+                    secretKeyRef:
+                      name: terrakube-api-secrets
+                      key: DatasourcePassword
+                - name: MINIO_ACCESS_KEY
+                  valueFrom:
+                    secretKeyRef:
+                      name: terrakube-api-secrets
+                      key: AwsStorageAccessKey
+                - name: MINIO_SECRET_KEY
+                  valueFrom:
+                    secretKeyRef:
+                      name: terrakube-api-secrets
+                      key: AwsStorageSecretKey
+                - name: TMPDIR
+                  value: /work
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities:
+                  drop: ["ALL"]
+                seccompProfile:
+                  type: RuntimeDefault
+              resources:
+                requests:
+                  cpu: 50m
+                  memory: 128Mi
+                limits:
+                  cpu: "1"
+                  memory: 768Mi
+              volumeMounts:
+                - name: script
+                  mountPath: /scripts
+                  readOnly: true
+                - name: work
+                  mountPath: /work
+                - name: backup
+                  mountPath: /backup
+          volumes:
+            - name: script
+              configMap:
+                name: terrakube-backup-script
+            - name: work
+              emptyDir:
+                medium: Memory
+                sizeLimit: 512Mi
+            - name: backup
+              persistentVolumeClaim:
+                claimName: terrakube-backups
+---
+apiVersion: storage.k8s.io/v1
+kind: StorageClass
+metadata:
+  name: terrakube-backup-retain
+provisioner: rancher.io/local-path
+reclaimPolicy: Retain
+volumeBindingMode: WaitForFirstConsumer
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: terrakube-backups
+  namespace: terrakube
+  annotations:
+    kustomize.toolkit.fluxcd.io/prune: disabled
+spec:
+  accessModes:
+    - ReadWriteOnce
+  storageClassName: terrakube-backup-retain
+  resources:
+    requests:
+      storage: 5Gi
