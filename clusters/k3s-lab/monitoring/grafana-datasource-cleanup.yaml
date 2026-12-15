@@ -1,0 +1,16 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: grafana-datasource-cleanup
+  namespace: monitoring
+  labels:
+    grafana_datasource: "1"
+data:
+  delete-datasources.yaml: |
+    apiVersion: 1
+    deleteDatasources:
+      - name: Loki
+        orgId: 1
+    # Odstráni zastaraný Loki datasource z databázy Grafany (zostal po staršej
+    # konfigurácii, provisioning už obsahuje iba VictoriaLogs). Grafana ho vymaže
+    # pri štarte, pretože je označený ako deleteDatasources.
