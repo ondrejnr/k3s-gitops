@@ -32,6 +32,8 @@ spec:
     defaultSettings:
       defaultDataPath: /var/lib/longhorn
       engineReplicaTimeout: 30
+      # Each exec starts a runtime process. Keep the separate 5s readiness check.
+      engineImagePodLivenessProbePeriod: 17
       replicaSoftAntiAffinity: false
       v1DataEngine: true
       v2DataEngine: false

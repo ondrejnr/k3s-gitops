@@ -16,6 +16,13 @@ maximum, to tolerate slow outstanding I/O across the lab's cross-node link.
 This can delay detection of an unresponsive replica; it does not replace
 independent backups or reliable network connectivity.
 
+The engine image DaemonSet runs the Longhorn binary for both probes on each
+node. `engineImagePodLivenessProbePeriod: 17` reduces execs and avoids running
+both probes every five seconds. Readiness still runs every five seconds. With
+three failures required, liveness restart detection can take about 51 seconds
+instead of 15. This does not change the replica I/O timeout. Verify the actual
+DaemonSet probes and `EngineImage` deployment on both nodes after an upgrade.
+
 The two-node setup is a lab test, not production storage. Replicas are not a
 backup: deletion or corruption can affect both copies. Keep independent
 backups for important data. A 1 GiB test volume can use up to about 1 GiB on

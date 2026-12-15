@@ -342,6 +342,15 @@ spec:
               port: https
               scheme: https
               interval: 60s
+              # K3s also exports kubelet metrics here. Keep those under job=kubelet.
+              metricRelabelConfigs:
+                - action: drop
+                  source_labels: [__name__]
+                  regex: kubelet_.*
+                # Keep request, SLI and certificate histograms used by dashboards and alerts.
+                - action: drop
+                  source_labels: [__name__]
+                  regex: (etcd_request_duration_seconds|apiserver_watch_.*|apiserver_storage_list_duration_seconds|apiserver_request_body_size_bytes|apiserver_response_sizes)_bucket
               tlsConfig:
                 caFile: /var/run/secrets/kubernetes.io/serviceaccount/ca.crt
                 serverName: kubernetes
