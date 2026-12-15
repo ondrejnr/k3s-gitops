@@ -4,9 +4,7 @@ metadata:
   name: ingester
   namespace: telemetry
 spec:
-  # Scaled to zero to reduce CPU/interrupt pressure on the 2-vCPU worker.
-  # Scale back to 1 when the telemetry demo is needed.
-  replicas: 0
+  replicas: 1
   revisionHistoryLimit: 2
   # No surge: doubled pods during a rollout made a small node thrash.
   strategy:
@@ -76,6 +74,14 @@ spec:
             limits:
               cpu: 200m
               memory: 128Mi
+          startupProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            initialDelaySeconds: 10
+            periodSeconds: 5
+            timeoutSeconds: 5
+            failureThreshold: 12
           readinessProbe:
             httpGet:
               path: /healthz
@@ -114,9 +120,7 @@ metadata:
   name: worker
   namespace: telemetry
 spec:
-  # Scaled to zero to reduce CPU/interrupt pressure on the 2-vCPU worker.
-  # Scale back to 1 when the telemetry demo is needed.
-  replicas: 0
+  replicas: 1
   revisionHistoryLimit: 2
   strategy:
     type: RollingUpdate
@@ -195,9 +199,7 @@ metadata:
   name: simulator-live
   namespace: telemetry
 spec:
-  # Scaled to zero to reduce CPU/interrupt pressure on the 2-vCPU worker.
-  # Scale back to 1 when the telemetry demo is needed.
-  replicas: 0
+  replicas: 1
   revisionHistoryLimit: 2
   strategy:
     type: RollingUpdate
