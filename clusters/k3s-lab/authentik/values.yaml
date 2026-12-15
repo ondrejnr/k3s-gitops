@@ -5,7 +5,7 @@ authentik:
   existingSecret:
     secretName: authentik-config
 blueprints:
-  configMaps:
+  secrets:
     - authentik-blueprints
     - authentik-flux-web-blueprint
 global:
