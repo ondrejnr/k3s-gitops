@@ -51,6 +51,9 @@ spec:
       cnpg.io/podRole: instance
   podMetricsEndpoints:
     - port: metrics
+      # The exporter runs SQL queries per scrape and timed out after 10s on the loaded k3s-cp.
+      interval: 120s
+      scrapeTimeout: 30s
       # CNPG's cluster label must win over vmagent's external Kubernetes label.
       honorLabels: true
 ---

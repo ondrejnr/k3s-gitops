@@ -1,5 +1,4 @@
-# Web UI for Gatus on its own host, mirroring the Longhorn web setup
-# (clusters/k3s-lab/longhorn/web.yaml): cert-manager issues the TLS certificate
+# Web UI for Gatus on its own host: cert-manager issues the TLS certificate
 # from a dedicated CA constrained to the Gatus hostname, and Traefik
 # authenticates with the Authentik embedded outpost before proxying to the service.
 apiVersion: cert-manager.io/v1

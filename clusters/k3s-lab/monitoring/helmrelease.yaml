@@ -151,7 +151,8 @@ spec:
           - key: k3s-lab/small-node
             operator: Exists
             effect: PreferNoSchedule
-        evaluationInterval: 30s
+        # Alerts here wait minutes (for:) anyway; 60s halves rule queries against vmsingle on k3s-cp.
+        evaluationInterval: 60s
         resources:
           requests:
             cpu: 20m
@@ -352,28 +353,16 @@ spec:
             - action: drop
               source_labels: [__name__]
               regex: (rest_client_request_duration_seconds_bucket|rest_client_request_duration_seconds_sum|rest_client_request_duration_seconds_count)
-            # K3s shares its registry with the API server; keep these families only in job=apiserver.
+            # K3s shares its registry with the API server, whose scrape is disabled below.
             - action: drop
               source_labels: [__name__]
               regex: (apiserver_.*|etcd_.*)
+            # cAdvisor families that no bundled rule or dashboard reads (about a third of its samples).
+            - action: drop
+              source_labels: [__name__]
+              regex: container_(memory_failures_total|blkio_device_usage_total|memory_pgsteal_total|memory_events_max_total|memory_kernel_usage|memory_file_dirty_bytes|memory_file_writeback_bytes|memory_total_active_file_bytes|memory_mapped_file|memory_failcnt|memory_max_usage_bytes|threads|threads_max|spec_memory_reservation_limit_bytes|spec_memory_swap_limit_bytes|start_time_seconds)
+    # The API server histograms were the most expensive scrape (10s timeouts on the loaded k3s-cp)
+    # and feed only the API server SLO rules and dashboard. Disabling it also turns off the
+    # kube-apiserver-* and kubernetes-system-apiserver rule groups.
     kubeApiServer:
-      vmScrape:
-        spec:
-          endpoints:
-            # The API server exposes many histogram series; scrape it less often to spare k3s-cp.
-            - bearerTokenFile: /var/run/secrets/kubernetes.io/serviceaccount/token
-              port: https
-              scheme: https
-              interval: 60s
-              # K3s also exports kubelet metrics here. Keep those under job=kubelet.
-              metricRelabelConfigs:
-                - action: drop
-                  source_labels: [__name__]
-                  regex: kubelet_.*
-                # Keep request, SLI and certificate histograms used by dashboards and alerts.
-                - action: drop
-                  source_labels: [__name__]
-                  regex: (etcd_request_duration_seconds|apiserver_watch_.*|apiserver_storage_list_duration_seconds|apiserver_request_body_size_bytes|apiserver_response_sizes)_bucket
-              tlsConfig:
-                caFile: /var/run/secrets/kubernetes.io/serviceaccount/ca.crt
-                serverName: kubernetes
+      enabled: false

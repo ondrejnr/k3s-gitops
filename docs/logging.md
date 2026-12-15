@@ -19,11 +19,10 @@ VictoriaLogs; Loki has been removed from the GitOps configuration.
 | Alloy | One Deployment tails pod logs through the Kubernetes API and reads the persistent `k3s-cp` journal from `/var/log/journal`; sends both to VictoriaLogs | prefers `k3s-cp`; 50m/128Mi requests and 500m/256Mi limits |
 
 The former Loki StatefulSet used `whenDeleted: Retain`; its `storage-loki-0`
-PVC was verified `Bound` on Longhorn before the release was removed. It is
-intentionally left in place for rollback. Removing the Loki release did not
-delete that claim; do not delete it unless you explicitly intend to discard
-the retained Loki data. The old snapshot that was once copied to GCS was
-deleted with GCP on 2026-12-14. No remote logging backups remain.
+Longhorn PVC was kept for rollback until Longhorn was removed on 2026-12-15,
+when it was deleted together with its data. The old snapshot that was once
+copied to GCS was deleted with GCP on 2026-12-14. No remote logging backups
+remain.
 
 Alloy tails logs with `loki.source.kubernetes`, which reads them through the
 API server and forwards them using VictoriaLogs' Loki-compatible ingestion
