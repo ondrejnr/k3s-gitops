@@ -6,8 +6,6 @@ authentik:
     secretName: authentik-config
 blueprints:
   configMaps:
-    - authentik-terrakube-blueprint
-  secrets:
     - authentik-blueprints
     - authentik-flux-web-blueprint
 global:
@@ -35,8 +33,6 @@ global:
         name: authentik-app-clients
     - secretRef:
         name: authentik-flux-web-client
-    - secretRef:
-        name: authentik-terrakube-client
 postgresql:
   enabled: false
 server:
@@ -72,18 +68,12 @@ server:
     - name: blueprints-authentik-flux-web-blueprint
       secret:
         secretName: authentik-flux-web-blueprint
-    - name: blueprints-authentik-terrakube-blueprint
-      configMap:
-        name: authentik-terrakube-blueprint
   extraVolumeMounts:
     - name: blueprints-authentik-blueprints
       mountPath: /blueprints/mounted/secret-authentik-blueprints
       readOnly: true
     - name: blueprints-authentik-flux-web-blueprint
       mountPath: /blueprints/mounted/secret-authentik-flux-web-blueprint
-      readOnly: true
-    - name: blueprints-authentik-terrakube-blueprint
-      mountPath: /blueprints/mounted/configmap-authentik-terrakube-blueprint
       readOnly: true
 worker:
   replicas: 1
@@ -116,16 +106,10 @@ worker:
     - name: blueprints-authentik-flux-web-blueprint
       secret:
         secretName: authentik-flux-web-blueprint
-    - name: blueprints-authentik-terrakube-blueprint
-      configMap:
-        name: authentik-terrakube-blueprint
   extraVolumeMounts:
     - name: blueprints-authentik-blueprints
       mountPath: /blueprints/mounted/secret-authentik-blueprints
       readOnly: true
     - name: blueprints-authentik-flux-web-blueprint
       mountPath: /blueprints/mounted/secret-authentik-flux-web-blueprint
-      readOnly: true
-    - name: blueprints-authentik-terrakube-blueprint
-      mountPath: /blueprints/mounted/configmap-authentik-terrakube-blueprint
       readOnly: true
