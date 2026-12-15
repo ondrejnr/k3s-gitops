@@ -42,14 +42,11 @@ on 2026-12-15 are set to `Retain`; check the actual policy on replacement PVs.
 The Gitea Actions runner also uses a node-local claim. Neither workload's local
 data is replicated by Longhorn.
 
-**Recovery guard:** While `main` still declares the old classes, the live
-`Cluster/pg-ha-lab` in `postgres-lab` and PVC `data-runner-gitea-actions-runner-0`
-in `gitea` have `kustomize.toolkit.fluxcd.io/reconcile: disabled`. Flux still
-manages the other objects and CNPG still manages both instances. Before removing
-the two annotations, reconcile the Git manifests with the actual `local-path`
-claims, including the runner's immutable StatefulSet claim template. Do not
-force-replace a PVC. Check both live classes and replication again after Flux
-reconciles.
+The runner's immutable StatefulSet claim template was aligned with its existing
+`local-path` claim by orphaning the idle runner pod and letting Helm recreate
+the controller. The PVC and PV were retained. Do not force-replace the claim.
+After recovery, verify the actual classes and PV identities, replication and
+runner state before removing temporary Flux reconciliation guards.
 
 The `vmsingle-vmks` and `storage-loki-0` volumes were also reduced to one
 local replica in place, because losing metrics or log history is acceptable.

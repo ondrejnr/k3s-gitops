@@ -5,6 +5,14 @@ on:
   pull_request:
   workflow_dispatch:
     inputs:
+      workspace:
+        description: "Terraform workspace"
+        type: choice
+        options:
+          - lab-gitops
+          - cvicenie-lifecycle
+        required: true
+        default: lab-gitops
       apply:
         description: "Skutočne aplikovať zmeny (plan and apply)"
         type: choice
@@ -23,6 +31,7 @@ env:
 
 jobs:
   terraform:
+    if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -52,56 +61,15 @@ jobs:
           terraform -chdir=infra/terraform-cvicenie init -backend=false -input=false -no-color
           terraform -chdir=infra/terraform-cvicenie validate -no-color
 
-  drift:
-    name: Drift detection
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    if: github.event_name == 'schedule'
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Install Terraform
-        run: |
-          set -euo pipefail
-          mkdir -p "$HOME/bin"
-          curl -fsSLo /tmp/terraform.zip "https://releases.hashicorp.com/terraform/${TF_VERSION}/terraform_${TF_VERSION}_linux_amd64.zip"
-          if command -v unzip >/dev/null 2>&1; then
-            unzip -oq /tmp/terraform.zip -d "$HOME/bin"
-          else
-            python3 -c "import zipfile; zipfile.ZipFile('/tmp/terraform.zip').extractall('$HOME/bin')"
-          fi
-          chmod +x "$HOME/bin/terraform"
-          echo "$HOME/bin" >> "$GITHUB_PATH"
-          "$HOME/bin/terraform" version
-
-      - name: Detect drift
-        id: drift
-        run: |
-          set -euo pipefail
-          cd infra/terraform
-          terraform init -input=false -no-color
-          terraform plan -detailed-exitcode -out=tfplan.out -no-color
-          if [ $? -eq 1 ]; then
-            echo "Drift detected!" >> $GITHUB_STEP_SUMMARY
-            echo "Drift detected!" >&2
-            exit 1
-          elif [ $? -eq 2 ]; then
-            echo "Changes present in configuration" >> $GITHUB_STEP_SUMMARY
-            echo "Changes present in configuration" >&2
-          else
-            echo "No drift detected" >> $GITHUB_STEP_SUMMARY
-            echo "No drift detected" >&2
-          fi
-        env:
-          TF_VAR_gitea_token: ${{ secrets.GITEA_TOKEN }}
-          TF_CLI_ARGS: "-input=false"
-        continue-on-error: false
-
-  apply:
-    name: Plan and apply
+  plan:
+    name: Terraform plan
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    if: github.event_name == 'workflow_dispatch' && inputs.apply == 'true'
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
+    container:
+      image: docker.gitea.com/runner-images:ubuntu-latest
+      volumes:
+        - /data/terraform:/data/terraform
     steps:
       - uses: actions/checkout@v4
 
@@ -119,12 +87,35 @@ jobs:
           echo "$HOME/bin" >> "$GITHUB_PATH"
           "$HOME/bin/terraform" version
 
-      - name: Apply Gitea configuration
-        run: |
-          set -euo pipefail
-          cd infra/terraform
-          terraform init -input=false -no-color
-          terraform apply -auto-approve -no-color
+      - name: Plan and optionally apply
         env:
           TF_VAR_gitea_token: ${{ secrets.GITEA_TOKEN }}
+          WORKSPACE: ${{ inputs.workspace || 'lab-gitops' }}
+          APPLY: ${{ github.event_name == 'workflow_dispatch' && inputs.apply == 'true' }}
+          SSL_CERT_FILE: /lab-ca/ca.crt
+        run: |
+          set -euo pipefail
+          umask 077
+          test -s /data/terraform/lab-gitops.tfstate || {
+            echo "Missing restored Terraform state on the runner PVC" >&2
+            exit 1
+          }
+          case "$WORKSPACE" in
+            lab-gitops) cd infra/terraform ;;
+            cvicenie-lifecycle) cd infra/terraform-cvicenie ;;
+            *) echo "Unknown workspace" >&2; exit 1 ;;
+          esac
+          terraform init -input=false -no-color
+          result=0
+          terraform plan -input=false -detailed-exitcode -out=/tmp/tfplan -no-color || result=$?
+          case "$result" in
+            0) echo "$WORKSPACE: no changes" ;;
+            2) echo "$WORKSPACE: changes detected" ;;
+            *) exit "$result" ;;
+          esac
+          if [ "$APPLY" = true ] && [ "$result" -eq 2 ]; then
+            terraform apply -input=false -no-color /tmp/tfplan
+          elif [ "$GITHUB_EVENT_NAME" = schedule ] && [ "$result" -eq 2 ]; then
+            exit 2
+          fi
 

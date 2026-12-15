@@ -16,8 +16,8 @@ The certificate is signed by the lab CA (`clusters/k3s-lab/authentik-ca.crt`). W
 | File | Content |
 | --- | --- |
 | `clusters/k3s-lab/gitea.yaml` | Flux Kustomization. `prune: false`, because Gitea is the source of this cluster and a bad commit must never delete it |
-| `clusters/k3s-lab/gitea/helmrelease.yaml` | Gitea chart 12.7.0 with Gitea 28.4.0 (`image.tag`; the chart default is 1.27.0): 10Gi `local-path` volume on `k3s-cp`, PostgreSQL database `gitea` in CloudNativePG, Authentik SSO, Actions and packages enabled |
-| `clusters/k3s-lab/gitea/helmrelease-runner.yaml` | One Actions runner 6.2.0 (`ubuntu-latest`) with a Docker-in-Docker sidecar (512Mi limit, which also caps the job containers) and the lab CA |
+| `clusters/k3s-lab/gitea/helmrelease.yaml` | Gitea chart 12.7.0 with Gitea 28.4.0 (`image.tag`; the chart default is 1.27.0): 10Gi `longhorn` volume on `k3s-cp`, PostgreSQL database `gitea` in CloudNativePG, Authentik SSO, Actions and packages enabled |
+| `clusters/k3s-lab/gitea/helmrelease-runner.yaml` | One Actions runner 6.2.0 (`ubuntu-latest`) with a retained `local-path` PVC, a Docker-in-Docker sidecar and the lab CA. The [Terraform](terraform.md) jobs mount the PVC's `terraform` subdirectory. |
 | `clusters/k3s-lab/gitea/ingress.yaml` | `/git` sub-path and the registry on `/v2`. Tag lists are served without the `Link` pagination header, which Flux image scanning needs (see [GitOps delivery](gitops-delivery.md#image-updates)) |
 | `clusters/k3s-lab/postgres-lab/gitea-db.yaml` | CNPG role and database `gitea` (retained, not pruned) |
 | `clusters/k3s-lab/secrets/gitea.sops.yaml` | Database password, local admin, Authentik OIDC client |

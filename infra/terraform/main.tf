@@ -1,6 +1,6 @@
 # Terraform pre lab: spravuje veci MIMO klastra (Gitea).
 # Aplikacie v klastri spravuje Flux - tu sa nic z klastra nemeni.
-# State je v Terrakube, nie v repozitari.
+# State je na lokalnom PVC runnera, nie v repozitari.
 
 terraform {
   # State lives on the Gitea Actions runner PVC (/data). Terrakube is retired.
