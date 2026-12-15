@@ -39,7 +39,15 @@ snapshot uploaded to the GCS backup bucket on 2026-12-10 was deleted with GCP on
 
 Scrapes run every 60 s instead of the chart default 30 s to halve the load on the API server and on the kubelets, which are part of the k3s process. The kubelet chart has a separate interval override: `kubelet.vmScrape.spec.interval` explicitly sets 60 s for `/metrics`, `/metrics/cadvisor` and `/metrics/probes`; vmagent's global interval alone does not override its 30 s default. Alert rules still evaluate every 30 s, so the reaction time to a firing condition grows by at most one scrape interval.
 
-K3s exposes the API server registry through the control-plane kubelet `/metrics` endpoint too. The kubelet scrapes drop `apiserver_*` and `etcd_*` families, which remain available under `job="apiserver"`; kubelet, container and probe metrics are retained. Before this correction, about 72,400 of 81,500 control-plane kubelet samples duplicated those families, and total ingestion was about 5,300 samples/s. This removes redundant storage work without disabling API server monitoring, shortening retention or changing Longhorn/PostgreSQL durability. It does not remove WAN storage latency or CPU contention on the Windows VMware host.
+K3s shares a metrics registry between the API server and the control-plane kubelet.
+Keep `kubelet_*` under `job="kubelet"` and `apiserver_*` and `etcd_*` under
+`job="apiserver"` rather than ingesting them twice. The API scrape also drops
+unused bucket series for etcd request duration, watches, storage lists and
+request/response sizes. Their sums and counts remain. Request duration, SLI
+and certificate expiry buckets are used by dashboards or alerts and must stay.
+Check `up` and compare `scrape_samples_scraped` with
+`scrape_samples_post_metric_relabeling` by job. Filtering saves ingestion and
+storage work, not the cost of generating the response on K3s.
 
 Kubernetes control plane: K3s runs the controller manager, the scheduler and kube-proxy inside the `k3s` process with their metrics bound to `127.0.0.1`, and the single server uses SQLite (kine), not etcd. These scrape jobs, their dashboards and their alert groups are disabled. The API server, kubelet, cAdvisor and CoreDNS are scraped; the API server only every 60 s because it has many histogram series.
 
