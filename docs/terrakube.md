@@ -48,8 +48,11 @@ database and storage credentials are SOPS-encrypted in Git. The proxy uses an en
 certificate; update that copy whenever the original `automation/lab-tls`
 certificate is rotated.
 
-The API startup probe allows ten minutes for initial database migrations on the
-two-vCPU worker. Tightening it can restart the API before migration completes.
+The API startup probe allows ten minutes for initial database migrations.
+Tightening it can restart the API before migration completes. The liveness
+probe tolerates about three minutes (10 s timeout, every 30 s, six failures):
+with 3 s and three failures, GC pauses while the heap was faulted back from swap
+restarted the API, and each JVM warm-up then took a full CPU on `k3s-cp`.
 The API's `TerrakubeHostname` includes port 30444 so it generates reachable
 state-upload and configuration-upload URLs; the chart's domain alone omits it.
 Increment the API's `state-hostname-version` pod annotation when changing that
