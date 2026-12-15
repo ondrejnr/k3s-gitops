@@ -1,11 +1,14 @@
 # Terraform pre lab: spravuje veci MIMO klastra (Gitea).
 # Aplikacie v klastri spravuje Flux - tu sa nic z klastra nemeni.
-# State je na lokalnom PVC runnera, nie v repozitari.
+# State je v Terrakube, nie v repozitari.
 
 terraform {
-  # State lives on the Gitea Actions runner PVC (/data). Terrakube is retired.
-  backend "local" {
-    path = "/data/terraform/lab-gitops.tfstate"
+  cloud {
+    hostname     = "192.168.93.10:30444"
+    organization = "testnr"
+    workspaces {
+      name = "lab-gitops"
+    }
   }
 
   required_providers {

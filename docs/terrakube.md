@@ -1,18 +1,127 @@
-# Terrakube (retired)
+# Terrakube lab
 
-Terrakube was removed from the cluster on 2026-12-15.
+## Memory
 
-Both Terraform workspaces were verified before removal:
+Until 2026-12-14 Terrakube was scaled to zero: its three JVMs, PostgreSQL,
+MinIO and Valkey needed about 3.1 GiB of RAM (API and executor about 1.2 GiB
+each), which the two local VMware nodes (see [runbooks.md](runbooks.md#nodes))
+could not spare. The images are Paketo buildpacks, whose memory calculator sizes
+the heap from the container limit with 250 thread stacks and a 240M code cache,
+so each JVM grew to its limit. `clusters/k3s-lab/terrakube/helmrelease.yaml` now
+sets `JAVA_TOOL_OPTIONS` with a fixed heap (`-Xmx512m` API, `-Xmx256m` executor),
+a smaller code cache, the serial GC and C1 only, and
+`BPL_JVM_THREAD_COUNT`. The buildpack also attached the OpenTelemetry agent even
+though `otel.enabled` is false; it instrumented every class at startup (load
+about 25 on `k3s-cp`) and the API ran out of a 384m heap before it listened, so
+`BPL_OPENTELEMETRY_ENABLED` and `OTEL_JAVAAGENT_ENABLED` are `false`. The calculator adds the remaining regions and refuses to
+start the JVM if the total exceeds the limit (`insufficient memory`), so raise
+the limit or lower the thread count together with the heap. A Terraform run in
+the executor needs memory on top of its JVM. The private module registry (a third
+JVM, about 250 MiB) is disabled because no lab workspace uses it; set
+`registry.enabled: true` and add port 8445/30445 back to `proxy.yaml` to restore
+it. Everything runs on `k3s-cp`, about 1.3 GiB in total: the worker has about
+1 GiB available and thrashes below about 700 MiB. Check `free -m` on both nodes
+after changes.
 
-- `lab-gitops`: state serial 4, no managed resources. Restored the raw
-  `terraform.tfstate` from the verified local 2026-12-15 07:00 UTC archive.
-- `cvicenie-lifecycle`: empty state after restoring the soft-deleted workspace.
+## Overview
+Terrakube provides a separate Terraform UI at `https://192.168.93.10:30443`.
+Its API (and Dex under `/dex`) uses port 30444; `https://192.168.93.10/terraform`
+redirects to the UI. The workstation must trust the
+existing K3s Lab Local Root CA. The HTTPS proxy runs on `k3s-cp` and restricts
+access to the lab LAN and cluster pod network. All Terrakube pods run on
+`k3s-cp`: UI, Dex, API, executor, PostgreSQL, MinIO and Valkey. PostgreSQL and
+MinIO use `local-path` volumes on that node (until 2026-12-15 they used
+single-replica `longhorn-local` volumes on `vmware-worker`). The proxy
+allows the lab LAN (`192.168.93.0/24`) and the pod network (`10.42.0.0/16`);
+the former entry for the GCP node's WireGuard address `10.77.0.1` was removed
+with the tunnel. Update the proxy allowlist if the node network changes.
+The proxy mounts its configuration using `subPath`; increment its
+`proxy-config-version` pod annotation whenever that configuration changes.
 
-Terraform now runs from **Gitea Actions** with the `local` backend on the
-Gitea Actions runner PVC (`/data/terraform/*.tfstate`). See
-[terraform.md](terraform.md) for the current workflow.
+Open the **Terraform** tile in Authentik and sign in with the existing lab SSO
+account. Authentik limits the application to `labops-sso-admins`; Dex passes
+that group to Terrakube and keeps the existing Terraform-compatible OIDC
+endpoint. Dex's upstream group claims can remain valid until a token expires
+after a user's group membership changes. The former local LDAP deployment and
+account are disabled; encrypted credentials remain in Git for rollback. Signing,
+database and storage credentials are SOPS-encrypted in Git. The proxy uses an encrypted copy of the lab IP
+certificate; update that copy whenever the original `automation/lab-tls`
+certificate is rotated.
 
-No Terrakube services, UI, API, registry, Dex, PostgreSQL, MinIO or Valkey are
-running anymore. The old Terrakube namespaces and manifests were removed from
-GitOps. The former UI port `30443` redirects to [Terraform in Gitea Actions](https://192.168.93.10/terraform).
-This is a bookmark only; ports 30444 and 30445 remain closed.
+The API startup probe allows ten minutes for initial database migrations on the
+two-vCPU worker. Tightening it can restart the API before migration completes.
+The API's `TerrakubeHostname` includes port 30444 so it generates reachable
+state-upload and configuration-upload URLs; the chart's domain alone omits it.
+Increment the API's `state-hostname-version` pod annotation when changing that
+post-rendered value so its environment is reloaded.
+Both executors combine their system CA bundle with the lab CA at startup and
+set `SSL_CERT_FILE`, allowing Terraform providers to verify both lab and
+public endpoints. Restart both executors after rotating the lab CA.
+
+Until 2026-12-14 a dispatch gateway in front of the executor sent the
+`lab-gcp-iam` workspace to a separate GCP executor with a federated identity.
+GCP is gone, so the gateway, the GCP agent, its service account and
+NetworkPolicies were removed and the API uses the chart's default executor URL
+again. The `lab-gcp-iam` workspace and its state still exist in the Terrakube
+database; delete the workspace in the UI after Terrakube is started again,
+because its directory `infra/terraform-gcp` no longer exists.
+
+The database and object storage are independent of HCP Terraform. The
+`lab-gitops` workspace contains reconstructed state imported
+from the live resources, not the inaccessible original HCP state. Verify plans
+before applying changes. The `local-path` volumes are not replicated. The local backup described below is not sufficient protection for
+important state.
+
+## Retirement and restore (2026-12-15)
+
+On 2026-12-15 Terrakube was removed (PR #150/#151) and Terraform moved to Gitea
+Actions with a local backend; both workspaces were empty. The same day it was
+restored: the manifests and SOPS secrets came back from Git, the retained
+`terrakube-backups` volume was re-bound and the 07:00 UTC snapshot was loaded
+into the new PostgreSQL and MinIO, so organizations, workspaces, teams and
+history are those of that morning. `infra/terraform` and
+`infra/terraform-cvicenie` use the Terrakube `cloud` backend again and the
+`terraform` Gitea workflow only validates pull requests.
+
+To re-bind the retained volume after the namespace was deleted, clear the old
+claim UID so that the new `terrakube-backups` PVC binds to it:
+
+```
+kubectl patch pv <pv> --type=json -p='[{"op":"remove","path":"/spec/claimRef/uid"},{"op":"remove","path":"/spec/claimRef/resourceVersion"}]'
+```
+
+Restore a snapshot while the API and executor are scaled to 0: `pg_restore
+--clean --if-exists --no-owner --no-acl` the `database.dump` from the archive
+into `terrakube-postgresql`, upload each `objects/<sha256>` file to the
+`terrakube` bucket under the key recorded in `manifest.json`, then scale the
+API and executor back to 1.
+
+## Backups
+
+`terrakube-backup` runs daily at 02:35 UTC and stores a PostgreSQL dump and
+all MinIO objects in one archive on a retained `local-path` volume on
+`k3s-cp`. Since 2026-12-15 the PostgreSQL and MinIO volumes are on `k3s-cp`
+too, so the backup protects against mistakes, not against losing that VM disk. It verifies checksums before publishing
+the archive and retains 14 days of successful snapshots. The manifest inside
+the archive maps the hashed object filenames back to their original MinIO keys.
+The archive can contain credentials and Terraform state; restrict access to
+the volume and namespace. Restore pods mounting the volume must use UID 26 and
+SELinux level `s0:c751,c752`, matching the backup job.
+
+The job fails if the MinIO object list or ETags change during the backup.
+This detects some concurrent writes but does **not** make PostgreSQL and MinIO
+an atomic snapshot: avoid Terrakube jobs and state writes during the scheduled
+backup. Restore and verify both services together while Terrakube is stopped.
+The retained volume is still a single local copy, not an offsite backup; loss
+of `k3s-cp` can destroy it. Monitor CronJob failures and free disk space.
+The `local-path` requested size is not a filesystem quota.
+On a fresh installation the volume binds only when a job is scheduled. Start an
+initial job with `kubectl -n terrakube create job --from=cronjob/terrakube-backup terrakube-backup-initial`
+instead of waiting for the nightly schedule. The job's temporary in-memory
+workspace is limited to 512 MiB, so an individual dump or object exceeding that
+limit causes the backup to fail.
+
+The chart uses the vendor's legacy Bitnami images for its bundled database,
+object storage and LDAP. This setup is for a trusted lab, not a production
+deployment. The executor can execute Terraform provider code with any
+credentials supplied to its workspace; grant access only to trusted users.

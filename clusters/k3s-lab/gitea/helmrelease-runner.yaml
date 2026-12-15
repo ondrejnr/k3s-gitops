@@ -88,8 +88,6 @@ spec:
             # The source path lives in the DinD container, which mounts the lab CA there.
             volumes:
               - /lab-ca:/lab-ca:ro
-            valid_volumes:
-              - /data/terraform
       dind:
         # 29.10.1 replaces the chart default 29.9.2.
         tag: 29.10.1-dind
@@ -117,10 +115,6 @@ spec:
           limits:
             memory: 512Mi
         extraVolumeMounts:
-          # Docker resolves job bind mounts inside DinD, not in the runner.
-          - name: data-runner
-            mountPath: /data/terraform
-            subPath: terraform
           - name: lab-ca
             mountPath: /lab-ca
             readOnly: true

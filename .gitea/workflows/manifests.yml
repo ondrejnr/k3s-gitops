@@ -21,6 +21,9 @@ jobs:
       - name: Test event pruning
         run: python3 clusters/k3s-lab/test_event_pruner.py
 
+      - name: Test Terrakube backup
+        run: python3 clusters/k3s-lab/terrakube/test_backup.py
+
       - name: Test kine compaction script
         run: python3 scripts/test_compact_kine.py
 
@@ -65,7 +68,7 @@ jobs:
             echo 'Ephemeral Semaphore must not expose an Ingress'
             exit 1
           fi
-          for dir in cnpg-operator postgres-lab flux-operator previews gitea monitoring monitoring/config logging; do
+          for dir in cnpg-operator postgres-lab flux-operator previews gitea monitoring monitoring/config logging terrakube; do
             printf '\n---\n' >> build/manifests.yaml
             kubectl kustomize "clusters/k3s-lab/$dir" >> build/manifests.yaml
           done
