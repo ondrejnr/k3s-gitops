@@ -16,10 +16,10 @@ Metrics, dashboards and alerts for the lab run in the `monitoring` namespace. Fl
 | --- | --- | --- |
 | VictoriaMetrics operator | Turns the `VM*` custom resources into deployments and scrape configuration | Pinned to `k3s-cp` |
 | vmagent | Scrapes all targets every 60 s and adds the label `cluster="k3s-lab"` | Prefers `vmware-worker`, falls back to `k3s-cp` |
-| vmsingle | Time series database, 3 days retention, 5Gi Longhorn volume | Pinned to `k3s-cp` |
+| vmsingle | Time series database, 3 days retention, 5Gi `local-path` volume | Pinned to `k3s-cp` |
 | vmalert | Evaluates the alert and recording rules every 30 s | Prefers `vmware-worker`, falls back to `k3s-cp` |
 | Alertmanager | Groups and routes alerts | Pinned to `k3s-cp` |
-| Grafana | Dashboards, Explore, alert view; 1Gi Longhorn volume | `k3s-cp` |
+| Grafana | Dashboards, Explore, alert view; 1Gi `local-path` volume | `k3s-cp` |
 | kube-state-metrics | Kubernetes object state (pods, deployments, PVCs) | Pinned to `k3s-cp` |
 | node-exporter | Node CPU, memory, disk and network (DaemonSet, host port 9100) | Both nodes |
 
@@ -33,7 +33,8 @@ the GCP node `gcp-longhorn-test` to keep CPU on `k3s-cp` free.
 The k3s process alone grows to about 1 GB, and Grafana needs about 480Mi;
 check both VM and Windows host memory before adding components.
 
-VictoriaMetrics has a single local Longhorn replica and no backup. The one-time
+VictoriaMetrics and Grafana keep their data on `local-path` volumes on `k3s-cp`
+(moved from Longhorn on 2026-12-15) and have no backup. The one-time
 snapshot uploaded to the GCS backup bucket on 2026-12-10 was deleted with GCP on
 2026-12-14.
 

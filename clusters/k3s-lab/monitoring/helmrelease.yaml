@@ -84,7 +84,7 @@ spec:
     vmsingle:
       spec:
         retentionPeriod: 3d
-        # Keep the database next to its single Longhorn replica and local Grafana.
+        # Keep the database on k3s-cp, where its local-path volume lives.
         nodeSelector:
           kubernetes.io/hostname: k3s-cp
         # Keep the cache budget bounded while reserving room for queries and the file cache.
@@ -93,7 +93,7 @@ spec:
           # Flushing in-memory parts every 30s instead of 5s cuts small parts and fsyncs.
           inmemoryDataFlushInterval: 30s
         storage:
-          storageClassName: longhorn
+          storageClassName: local-path
           resources:
             requests:
               storage: 5Gi
@@ -180,8 +180,7 @@ spec:
         - victoriametrics-logs-datasource
       testFramework:
         enabled: false
-      # Keep the interactive UI next to Traefik and Authentik. Its Longhorn
-      # volume has a replica on each node.
+      # Keep the interactive UI next to Traefik and Authentik and its local-path volume.
       nodeSelector:
         kubernetes.io/hostname: k3s-cp
       # The chart's pin (13.3.1) lags behind the current 13.3 patch release.
@@ -204,8 +203,8 @@ spec:
       persistence:
         enabled: true
         type: pvc
-        existingClaim: vmks-grafana-longhorn
-        storageClassName: longhorn
+        existingClaim: vmks-grafana-local
+        storageClassName: local-path
         size: 1Gi
       # The data volume is ReadWriteOnce, so the old pod must stop before the new one starts.
       deploymentStrategy:
