@@ -38,19 +38,22 @@ VictoriaMetrics and Grafana keep their data on `local-path` volumes on `k3s-cp`
 snapshot uploaded to the GCS backup bucket on 2026-12-10 was deleted with GCP on
 2026-12-14.
 
-Scrapes run every 60 s instead of the chart default 30 s to halve the load on the API server and on the kubelets, which are part of the k3s process. The kubelet chart has a separate interval override: `kubelet.vmScrape.spec.interval` explicitly sets 60 s for `/metrics`, `/metrics/cadvisor` and `/metrics/probes`; vmagent's global interval alone does not override its 30 s default. Alert rules still evaluate every 30 s, so the reaction time to a firing condition grows by at most one scrape interval.
+Scrapes run every 60 s instead of the chart default 30 s to halve the load on the kubelets, which are part of the k3s process. The kubelet chart has a separate interval override: `kubelet.vmScrape.spec.interval` explicitly sets 60 s for `/metrics`, `/metrics/cadvisor` and `/metrics/probes`; vmagent's global interval alone does not override its 30 s default. Alert rules evaluate every 60 s, so the reaction time to a firing condition grows by up to two minutes; every alert waits several minutes (`for:`) anyway. The CNPG exporter (`cnpg-instances`) runs SQL per scrape and is scraped every 120 s with a 30 s timeout.
 
 K3s shares a metrics registry between the API server and the control-plane kubelet.
-Keep `kubelet_*` under `job="kubelet"` and `apiserver_*` and `etcd_*` under
-`job="apiserver"` rather than ingesting them twice. The API scrape also drops
-unused bucket series for etcd request duration, watches, storage lists and
-request/response sizes. Their sums and counts remain. Request duration, SLI
-and certificate expiry buckets are used by dashboards or alerts and must stay.
+The kubelet scrape drops `apiserver_*` and `etcd_*`, and the API server scrape
+(`kubeApiServer.enabled: false`) is off since 2026-12-15: its histograms were
+the most expensive target, timed out after 10 s on the loaded `k3s-cp` and fed
+only the API server SLO rules and dashboard, whose rule groups the chart turns
+off with it. The kubelet scrape also drops 16 cAdvisor families that no bundled
+rule or dashboard reads (memory failures, blkio, pgsteal, threads and similar,
+about a third of the cAdvisor samples); `container_fs_*`, `container_memory_rss`
+and `container_memory_swap` are used and stay.
 Check `up` and compare `scrape_samples_scraped` with
 `scrape_samples_post_metric_relabeling` by job. Filtering saves ingestion and
 storage work, not the cost of generating the response on K3s.
 
-Kubernetes control plane: K3s runs the controller manager, the scheduler and kube-proxy inside the `k3s` process with their metrics bound to `127.0.0.1`, and the single server uses SQLite (kine), not etcd. These scrape jobs, their dashboards and their alert groups are disabled. The API server, kubelet, cAdvisor and CoreDNS are scraped; the API server only every 60 s because it has many histogram series.
+Kubernetes control plane: K3s runs the controller manager, the scheduler and kube-proxy inside the `k3s` process with their metrics bound to `127.0.0.1`, and the single server uses SQLite (kine), not etcd. These scrape jobs, their dashboards and their alert groups are disabled, as is the API server job. The kubelet, cAdvisor and CoreDNS are scraped.
 
 ## Sign-in
 
@@ -89,9 +92,8 @@ auth, `kubectl -n monitoring port-forward svc/gatus 8080:8080` and open
 Gatus gets its own host instead of a competing path. Its metrics are scraped by
 VictoriaMetrics.
 
-The Gatus CA is separate from the Longhorn CA and permits only
-`status.k3s-lab.local`; trusting the Longhorn CA for this host fails its
-certificate name constraints. On each Windows client, trust the Gatus CA in
+The Gatus CA is dedicated to Gatus and permits only `status.k3s-lab.local`;
+no other lab CA is valid for this host. On each Windows client, trust the Gatus CA in
 the current user's root store (do not bypass Chrome's certificate warning):
 
 ```powershell
@@ -174,7 +176,7 @@ Every reboot of `k3s-cp` makes CloudNativePG fail over, so expect `CNPGFailoverD
 
 ## Resources
 
-Requests and limits are set for every component in the chart values. Retention is 3 days. VictoriaMetrics requests 512Mi and has a 1Gi limit; its 230MiB internal cache budget leaves room for queries and the file cache. The previous 640Mi limit caused an OOM kill during slow concurrent queries; increasing the limit does not fix Longhorn WAN latency. `-inmemoryDataFlushInterval=30s` (default 5s) reduces fsync frequency; an unclean shutdown can lose up to the last 30 seconds of samples. Grafana requests 300m CPU/512Mi, has limits of 2 CPU/1536Mi and `GOMEMLIMIT=512MiB`; its probes allow a slow start, and `plugins.preinstall_disabled` stops it from downloading bundled apps at start. Check the real use with `kubectl top pods -n monitoring` and the node headroom with `kubectl top nodes` before raising retention or adding targets.
+Requests and limits are set for every component in the chart values. Retention is 3 days. VictoriaMetrics requests 512Mi and has a 1Gi limit; its 230MiB internal cache budget leaves room for queries and the file cache. The previous 640Mi limit caused an OOM kill during slow concurrent queries. `-inmemoryDataFlushInterval=30s` (default 5s) reduces fsync frequency; an unclean shutdown can lose up to the last 30 seconds of samples. Grafana requests 300m CPU/512Mi, has limits of 2 CPU/1536Mi and `GOMEMLIMIT=512MiB`; its probes allow a slow start, and `plugins.preinstall_disabled` stops it from downloading bundled apps at start. Check the real use with `kubectl top pods -n monitoring` and the node headroom with `kubectl top nodes` before raising retention or adding targets.
 
 ## Troubleshooting
 

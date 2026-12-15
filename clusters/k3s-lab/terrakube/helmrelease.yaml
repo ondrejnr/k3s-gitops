@@ -160,8 +160,8 @@ spec:
               - http://localhost:10000/login
               - http://localhost:10001/login
     # The worker has about 1Gi available and thrashes below about 700Mi, so the data services run on
-    # k3s-cp next to the JVMs. local-path skips the Longhorn engine and its iSCSI data path; the daily
-    # terrakube-backup CronJob is the copy of record.
+    # k3s-cp next to the JVMs on local-path volumes; the daily terrakube-backup CronJob is the copy
+    # of record.
     postgresql:
       primary:
         nodeSelector:

@@ -57,4 +57,3 @@ resources:
   - logging.yaml
   - terrakube-namespace.yaml
   - terrakube.yaml
-  - longhorn
