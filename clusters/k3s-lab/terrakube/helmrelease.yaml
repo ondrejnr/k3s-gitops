@@ -306,7 +306,12 @@ spec:
                       - name: terrakube-api
                         startupProbe:
                           timeoutSeconds: 3
+                        # Under memory pressure the JVM heap is faulted back from swap and GC pauses
+                        # exceed 3 s; three missed 3 s checks restarted the API, and the JVM warm-up
+                        # then cost a full CPU on k3s-cp. Tolerate about 3 minutes before a restart.
                         readinessProbe:
-                          timeoutSeconds: 3
+                          timeoutSeconds: 10
                         livenessProbe:
-                          timeoutSeconds: 3
+                          timeoutSeconds: 10
+                          periodSeconds: 30
+                          failureThreshold: 6
