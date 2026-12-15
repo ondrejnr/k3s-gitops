@@ -77,8 +77,21 @@ server:
       readOnly: true
 worker:
   replicas: 1
-  nodeSelector:
-    kubernetes.io/hostname: k3s-cp
+  # Background tasks only; prefer the worker to spare k3s-cp CPU, fall back to k3s-cp if it is down.
+  affinity:
+    nodeAffinity:
+      preferredDuringSchedulingIgnoredDuringExecution:
+        - weight: 100
+          preference:
+            matchExpressions:
+              - key: kubernetes.io/hostname
+                operator: In
+                values:
+                  - vmware-worker
+  tolerations:
+    - key: k3s-lab/small-node
+      operator: Exists
+      effect: PreferNoSchedule
   deploymentStrategy:
     type: RollingUpdate
     rollingUpdate:

@@ -107,9 +107,21 @@ spec:
 
     vmagent:
       spec:
-        # Next to vmsingle; the small worker keeps only its storage and PostgreSQL standby duties.
-        nodeSelector:
-          kubernetes.io/hostname: k3s-cp
+        # Stateless scraper: prefer the worker to spare k3s-cp CPU, fall back to k3s-cp if it is down.
+        affinity:
+          nodeAffinity:
+            preferredDuringSchedulingIgnoredDuringExecution:
+              - weight: 100
+                preference:
+                  matchExpressions:
+                    - key: kubernetes.io/hostname
+                      operator: In
+                      values:
+                        - vmware-worker
+        tolerations:
+          - key: k3s-lab/small-node
+            operator: Exists
+            effect: PreferNoSchedule
         # 60s halves the scrape work on the API server and kubelets compared with the default 30s.
         scrapeInterval: 60s
         externalLabels:
@@ -124,9 +136,21 @@ spec:
 
     vmalert:
       spec:
-        # Alert evaluation queries vmsingle on the same node.
-        nodeSelector:
-          kubernetes.io/hostname: k3s-cp
+        # Stateless rule evaluator: prefer the worker to spare k3s-cp CPU, fall back to k3s-cp if it is down.
+        affinity:
+          nodeAffinity:
+            preferredDuringSchedulingIgnoredDuringExecution:
+              - weight: 100
+                preference:
+                  matchExpressions:
+                    - key: kubernetes.io/hostname
+                      operator: In
+                      values:
+                        - vmware-worker
+        tolerations:
+          - key: k3s-lab/small-node
+            operator: Exists
+            effect: PreferNoSchedule
         evaluationInterval: 30s
         resources:
           requests:
@@ -140,7 +164,7 @@ spec:
     # and are visible in Grafana (Alerting, Alertmanager data source).
     alertmanager:
       spec:
-        # Receives alerts from vmalert, which runs on the same node.
+        # Stays on k3s-cp with vmsingle and Grafana; vmalert reaches it over the Service.
         nodeSelector:
           kubernetes.io/hostname: k3s-cp
         resources:
