@@ -65,6 +65,13 @@ patches:
         spec:
           affinity:
             nodeAffinity:
+              requiredDuringSchedulingIgnoredDuringExecution:
+                nodeSelectorTerms:
+                - matchExpressions:
+                  - key: kubernetes.io/hostname
+                    operator: In
+                    values:
+                    - vmware-worker
               preferredDuringSchedulingIgnoredDuringExecution:
               - weight: 100
                 preference:
