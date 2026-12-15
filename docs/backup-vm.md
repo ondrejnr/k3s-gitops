@@ -11,7 +11,7 @@ data by mistake or losing the lab PC:
 
 | Data | Protection | Not covered |
 | --- | --- | --- |
-| PostgreSQL `pg-ha-lab` | Two CloudNativePG instances on different nodes with streaming replication; each instance has its own `longhorn-local` volume (one replica, kept on the instance's node) | No point-in-time recovery: a bad write or `DROP` reaches the replica immediately |
+| PostgreSQL `pg-ha-lab` | Two CloudNativePG instances with streaming replication, each on a separate node's `local-path` volume | No continuous archive: a bad write or `DROP` reaches the replica immediately. A volume cannot move to another node. |
 | Gitea | `scripts\Backup-Gitea.ps1`: daily `gitea dump` to `%USERPROFILE%\Documents\K3sLab\backups\gitea\`, seven copies ([gitea.md](gitea.md)) | The copies live on the same PC as the VMs |
 | Other Longhorn volumes | Replicas per storage class (`longhorn`: 2, `longhorn-local`: 1); Longhorn has no backup target | Same as above |
 
@@ -39,15 +39,43 @@ to be archived before it demotes itself.
 cluster is created from scratch; the original recovery from GCS is history. New or rebuilt
 instances clone the primary with `pg_basebackup`.
 
-If you want a copy of the databases before a risky change, take a logical dump from the
-primary to the lab PC:
+### Before storage changes
+
+Take a local backup **before** making changes and test restoring it in an isolated
+PostgreSQL 18 instance. Replication is not a backup. For example, in a shell with
+binary-safe redirection, in a private directory outside the Git checkout:
 
 ```bash
+set -eu
+umask 077
 P=$(kubectl -n postgres-lab get cluster pg-ha-lab -o jsonpath='{.status.currentPrimary}')
-kubectl -n postgres-lab exec "$P" -c postgres -- pg_dumpall -U postgres > pg-ha-lab.sql
+test -n "$P"
+out="pg-ha-lab-$(date -u +%Y%m%dT%H%M%SZ).sql"
+kubectl -n postgres-lab exec "$P" -c postgres -- pg_dumpall -U postgres > "$out.partial"
+test -s "$out.partial"
+mv "$out.partial" "$out"
 ```
 
-The dump contains password hashes; keep it as private as `secrets\`.
+The dump contains password hashes. Keep it private and off the VM. Do not put it
+in Git. Check the actual PV reclaim policy on **both** nodes; `local-path` defaults
+to `Delete`. Set the bound PVs to `Retain` and verify before any migration.
+Retention is a per-PV safeguard and does not transfer to a replacement PV.
+Never remove a primary PVC to trigger failover. Use a planned switchover only
+after verifying replay and keep a working replica throughout the operation.
+
+### Local recovery point, 2026-12-15
+
+The private directory `%USERPROFILE%\Documents\K3sLab\backups\recovery-20261215`
+contains `pg-ha-lab-20261215-145119UTC-verified.tar.gz`, a **cold physical**
+PostgreSQL 18 backup, not a SQL dump. It contains the contents of `PGDATA` at
+the archive root. System identifier `7704401379043328020`, source timeline 136,
+last verified source commit `B/CC044128` at 14:51:19 UTC, end `B/CC044158`.
+After replay and Gitea reindexing, `pg_amcheck` and offline `pg_checksums`
+passed. SHA-256: `4c1436c8a43199fcdaa722f0d52e41e1731e555df608f35f84dc6c27d122811f`.
+Restore only into an empty, isolated directory with PostgreSQL ownership and
+mode `0700`; verify the checksum, system identifier and shutdown state before
+starting it. Never start the archive with the production endpoints or the old
+replication settings in a test environment. This one-time copy is not a schedule.
 
 ## Retired Garage VM (historical build notes)
 

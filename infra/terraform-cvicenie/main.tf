@@ -1,6 +1,6 @@
-# Cvicenie: zivotny cyklus terraform_data zdroja vo vlastnom Terrakube workspace.
+# Cvicenie: zivotny cyklus terraform_data zdroja s vlastnym lokalnym stavom.
 # terraform_data nevytvara ziadny externy objekt - existuje iba v Terraform state.
-# Aplikacie v klastri spravuje Flux; tento adresar spravuje vyhradne Terrakube.
+# Aplikacie v klastri spravuje Flux; toto cvicenie spusta Gitea Actions.
 
 terraform {
   # State lives on the Gitea Actions runner PVC (/data). Terrakube is retired.

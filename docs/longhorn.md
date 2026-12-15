@@ -16,6 +16,13 @@ maximum, to tolerate slow outstanding I/O across the lab's cross-node link.
 This can delay detection of an unresponsive replica; it does not replace
 independent backups or reliable network connectivity.
 
+The engine image DaemonSet runs the Longhorn binary for both probes on each
+node. `engineImagePodLivenessProbePeriod: 17` reduces execs and avoids running
+both probes every five seconds. Readiness still runs every five seconds. With
+three failures required, liveness restart detection can take about 51 seconds
+instead of 15. This does not change the replica I/O timeout. Verify the actual
+DaemonSet probes and `EngineImage` deployment on both nodes after an upgrade.
+
 The two-node setup is a lab test, not production storage. Replicas are not a
 backup: deletion or corruption can affect both copies. Keep independent
 backups for important data. A 1 GiB test volume can use up to about 1 GiB on
@@ -24,19 +31,22 @@ each disk, plus metadata and snapshot overhead.
 ## PostgreSQL replication
 
 CloudNativePG runs two PostgreSQL instances on different nodes, each with its
-own 2 GiB Longhorn volume. Streaming replication is asynchronous: commits do
+own 2 GiB `local-path` volume. Streaming replication is asynchronous: commits do
 not wait for the remote standby. A primary failure can therefore lose writes
-that have not reached the standby. Monitor replication lag. There is no WAL
-archive or base backup any more ([backup-vm.md](backup-vm.md)), so the two
-instances are the only copies of the data.
+that have not reached the standby. Monitor replication lag. There is no continuous
+WAL archive. See [backup-vm.md](backup-vm.md) for the local recovery point and
+checks required before changing storage.
 
-The PostgreSQL volumes use the `longhorn-local` StorageClass: one replica
-next to the pod (`dataLocality: best-effort`). CNPG keeps an asynchronous
-copy on the other node, so a second Longhorn replica would
-add another write over the WAN. With two Longhorn replicas each commit took
-400–600 ms and Gitea queries stalled for 7–30 s. With one local replica, a
-local fsync takes about 2–14 ms. Commits no longer wait for a synchronous
-acknowledgement over the WAN.
+The PostgreSQL volumes no longer use `longhorn-local`. The two PVs restored
+on 2026-12-15 are set to `Retain`; check the actual policy on replacement PVs.
+The Gitea Actions runner also uses a node-local claim. Neither workload's local
+data is replicated by Longhorn.
+
+The runner's immutable StatefulSet claim template was aligned with its existing
+`local-path` claim by orphaning the idle runner pod and letting Helm recreate
+the controller. The PVC and PV were retained. Do not force-replace the claim.
+After recovery, verify the actual classes and PV identities, replication and
+runner state before removing temporary Flux reconciliation guards.
 
 The `vmsingle-vmks` and `storage-loki-0` volumes were also reduced to one
 local replica in place, because losing metrics or log history is acceptable.
@@ -54,9 +64,9 @@ kubectl -n longhorn-system patch volumes.longhorn.io <volume> --type merge \
   -p '{"spec":{"numberOfReplicas":1}}'
 ```
 
-`numberOfReplicas: 2` on the volume restores the second replica. Gitea, Grafana
-and runner volumes keep two replicas, because no application-level copy
-exists for them.
+`numberOfReplicas: 2` on the volume restores the second replica. Gitea shared
+storage and Grafana still use two Longhorn replicas. Do not remove Longhorn
+while those claims, the metrics data or the Loki rollback copy are needed.
 
 ## Pod placement for single-replica volumes
 
@@ -71,9 +81,9 @@ node that holds the replica with a `nodeSelector` (or `nodeAffinity`):
 
 - `vmsingle-vmks`: pinned to `k3s-cp` in its HelmRelease. The retained
   `storage-loki-0` PVC is not attached to a pod; keep it intact for rollback.
-- `pg-ha-lab-1` on `k3s-cp` and `pg-ha-lab-2` on `vmware-worker`: CNPG
-  already spreads the instances and keeps the pod next to its volume; the
-  instance names make the assignment stable.
+- `pg-ha-lab-1` on `k3s-cp` and `pg-ha-lab-2` on `vmware-worker`: required
+  CNPG anti-affinity separates the instances. The `local-path` PV's node
+  affinity, not the instance name, pins each pod to its disk.
 
 When you replace the disk or move a volume to another node, update the pin in
 the same change, otherwise the pod stays `Pending`.

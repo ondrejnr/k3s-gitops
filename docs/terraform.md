@@ -12,7 +12,8 @@ Terraform manages what Flux cannot: objects **outside** the Kubernetes cluster. 
 ## Layout
 
 ```
-infra/terraform/main.tf            # cloud block and Gitea provider
+infra/terraform/main.tf            # local backend and Gitea provider
+infra/terraform-cvicenie/main.tf   # isolated terraform_data exercise
 infra/terraform/cluster.tf         # external Gitea resources, when declared
 infra/terraform/.terraform.lock.hcl # pinned provider versions, committed on purpose
 .gitea/workflows/terraform.yml      # backend-free validation on pull requests
@@ -20,12 +21,17 @@ infra/terraform/.terraform.lock.hcl # pinned provider versions, committed on pur
 
 ## Gitea Actions settings
 
-- Terraform runs in Gitea Actions from `.gitea/workflows/terraform.yml`.
+- Open [Terraform](https://192.168.93.10/terraform) and sign in to Gitea. The old
+  `https://192.168.93.10:30443/` bookmark redirects here on the lab network.
+  This opens Gitea Actions, not the retired Terrakube API or state browser.
 - Pull requests validate both configurations without contacting a backend.
-- The scheduled **Drift detection** job runs `terraform plan` for `lab-gitops`.
-- A manual **Plan and apply** run is available through **Actions → terraform → Run workflow** with `apply = true`.
-- State files are stored on the Gitea Actions runner PVC at `/data/terraform/lab-gitops.tfstate` and `/data/terraform/cvicenie-lifecycle.tfstate`.
-- The runner configuration mounts `/data` into every job container so state persists across runs.
+- Select **Run workflow** on `main`, choose `lab-gitops` or `cvicenie-lifecycle`,
+  and leave `apply` at `false` for a plan. Only set `apply = true` for an
+  intentional change; that run creates a fresh plan and applies it if needed.
+- The runner and DinD share only the `terraform` subdirectory of the runner
+  PVC with Terraform jobs. The local backends use `/data/terraform/lab-gitops.tfstate`
+  and `/data/terraform/cvicenie-lifecycle.tfstate`. The latter is created on
+  first exercise apply. Validation does not request the state mount.
 - The state never touches this repository; [.gitignore](../.gitignore) keeps `.terraform/`, `tfplan` and any local state out of Git.
 
 ## Tokens
@@ -43,8 +49,11 @@ the token in Gitea and update the Actions secret when needed.
 `.gitea/workflows/terraform.yml`:
 
 - Pull requests validate the Gitea and exercise configurations without connecting to a state backend.
-- Daily drift detection runs `terraform plan` for `lab-gitops`.
-- Manual apply: open **Actions → terraform → Run workflow**, set `apply` to `true`, and confirm. The job runs `terraform apply -auto-approve` for `lab-gitops` only.
+- Daily drift detection runs `terraform plan` for `lab-gitops`. Changes fail
+  the scheduled check without applying them. Manual plans report changes
+  without treating exit code 2 as a Terraform error.
+- Both plans and applies stop if the restored `lab-gitops` state is missing.
+  Verify the PVC and DinD mount before retrying; do not create an empty file.
 - State is stored on the runner PVC; keep the runner pod and its `data-runner-gitea-actions-runner-0` PVC intact.
 
 The job downloads the Terraform binary because the runner image does not ship one.

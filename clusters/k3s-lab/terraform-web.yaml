@@ -1,0 +1,147 @@
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: terraform-web
+  namespace: gitea
+spec:
+  redirectRegex:
+    regex: ^https?://[^/]+/terraform(/.*)?(\?.*)?$
+    replacement: https://192.168.93.10/git/ondrej-group/k3s-gitops/actions?workflow=terraform.yml
+    permanent: false
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: terraform-web
+  namespace: gitea
+  annotations:
+    traefik.ingress.kubernetes.io/router.middlewares: gitea-terraform-web@kubernetescrd
+spec:
+  ingressClassName: traefik
+  rules:
+    - http:
+        paths:
+          - path: /terraform
+            pathType: Prefix
+            backend:
+              service:
+                name: gitea-http
+                port:
+                  number: 3000
+---
+# Preserve the former lab UI bookmark without exposing the retired API or registry.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: terraform-bookmark
+  namespace: automation
+spec:
+  replicas: 1
+  revisionHistoryLimit: 2
+  selector:
+    matchLabels:
+      app: terraform-bookmark
+  template:
+    metadata:
+      labels:
+        app: terraform-bookmark
+    spec:
+      automountServiceAccountToken: false
+      nodeSelector:
+        kubernetes.io/hostname: k3s-cp
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 101
+        runAsGroup: 101
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: redirect
+          image: nginx:1.27.5-alpine
+          command: [nginx, -c, /etc/bookmark/nginx.conf, -g, "daemon off;"]
+          ports:
+            - name: https
+              containerPort: 8443
+          readinessProbe:
+            tcpSocket:
+              port: https
+          resources:
+            requests:
+              cpu: 5m
+              memory: 8Mi
+            limits:
+              cpu: 50m
+              memory: 32Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          volumeMounts:
+            - name: config
+              mountPath: /etc/bookmark
+              readOnly: true
+            - name: tls
+              mountPath: /tls
+              readOnly: true
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: config
+          configMap:
+            name: terraform-bookmark
+        - name: tls
+          secret:
+            secretName: lab-tls
+        - name: tmp
+          emptyDir:
+            sizeLimit: 1Mi
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: terraform-bookmark
+  namespace: automation
+data:
+  nginx.conf: |
+    worker_processes 1;
+    pid /tmp/nginx.pid;
+    error_log /dev/stderr warn;
+    events { worker_connections 64; }
+    http {
+      access_log off;
+      client_body_temp_path /tmp/client;
+      proxy_temp_path /tmp/proxy;
+      fastcgi_temp_path /tmp/fastcgi;
+      uwsgi_temp_path /tmp/uwsgi;
+      scgi_temp_path /tmp/scgi;
+      geo $lab {
+        default 0;
+        192.168.93.0/24 1;
+        10.42.0.0/16 1;
+      }
+      server {
+        listen 8443 ssl;
+        ssl_certificate /tls/tls.crt;
+        ssl_certificate_key /tls/tls.key;
+        ssl_protocols TLSv1.2 TLSv1.3;
+        if ($lab = 0) { return 403; }
+        return 303 https://192.168.93.10/terraform;
+      }
+    }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: terraform-bookmark
+  namespace: automation
+spec:
+  type: NodePort
+  externalTrafficPolicy: Local
+  selector:
+    app: terraform-bookmark
+  ports:
+    - name: https
+      port: 8443
+      targetPort: https
+      nodePort: 30443
