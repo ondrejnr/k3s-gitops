@@ -3,12 +3,9 @@
 # Aplikacie v klastri spravuje Flux; tento adresar spravuje vyhradne Terrakube.
 
 terraform {
-  cloud {
-    hostname     = "192.168.93.10:30444"
-    organization = "testnr"
-    workspaces {
-      name = "cvicenie-lifecycle"
-    }
+  # State lives on the Gitea Actions runner PVC (/data). Terrakube is retired.
+  backend "local" {
+    path = "/data/terraform/cvicenie-lifecycle.tfstate"
   }
 }
 

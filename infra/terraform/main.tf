@@ -3,12 +3,9 @@
 # State je v Terrakube, nie v repozitari.
 
 terraform {
-  cloud {
-    hostname     = "192.168.93.10:30444"
-    organization = "testnr"
-    workspaces {
-      name = "lab-gitops"
-    }
+  # State lives on the Gitea Actions runner PVC (/data). Terrakube is retired.
+  backend "local" {
+    path = "/data/terraform/lab-gitops.tfstate"
   }
 
   required_providers {

@@ -7,7 +7,7 @@ Terraform manages what Flux cannot: objects **outside** the Kubernetes cluster. 
 | Applications, HelmReleases and CRs in the cluster | Flux, from `clusters/` |
 | Gitea repositories and their settings | Terraform, from `infra/terraform/` |
 | Host settings (sysctl, systemd, SELinux) | cloud-init and the scripts in `scripts/` |
-| Terraform state | Terrakube, organization `testnr` |
+| Terraform state | Local backend on the Gitea Actions runner PVC (`/data/terraform/*.tfstate`) |
 
 ## Layout
 
@@ -18,49 +18,34 @@ infra/terraform/.terraform.lock.hcl # pinned provider versions, committed on pur
 .gitea/workflows/terraform.yml      # backend-free validation on pull requests
 ```
 
-## Terrakube settings
+## Gitea Actions settings
 
-- The single Terrakube UI is at `https://192.168.93.10:30443`, with the API at `192.168.93.10:30444` and Authentik sign-in.
-- Organization `testnr` has separate workspaces `lab-gitops` (Gitea) and `lab-ucenie` (learning exercise). Sharing a state between configurations would cause each to plan destruction of the other's resources.
-- `lab-gitops` runs remotely from the `main` branch. Both workspaces use the shared Terrakube executor.
-- The former `lab-gcp-iam` workspace managed the IAM membership of the GCS backup bucket. GCP was retired on 2026-12-14 and `infra/terraform-gcp` was removed; delete the workspace in Terrakube once Terrakube runs again ([terrakube.md](terrakube.md)).
-- The Gitea state was reconstructed from live resources, not recovered from HCP; its state lineage differs from the reconstruction files. Review each plan before applying, and do not operate the old HCP workspaces in parallel.
+- Terraform runs in Gitea Actions from `.gitea/workflows/terraform.yml`.
+- Pull requests validate both configurations without contacting a backend.
+- The scheduled **Drift detection** job runs `terraform plan` for `lab-gitops`.
+- A manual **Plan and apply** run is available through **Actions → terraform → Run workflow** with `apply = true`.
+- State files are stored on the Gitea Actions runner PVC at `/data/terraform/lab-gitops.tfstate` and `/data/terraform/cvicenie-lifecycle.tfstate`.
+- The runner configuration mounts `/data` into every job container so state persists across runs.
 - The state never touches this repository; [.gitignore](../.gitignore) keeps `.terraform/`, `tfplan` and any local state out of Git.
 
 ## Tokens
 
 | Credential | Purpose |
 | --- | --- |
-| Terrakube CLI token | Authenticates Terraform CLI to the Terrakube API |
-| `terrakube-source` | Read-only access to the private GitOps source repository |
-| `TF_VAR_gitea_token` | Sensitive workspace variable for `lab-gitops`, used for any Gitea repositories declared in Terraform |
+| `GITEA_TOKEN` | Gitea Actions secret used as `TF_VAR_gitea_token` for the Gitea provider |
 
-The source connection uses HTTPS with Gitea's token-as-user authentication,
-through Terrakube's GitHub OAuth-compatible VCS mode; it is not a GitHub
-connection. It does not configure Gitea webhooks. The source and provider bots
-are separate, restricted accounts. They cannot create new organization
-repositories, so new resources require separately provisioning access.
-
-Terrakube masks sensitive variables in its API and UI, but stores workspace and
-VCS credentials in its database. Treat the database and its backups as
-credential-bearing data, restrict access, and rotate the bot tokens.
-The old HCP Actions token is no longer used.
+The provider bot is a restricted Gitea account. It cannot create new organization
+repositories, so new resources require separately provisioning access. Rotate
+the token in Gitea and update the Actions secret when needed.
 
 ## The workflow
 
 `.gitea/workflows/terraform.yml`:
 
 - Pull requests validate the Gitea and exercise configurations without connecting to a state backend.
-- The previous HCP plan and manual apply are disabled.
-- Open `lab-gitops` in Terrakube and select **Run now**. Choose
-  **Plan** for a review-only run, or the default **Plan and apply (approval)**
-  to plan, approve as `labops-sso-admins`, and apply. A no-change plan skips
-  the approval and apply steps. Apply is restricted to `main`. Review the
-  plan before approving; the workspace permission setting alone does not add
-  an approval step to a template.
-- The built-in **Plan and apply** and **Destroy** templates also require
-  approval; destroy first creates a destroy plan. Templates are shared by the
-  `testnr` organization, and organization administrators can edit them.
+- Daily drift detection runs `terraform plan` for `lab-gitops`.
+- Manual apply: open **Actions → terraform → Run workflow**, set `apply` to `true`, and confirm. The job runs `terraform apply -auto-approve` for `lab-gitops` only.
+- State is stored on the runner PVC; keep the runner pod and its `data-runner-gitea-actions-runner-0` PVC intact.
 
 The job downloads the Terraform binary because the runner image does not ship one.
 
@@ -71,8 +56,7 @@ No Gitea repositories are currently managed by Terraform. The test repositories 
 ## Gotchas
 
 - The Gitea provider verifies TLS. Local operators must trust the lab CA in
-  their system trust store; the Terrakube executor includes it in its trust
-  bundle.
-- One workspace per module. Sharing a workspace makes one module plan the destruction of the other module's objects.
+  their system trust store; the Actions jobs trust the lab CA through the runner configuration.
+- One state file per module. Sharing a state file makes one module plan the destruction of the other module's objects.
 - Terraform must not manage anything that Flux reconciles from `clusters/`. Add new external objects to `infra/terraform/main.tf` instead of a Kustomization.
 - `gitea_org` and `gitea_team` **do not work with Gitea 28** and provider v0.16.0: the provider reads an organization through `/organizations/{id}` and `/admin/orgs/{name}`, and Gitea 28 answers both with 404, so `terraform plan` reports `gitea_org.lab has been deleted` and wants to create a duplicate. `gitea_team` additionally shows a permanent diff on `permission` (`"none" -> "write"`) because Gitea reports the unit map instead of the old field. Repositories are unaffected. Create organizations and teams in the Gitea UI until the provider catches up.
