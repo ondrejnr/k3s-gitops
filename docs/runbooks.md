@@ -86,6 +86,26 @@ not proof of pagefile thrashing. SYS Load is `100 * node_load1 / vCPUs`,
 not CPU utilization. Compare the running and blocked queues, CPU idle
 time and I/O wait before changing the allocation again.
 
+### Flux reconciliation bursts
+
+On this single-server cluster several reconciliations overlapped while
+Longhorn's global manager timed out renewing its leader lease. The root
+Flux Kustomization [patch](../clusters/k3s-lab/flux-system/kustomization.yaml)
+limits `kustomize-controller` to two reconciliations and one server-side
+apply at a time per reconciliation. A 25% jitter spreads periodic checks
+(7.5-12.5 minutes for a 10-minute interval). This can increase queueing on
+large changes; Git revision events still trigger reconciliation.
+
+Check the **running** Deployment arguments after the root reconciles, not
+just the generated bootstrap manifest. Check the controller's `Starting
+workers` and `Reconciliation finished` logs, `flux get all -A
+--status-selector ready=false` and the Longhorn global manager restart count.
+The live `spec.patches` was initially set separately from `main`. When
+rolling back, remove only this controller patch from the root Kustomization
+as well as from Git; do not suspend the other reconcilers.
+
+### Server vCPU configuration
+
 On 2026-12-13 a reversible guest CPU-hotplug test reduced active CPUs from six
 to four. API handler timeouts fell from 72 to 3 per 90 seconds and guest load
 fell to about 7. The guest now boots with `maxcpus=4`, leaving scheduling
