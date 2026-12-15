@@ -4,6 +4,6 @@ resources:
   - helmrelease.yaml
   - helmrelease-runner.yaml
   - ingress.yaml
-  - gitea-longhorn-pvc.yaml
+  - gitea-local-path-pvc.yaml
   - gitea-runner-local-path-pvc.yaml
   - dind-cleanup-cronjob.yaml

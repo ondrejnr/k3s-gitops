@@ -48,25 +48,24 @@ the controller. The PVC and PV were retained. Do not force-replace the claim.
 After recovery, verify the actual classes and PV identities, replication and
 runner state before removing temporary Flux reconciliation guards.
 
-The `vmsingle-vmks` and `storage-loki-0` volumes were also reduced to one
-local replica in place, because losing metrics or log history is acceptable.
-The active VMSingle chart still requests the `longhorn` class; the removed Loki
-release left its `storage-loki-0` claim retained on Longhorn for rollback.
-Changing the class of an existing PVC is not possible. If a volume is recreated,
-it gets two replicas again. Before reducing the replica count, verify that the
-engine is attached to `k3s-cp`, a healthy local replica exists, and all replicas
-are `RW`. With `dataLocality: best-effort`, Longhorn prefers retaining the local
-replica. After the change, verify that the remaining replica is healthy and
-local; do not delete replicas blindly:
+## Local-path migration (2026-12-15)
 
-```sh
-kubectl -n longhorn-system patch volumes.longhorn.io <volume> --type merge \
-  -p '{"spec":{"numberOfReplicas":1}}'
-```
+Every Longhorn engine ran on `k3s-cp`, so the volumes added iSCSI, replica
+traffic and instance-manager CPU to the busiest node without real redundancy
+(both VMs share one laptop disk). Gitea (`gitea-shared-storage-local`),
+Grafana (`vmks-grafana-local`) and VMSingle (`vmsingle-vmks`, recreated with
+the same name and owner reference) now use `local-path` volumes on `k3s-cp`.
+The data was copied while each workload was scaled to zero: Gitea 4491 files,
+Grafana 700 files, VMSingle 1.1 GB (VictoriaMetrics reopened all 445 million
+rows). For VMSingle the VictoriaMetrics operator was scaled to zero during the
+copy so it would not recreate the claim.
 
-`numberOfReplicas: 2` on the volume restores the second replica. Gitea shared
-storage and Grafana still use two Longhorn replicas. Do not remove Longhorn
-while those claims, the metrics data or the Loki rollback copy are needed.
+The old Longhorn PVs are `Retain`: `pvc-0d7482fe-?` (Gitea), `pvc-ac0bd969-?`
+(Grafana), `pvc-32beb85d-?` (VMSingle) stay `Released` as rollback copies,
+next to the retained `storage-loki-0` (`pvc-c50a2950-?`). No pod attaches a
+Longhorn volume any more. Before removing Longhorn, confirm the new volumes are
+healthy and decide whether the rollback copies are still needed; uninstalling
+Longhorn deletes them.
 
 ## Pod placement for single-replica volumes
 
@@ -79,8 +78,9 @@ recovery by 16 minutes.
 Since a pod template cannot influence replica placement, keep the pod on the
 node that holds the replica with a `nodeSelector` (or `nodeAffinity`):
 
-- `vmsingle-vmks`: pinned to `k3s-cp` in its HelmRelease. The retained
-  `storage-loki-0` PVC is not attached to a pod; keep it intact for rollback.
+- `vmsingle-vmks`: pinned to `k3s-cp` in its HelmRelease; its `local-path`
+  PV is bound to that node. The retained `storage-loki-0` PVC is not attached
+  to a pod; keep it intact for rollback.
 - `pg-ha-lab-1` on `k3s-cp` and `pg-ha-lab-2` on `vmware-worker`: required
   CNPG anti-affinity separates the instances. The `local-path` PV's node
   affinity, not the instance name, pins each pod to its disk.
