@@ -38,6 +38,28 @@ data:
           proxy_set_header X-Forwarded-Proto https;
           proxy_pass http://terrakube-dex:5556;
         }
+        # The UI checks completed logs with HEAD, but the API CORS allowlist omits HEAD.
+        # Handle its preflight here and read the object with GET upstream; nginx still
+        # suppresses the response body for the original HEAD request.
+        set $terrakube_cors_origin "";
+        if ($http_origin = "https://192.168.93.10:30443") {
+          set $terrakube_cors_origin $http_origin;
+        }
+        location /tfoutput/ {
+          if ($request_method = OPTIONS) {
+            add_header Access-Control-Allow-Origin $terrakube_cors_origin always;
+            add_header Access-Control-Allow-Methods "GET, HEAD, OPTIONS" always;
+            add_header Access-Control-Allow-Headers "Authorization, Content-Type" always;
+            add_header Access-Control-Allow-Credentials "true" always;
+            add_header Access-Control-Expose-Headers "X-Terrakube-Output-Incomplete" always;
+            add_header Access-Control-Max-Age 600 always;
+            return 204;
+          }
+          proxy_method GET;
+          proxy_set_header Host $http_host;
+          proxy_set_header X-Forwarded-Proto https;
+          proxy_pass http://terrakube-api-service:8080;
+        }
         location / {
           proxy_set_header Host $http_host;
           proxy_set_header X-Forwarded-Proto https;
@@ -59,7 +81,7 @@ spec:
   template:
     metadata:
       annotations:
-        terrakube.k3s-lab.local/proxy-config-version: "4"
+        terrakube.k3s-lab.local/proxy-config-version: "5"
       labels:
         app: terrakube-proxy
     spec:
