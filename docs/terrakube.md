@@ -8,7 +8,7 @@ each), which the two local VMware nodes (see [runbooks.md](runbooks.md#nodes))
 could not spare. The images are Paketo buildpacks, whose memory calculator sizes
 the heap from the container limit with 250 thread stacks and a 240M code cache,
 so each JVM grew to its limit. `clusters/k3s-lab/terrakube/helmrelease.yaml` now
-sets `JAVA_TOOL_OPTIONS` with a fixed heap (`-Xmx512m` API, `-Xmx256m` executor),
+sets `JAVA_TOOL_OPTIONS` with a fixed 512m heap for both API and executor,
 a smaller code cache, the serial GC and C1 only, and
 `BPL_JVM_THREAD_COUNT`. The buildpack also attached the OpenTelemetry agent even
 though `otel.enabled` is false; it instrumented every class at startup (load
@@ -16,7 +16,9 @@ about 25 on `k3s-cp`) and the API ran out of a 384m heap before it listened, so
 `BPL_OPENTELEMETRY_ENABLED` and `OTEL_JAVAAGENT_ENABLED` are `false`. The calculator adds the remaining regions and refuses to
 start the JVM if the total exceeds the limit (`insufficient memory`), so raise
 the limit or lower the thread count together with the heap. A Terraform run in
-the executor needs memory on top of its JVM. The private module registry (a third
+the executor needs memory on top of its JVM. The former 256m executor heap
+crashed with `OutOfMemoryError` while restoring the Terraform binary before a
+plan, leaving the job running without a log; 512m completed the same plan. The private module registry (a third
 JVM, about 250 MiB) is disabled because no lab workspace uses it; set
 `registry.enabled: true` and add port 8445/30445 back to `proxy.yaml` to restore
 it. Everything runs on `k3s-cp`, about 1.3 GiB in total: the worker has about
@@ -37,6 +39,11 @@ the former entry for the GCP node's WireGuard address `10.77.0.1` was removed
 with the tunnel. Update the proxy allowlist if the node network changes.
 The proxy mounts its configuration using `subPath`; increment its
 `proxy-config-version` pod annotation whenever that configuration changes.
+For completed-run logs, the UI makes a CORS `HEAD` request before downloading
+the Console output. Terrakube API 2.34.3 omits `HEAD` from its hard-coded CORS
+methods, so the proxy answers `/tfoutput/` preflights and translates `HEAD` to
+`GET` upstream (the client response remains bodyless). Without this workaround
+Structured output works but Console reports that it cannot load the step log.
 
 Open the **Terraform** tile in Authentik and sign in with the existing lab SSO
 account. Authentik limits the application to `labops-sso-admins`; Dex passes
