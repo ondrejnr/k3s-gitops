@@ -69,8 +69,9 @@ spec:
           cpu: "1"
           memory: 1Gi
     executor:
+      # Keep the stateless JVM and Terraform processes off the memory-constrained control plane.
       nodeSelector:
-        kubernetes.io/hostname: k3s-cp
+        kubernetes.io/hostname: vmware-worker
       # The limit also covers the Terraform and provider processes of a run. A 256m heap
       # crashed with OutOfMemoryError while restoring the Terraform binary before a plan.
       env:

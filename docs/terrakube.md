@@ -21,9 +21,11 @@ crashed with `OutOfMemoryError` while restoring the Terraform binary before a
 plan, leaving the job running without a log; 512m completed the same plan. The private module registry (a third
 JVM, about 250 MiB) is disabled because no lab workspace uses it; set
 `registry.enabled: true` and add port 8445/30445 back to `proxy.yaml` to restore
-it. Everything runs on `k3s-cp`, about 1.3 GiB in total: the worker has about
-1 GiB available and thrashes below about 700 MiB. Check `free -m` on both nodes
-after changes.
+it. The API and data services run on `k3s-cp`; the stateless executor runs on
+`vmware-worker` to keep its roughly 550 MiB working set and Terraform CPU out of
+the memory-constrained control plane. The worker has about 1.3 GiB available
+before the executor starts and thrashes below about 700 MiB, so do not colocate
+the API or data services there. Check `free -m` on both nodes after changes.
 
 ## Overview
 Terrakube provides a separate Terraform UI at `https://192.168.93.10:30443`.
