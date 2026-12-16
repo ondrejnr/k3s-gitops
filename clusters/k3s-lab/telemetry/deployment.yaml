@@ -22,7 +22,7 @@ spec:
     spec:
       automountServiceAccountToken: false
       nodeSelector:
-        kubernetes.io/hostname: vmware-worker
+        kubernetes.io/hostname: cloud-worker
       imagePullSecrets:
         - name: gitea-registry
       securityContext:
@@ -137,7 +137,7 @@ spec:
     spec:
       automountServiceAccountToken: false
       nodeSelector:
-        kubernetes.io/hostname: vmware-worker
+        kubernetes.io/hostname: cloud-worker
       imagePullSecrets:
         - name: gitea-registry
       securityContext:
@@ -216,7 +216,7 @@ spec:
     spec:
       automountServiceAccountToken: false
       nodeSelector:
-        kubernetes.io/hostname: vmware-worker
+        kubernetes.io/hostname: cloud-worker
       imagePullSecrets:
         - name: gitea-registry
       securityContext:

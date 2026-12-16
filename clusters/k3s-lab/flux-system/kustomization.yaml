@@ -65,13 +65,7 @@ patches:
         spec:
           affinity:
             nodeAffinity:
-              requiredDuringSchedulingIgnoredDuringExecution:
-                nodeSelectorTerms:
-                - matchExpressions:
-                  - key: kubernetes.io/hostname
-                    operator: In
-                    values:
-                    - vmware-worker
+              # Allow Flux to recover on the control plane if the tunnel is down.
               preferredDuringSchedulingIgnoredDuringExecution:
               - weight: 100
                 preference:
@@ -79,7 +73,7 @@ patches:
                   - key: kubernetes.io/hostname
                     operator: In
                     values:
-                    - k3s-cp
+                    - cloud-worker
   target:
     group: apps
     version: v1

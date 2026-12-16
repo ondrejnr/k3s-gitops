@@ -1,6 +1,39 @@
 # K3s network recovery
 
-## Current layout (since 2026-12-14)
+## Cloud worker cutover
+
+Do not merge the placement change until `cloud-worker` is Ready and schedulable.
+Keep `vmware-worker` available for rollback. Do not run the old LAN recovery
+playbook during the migration, including from an older Semaphore checkout.
+
+1. Verify the SSH host fingerprint against the provider console. Test separate
+   Windows and `k3s-cp` keys, rotate the bootstrap password and restrict SSH.
+   Block unsolicited public traffic on both IP families before joining K3s,
+   including forwarded traffic to NodePorts, ServiceLB and host ports. Allow
+   the WireGuard endpoint and management access only. Do not expose the API,
+   kubelet, VXLAN or node-exporter to the Internet.
+2. Use `wg-cloud` for the private link. Keep the API and registry reachable
+   as `192.168.93.10` through it. Check routes between **all three nodes**
+   during overlap, including the return path to the old agent. Verify the
+   Flannel endpoints, matching effective pod MTUs and full-size DF pings both
+   ways. Order the agent after WireGuard at boot. Match the server K3s
+   version, use a private node IP and configure the Gitea registry CA.
+3. Check cross-node DNS, API access, a private telemetry image pull and
+   Terrakube API access from a test pod on the worker. Check the source IP
+   observed by the proxy before changing its allowlist. Pause telemetry
+   producers and check Redis `XINFO GROUPS telemetry:raw` (pending and lag
+   zero) before rolling the ephemeral Redis pod. Wait for active plans to finish.
+4. Rebuild the local-path CNPG standby from the primary, not by editing PV
+   affinity. Use a temporary third instance on the new node and verify
+   streaming and replay lag before retiring the old standby with CNPG.
+   Keep `pg-ha-lab-1` primary and restore the desired two instances. Coordinate
+   temporary scaling with the `postgres-lab` Flux Kustomization.
+5. Check actual placements, Flux readiness, both DNS replicas, telemetry
+   writes, monitoring and a Terrakube plan with readable logs. Drain the old
+   node respecting PDBs only when no PV depends on it. Recheck after stopping
+   its agent and before deleting the Node and its VMware guest.
+
+## VMware-only layout (2026-12-14)
 
 Both nodes are VMware VMs on the same LAN (`k3s-cp` 192.168.93.10,
 `vmware-worker` 192.168.93.20). Flannel VXLAN runs directly over `ens160`
@@ -34,8 +67,7 @@ change keep MTU 1330 until they are recreated, which is safe.
   after checking that the link points at the disk currently mounted on
   `/var/lib/longhorn`;
 - disables `wg-quick@wg0` and stops it unless the running Flannel still uses
-  it (then it disappears at the next boot together with the K3s restart), and
-  removes `/etc/wireguard` once Flannel no longer uses `wg0`;
+  it, then removes only the retired `wg0.conf` once Flannel no longer uses `wg0`;
 - does not restart K3s. A Flannel interface change takes effect when K3s
   restarts; on `k3s-cp` that is a short API outage while pods keep running
   (`KillMode=process`).

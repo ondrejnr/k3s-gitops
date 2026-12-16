@@ -1,6 +1,6 @@
 # k3s-gitops
 
-GitOps configuration for a three-node K3s lab on VMware Workstation. Flux CD applies everything under `clusters/k3s-lab` from this repository.
+GitOps configuration for a K3s lab with a VMware control plane and a [private cloud worker link](docs/k3s-network-recovery.md). Flux CD applies everything under `clusters/k3s-lab` from this repository.
 
 - Source of truth: Gitea in the cluster, `https://192.168.93.10/git/ondrej-group/k3s-gitops`. Changes to `main` go through pull requests with the required `manifests` check.
 - CI: Gitea Actions (`.gitea/workflows/`) builds the images and pushes them to the Gitea registry (`192.168.93.10/ondrej-group/<image>`). Flux image automation updates the pins through auto-merged pull requests.

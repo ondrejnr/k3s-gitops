@@ -7,6 +7,18 @@
     # VMware attaches the Longhorn disk as the second namespace (nvme0:1).
     longhorn_data_device: /dev/disk/by-id/nvme-VMware_Virtual_NVMe_Disk_VMware_NVME_0000_2
   tasks:
+    - name: Check for the cloud worker tunnel before changing Flannel
+      ansible.builtin.stat:
+        path: /etc/wireguard/wg-cloud.conf
+      register: cloud_tunnel
+
+    - name: Refuse LAN-only recovery on either end of the cloud tunnel
+      ansible.builtin.assert:
+        that:
+          - not cloud_tunnel.stat.exists
+          - "'wg-cloud' not in ansible_facts.interfaces"
+        fail_msg: This recovery playbook is only for the VMware LAN without a cloud worker.
+
     - name: Gather systemd services
       ansible.builtin.service_facts:
 
@@ -120,9 +132,9 @@
         state: "{{ 'started' if 'dev wg0' in flannel_link.stdout else 'stopped' }}"
       when: "'wg-quick@wg0.service' in ansible_facts.services"
 
-    - name: Remove the retired WireGuard configuration and keys
+    - name: Remove only the retired GCP tunnel configuration
       ansible.builtin.file:
-        path: /etc/wireguard
+        path: /etc/wireguard/wg0.conf
         state: absent
       when: "'dev wg0' not in flannel_link.stdout"
 
