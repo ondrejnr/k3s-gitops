@@ -71,7 +71,8 @@ spec:
     executor:
       nodeSelector:
         kubernetes.io/hostname: k3s-cp
-      # The limit also covers the Terraform and provider processes of a run.
+      # The limit also covers the Terraform and provider processes of a run. A 256m heap
+      # crashed with OutOfMemoryError while restoring the Terraform binary before a plan.
       env:
         - name: BPL_JVM_THREAD_COUNT
           value: "40"
@@ -80,11 +81,11 @@ spec:
         - name: OTEL_JAVAAGENT_ENABLED
           value: "false"
         - name: JAVA_TOOL_OPTIONS
-          value: -Xmx256m -Xss512k -XX:ReservedCodeCacheSize=48m -XX:+UseSerialGC -XX:TieredStopAtLevel=1
+          value: -Xmx512m -Xss512k -XX:ReservedCodeCacheSize=64m -XX:+UseSerialGC -XX:TieredStopAtLevel=1
       resources:
         requests:
           cpu: 50m
-          memory: 256Mi
+          memory: 384Mi
         limits:
           cpu: "1"
           memory: 1Gi
