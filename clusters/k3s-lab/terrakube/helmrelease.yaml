@@ -72,8 +72,8 @@ spec:
       # Keep the stateless JVM and Terraform processes off the memory-constrained control plane.
       nodeSelector:
         kubernetes.io/hostname: vmware-worker
-      # The limit also covers the Terraform and provider processes of a run. A 256m heap
-      # crashed with OutOfMemoryError while restoring the Terraform binary before a plan.
+      # The limit also covers the Terraform and provider processes of a run. Restoring
+      # a Terraform binary from MinIO into a fresh executor needs more heap than a cached run.
       env:
         - name: BPL_JVM_THREAD_COUNT
           value: "40"
@@ -82,14 +82,14 @@ spec:
         - name: OTEL_JAVAAGENT_ENABLED
           value: "false"
         - name: JAVA_TOOL_OPTIONS
-          value: -Xmx512m -Xss512k -XX:ReservedCodeCacheSize=64m -XX:+UseSerialGC -XX:TieredStopAtLevel=1
+          value: -Xmx768m -Xss512k -XX:ReservedCodeCacheSize=64m -XX:+UseSerialGC -XX:TieredStopAtLevel=1
       resources:
         requests:
           cpu: 50m
-          memory: 384Mi
+          memory: 512Mi
         limits:
           cpu: "1"
-          memory: 1Gi
+          memory: 1536Mi
     # The private module registry is not used by the lab workspaces; a third JVM would cost about
     # 250Mi on k3s-cp. Set enabled: true and restore port 8445/30445 in proxy.yaml to bring it back.
     registry:
