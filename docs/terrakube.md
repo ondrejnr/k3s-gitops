@@ -24,23 +24,26 @@ container limit so cold runs have room for the restore, JVM and Terraform. The p
 JVM, about 250 MiB) is disabled because no lab workspace uses it; set
 `registry.enabled: true` and add port 8445/30445 back to `proxy.yaml` to restore
 it. The API and data services run on `k3s-cp`; the stateless executor runs on
-`vmware-worker` to keep its roughly 550 MiB working set and Terraform CPU out of
-the memory-constrained control plane. The worker has about 1.3 GiB available
-before the executor starts and thrashes below about 700 MiB, so do not colocate
-the API or data services there. Check `free -m` on both nodes after changes.
+`cloud-worker` to keep the JVM and Terraform CPU off the control plane. Verify
+a cold plan, including the MinIO restore and log access, after moving it.
 
 ## Overview
 Terrakube provides a separate Terraform UI at `https://192.168.93.10:30443`.
 Its API (and Dex under `/dex`) uses port 30444; `https://192.168.93.10/terraform`
 redirects to the UI. The workstation must trust the
 existing K3s Lab Local Root CA. The HTTPS proxy runs on `k3s-cp` and restricts
-access to the lab LAN and cluster pod network. All Terrakube pods run on
-`k3s-cp`: UI, Dex, API, executor, PostgreSQL, MinIO and Valkey. PostgreSQL and
+access to the lab LAN and cluster pod network. The UI, Dex, API, PostgreSQL,
+MinIO and Valkey run on `k3s-cp`. PostgreSQL and
 MinIO use `local-path` volumes on that node (until 2026-12-15 they used
 single-replica `longhorn-local` volumes on `vmware-worker`). The proxy
-allows the lab LAN (`192.168.93.0/24`) and the pod network (`10.42.0.0/16`);
-the former entry for the GCP node's WireGuard address `10.77.0.1` was removed
-with the tunnel. Update the proxy allowlist if the node network changes.
+allows the lab LAN (`192.168.93.0/24`), the pod network (`10.42.0.0/16`) and
+the `wg-cloud` tunnel (`10.88.0.0/24`). The executor calls the API through the
+NodePort `https://192.168.93.10:30444`; the Service uses
+`externalTrafficPolicy: Local`, so requests from pods on `cloud-worker` arrive
+with that node's tunnel address `10.88.0.2` and were rejected with 403 before
+the tunnel entry was added. The former entry for the GCP node's WireGuard
+address `10.77.0.1` was removed with that tunnel. Update the proxy allowlist if
+the node network changes.
 The proxy mounts its configuration using `subPath`; increment its
 `proxy-config-version` pod annotation whenever that configuration changes.
 For completed-run logs, the UI makes a CORS `HEAD` request before downloading

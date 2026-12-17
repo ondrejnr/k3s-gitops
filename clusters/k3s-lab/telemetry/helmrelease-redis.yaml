@@ -27,7 +27,7 @@ spec:
       enabled: false
     master:
       nodeSelector:
-        kubernetes.io/hostname: vmware-worker
+        kubernetes.io/hostname: cloud-worker
       livenessProbe:
         periodSeconds: 15
         failureThreshold: 2

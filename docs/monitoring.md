@@ -15,9 +15,9 @@ Metrics, dashboards and alerts for the lab run in the `monitoring` namespace. Fl
 | Component | Role | Placement |
 | --- | --- | --- |
 | VictoriaMetrics operator | Turns the `VM*` custom resources into deployments and scrape configuration | Pinned to `k3s-cp` |
-| vmagent | Scrapes all targets every 60 s and adds the label `cluster="k3s-lab"` | Prefers `vmware-worker`, falls back to `k3s-cp` |
+| vmagent | Scrapes all targets every 60 s and adds the label `cluster="k3s-lab"` | Prefers `cloud-worker`, falls back to `k3s-cp` |
 | vmsingle | Time series database, 3 days retention, 5Gi `local-path` volume | Pinned to `k3s-cp` |
-| vmalert | Evaluates the alert and recording rules every 30 s | Prefers `vmware-worker`, falls back to `k3s-cp` |
+| vmalert | Evaluates the alert and recording rules every 60 s | Prefers `cloud-worker`, falls back to `k3s-cp` |
 | Alertmanager | Groups and routes alerts | Pinned to `k3s-cp` |
 | Grafana | Dashboards, Explore, alert view; 1Gi `local-path` volume | `k3s-cp` |
 | kube-state-metrics | Kubernetes object state (pods, deployments, PVCs) | Pinned to `k3s-cp` |
@@ -25,7 +25,7 @@ Metrics, dashboards and alerts for the lab run in the `monitoring` namespace. Fl
 
 Logs are collected separately: see [logging.md](logging.md).
 
-The whole stack except node-exporter runs on `k3s-cp`. The 3 GB
+The storage components stay on `k3s-cp`. The 3 GB
 `vmware-worker` thrashed with the collecting side on it, and kube-state-metrics
 failed its `/livez` probe (which calls the API server) in a loop; see
 [runbooks.md](runbooks.md), Nodes. Until 2026-12 the collecting side ran on
