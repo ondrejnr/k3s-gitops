@@ -32,8 +32,10 @@ Terrakube provides a separate Terraform UI at `https://192.168.93.10:30443`.
 Its API (and Dex under `/dex`) uses port 30444; `https://192.168.93.10/terraform`
 redirects to the UI. The workstation must trust the
 existing K3s Lab Local Root CA. The HTTPS proxy runs on `k3s-cp` and restricts
-access to the lab LAN and cluster pod network. The UI, Dex, API, PostgreSQL,
-MinIO and Valkey run on `k3s-cp`. PostgreSQL and
+access to the lab LAN and cluster pod network. The API and executor run on
+`cloud-worker`; the UI, Dex, PostgreSQL, MinIO, Valkey and proxy stay on
+`k3s-cp`. The API is stateless and connects to the database over the
+WireGuard-backed cluster network. PostgreSQL and
 MinIO use `local-path` volumes on that node (until 2026-12-15 they used
 single-replica `longhorn-local` volumes on `vmware-worker`). The proxy
 allows the lab LAN (`192.168.93.0/24`), the pod network (`10.42.0.0/16`) and
@@ -66,7 +68,8 @@ The API startup probe allows ten minutes for initial database migrations.
 Tightening it can restart the API before migration completes. The liveness
 probe tolerates about three minutes (10 s timeout, every 30 s, six failures):
 with 3 s and three failures, GC pauses while the heap was faulted back from swap
-restarted the API, and each JVM warm-up then took a full CPU on `k3s-cp`.
+restarted the API while it still ran on `k3s-cp`, and each JVM warm-up then
+took a full CPU there.
 The API's `TerrakubeHostname` includes port 30444 so it generates reachable
 state-upload and configuration-upload URLs; the chart's domain alone omits it.
 Increment the API's `state-hostname-version` pod annotation when changing that
