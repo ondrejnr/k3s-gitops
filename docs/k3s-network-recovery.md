@@ -2,9 +2,13 @@
 
 ## Cloud worker cutover
 
-Do not merge the placement change until `cloud-worker` is Ready and schedulable.
-Keep `vmware-worker` available for rollback. Do not run the old LAN recovery
-playbook during the migration, including from an older Semaphore checkout.
+Completed on 2026-12-17 (PR #168); `vmware-worker` and its VMware guest are
+deleted. Keep the checklist for a future replacement of the VPS.
+
+Do not merge the placement change until the new worker is Ready and
+schedulable. Keep the old worker available for rollback. Do not run the old
+LAN recovery playbook during the migration, including from an older Semaphore
+checkout.
 
 1. Verify the SSH host fingerprint against the provider console. Test separate
    Windows and `k3s-cp` keys, rotate the bootstrap password and restrict SSH.
@@ -24,14 +28,29 @@ playbook during the migration, including from an older Semaphore checkout.
    producers and check Redis `XINFO GROUPS telemetry:raw` (pending and lag
    zero) before rolling the ephemeral Redis pod. Wait for active plans to finish.
 4. Rebuild the local-path CNPG standby from the primary, not by editing PV
-   affinity. Use a temporary third instance on the new node and verify
-   streaming and replay lag before retiring the old standby with CNPG.
-   Keep `pg-ha-lab-1` primary and restore the desired two instances. Coordinate
-   temporary scaling with the `postgres-lab` Flux Kustomization.
+   affinity. Cordon the old node (this does not evict running pods, so a
+   `kustomize-controller` still pinned there keeps working), then delete the
+   standby's PVC and pod (`pg-ha-lab-2`). CNPG recreates the instance under
+   the same name with a join job; required anti-affinity places it on the
+   only other schedulable node. Do not scale to three and back: CNPG removes
+   the newest instance first. Check `pg_stat_replication` on `pg-ha-lab-1`
+   (`streaming`, replay lag 0) and that it is still the primary. The cluster
+   is asynchronous (`minSyncReplicas: 0`), so writes continue meanwhile.
 5. Check actual placements, Flux readiness, both DNS replicas, telemetry
    writes, monitoring and a Terrakube plan with readable logs. Drain the old
    node respecting PDBs only when no PV depends on it. Recheck after stopping
    its agent and before deleting the Node and its VMware guest.
+
+On 2026-12-17 the new `pg-ha-lab-2` streamed with zero replay lag about two
+minutes after the PVC was deleted. The telemetry `worker` restarted four times
+with `TimeoutError: [Errno 110] Connection timed out` to Redis right after
+both pods started on the new node; a manual connect from the same pod
+succeeded a few minutes later. The `telemetry-redis-ingress` NetworkPolicy is
+enforced by the agent's netpol controller, which apparently needed that time
+to admit the new pod IPs. The ephemeral Redis stream started empty, as
+expected. A VMware Workstation window that still had the old guest open
+blocked `vmrun deleteVM` (`Insufficient permissions`); after a soft stop the
+folder could be deleted directly.
 
 ## Cloud worker layout (2026-12-17)
 
@@ -55,9 +74,9 @@ publicly except SSH and WireGuard.
 - **Tunnel:** `wg-quick@wg-cloud`, `10.88.0.1` (`k3s-cp`) and `10.88.0.2`
   (VPS), MTU 1420 (measured path MTU 1500). The CP is behind NAT, so it dials
   `164.5.250.37:51820` with `PersistentKeepalive = 25`. The VPS allows
-  `10.88.0.1/32` and `192.168.93.0/24` from the CP peer, so the API, registry
-  and the old worker are reachable as `192.168.93.x`. Private keys stay on each
-  host in `/etc/wireguard/wg-cloud.key`.
+  `10.88.0.1/32` and `192.168.93.0/24` from the CP peer, so the API and
+  registry are reachable as `192.168.93.10`. Private keys stay on each host in
+  `/etc/wireguard/wg-cloud.key`.
 - **K3s agent:** `/etc/rancher/k3s/config.yaml` sets `node-name: cloud-worker`,
   `node-ip: 10.88.0.2`, `flannel-iface: wg-cloud`, `selinux: true`,
   `token-file` and label `k3s-lab/location=cloud`. The drop-in
@@ -69,10 +88,10 @@ publicly except SSH and WireGuard.
   `svccontroller.k3s.cattle.io/enablelb=true`, so `svclb-traefik` runs only on
   the CP and the Traefik LoadBalancer address is `192.168.93.10`. Keep this
   label when rebuilding the CP; without it ServiceLB would start on the VPS.
-- **Overlap with `vmware-worker`:** its `cloud-init ens160` NetworkManager
-  profile has the route `10.88.0.0/24 via 192.168.93.10`, so Flannel VXLAN
-  between the two workers goes through `k3s-cp`. The route disappears with
-  that VM.
+- **Overlap with `vmware-worker`:** during the migration its `cloud-init
+  ens160` NetworkManager profile had the route `10.88.0.0/24 via
+  192.168.93.10`, so Flannel VXLAN between the two workers went through
+  `k3s-cp`. The route went away with that VM.
 
 The node joined with the taint `k3s-lab/onboarding=true:NoSchedule`; remove
 it with `kubectl taint node cloud-worker k3s-lab/onboarding-` after the
