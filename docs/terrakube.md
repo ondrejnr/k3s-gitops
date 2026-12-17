@@ -36,9 +36,14 @@ access to the lab LAN and cluster pod network. The UI, Dex, API, PostgreSQL,
 MinIO and Valkey run on `k3s-cp`. PostgreSQL and
 MinIO use `local-path` volumes on that node (until 2026-12-15 they used
 single-replica `longhorn-local` volumes on `vmware-worker`). The proxy
-allows the lab LAN (`192.168.93.0/24`) and the pod network (`10.42.0.0/16`);
-the former entry for the GCP node's WireGuard address `10.77.0.1` was removed
-with the tunnel. Update the proxy allowlist if the node network changes.
+allows the lab LAN (`192.168.93.0/24`), the pod network (`10.42.0.0/16`) and
+the `wg-cloud` tunnel (`10.88.0.0/24`). The executor calls the API through the
+NodePort `https://192.168.93.10:30444`; the Service uses
+`externalTrafficPolicy: Local`, so requests from pods on `cloud-worker` arrive
+with that node's tunnel address `10.88.0.2` and were rejected with 403 before
+the tunnel entry was added. The former entry for the GCP node's WireGuard
+address `10.77.0.1` was removed with that tunnel. Update the proxy allowlist if
+the node network changes.
 The proxy mounts its configuration using `subPath`; increment its
 `proxy-config-version` pod annotation whenever that configuration changes.
 For completed-run logs, the UI makes a CORS `HEAD` request before downloading

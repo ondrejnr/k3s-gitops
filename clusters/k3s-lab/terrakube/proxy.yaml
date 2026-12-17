@@ -21,6 +21,8 @@ data:
         listen 8443 ssl;
         allow 192.168.93.0/24;
         allow 10.42.0.0/16;
+        # cloud-worker pods arrive from its wg-cloud address (externalTrafficPolicy: Local).
+        allow 10.88.0.0/24;
         deny all;
         location / {
           proxy_set_header Host $host;
@@ -32,6 +34,7 @@ data:
         listen 8444 ssl;
         allow 192.168.93.0/24;
         allow 10.42.0.0/16;
+        allow 10.88.0.0/24;
         deny all;
         location /dex/ {
           proxy_set_header Host $http_host;
@@ -81,7 +84,7 @@ spec:
   template:
     metadata:
       annotations:
-        terrakube.k3s-lab.local/proxy-config-version: "5"
+        terrakube.k3s-lab.local/proxy-config-version: "6"
       labels:
         app: terrakube-proxy
     spec:
