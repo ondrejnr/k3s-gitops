@@ -51,7 +51,7 @@ spec:
       startupProbe:
         failureThreshold: 120
       nodeSelector:
-        kubernetes.io/hostname: k3s-cp
+        kubernetes.io/hostname: cloud-worker
       env:
         - name: BPL_JVM_THREAD_COUNT
           value: "60"
