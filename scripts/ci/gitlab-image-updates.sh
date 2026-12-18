@@ -9,10 +9,12 @@ set -euo pipefail
 source_branch=flux/image-updates
 
 api() {
+  local path=$1
+  shift
   curl --fail --silent --show-error --cacert "$CI_SERVER_TLS_CA_FILE" \
     --connect-timeout 10 --max-time 30 --retry 3 --retry-all-errors \
     --header "PRIVATE-TOKEN: ${LAB_AUTOMATION_TOKEN}" --header 'Content-Type: application/json' \
-    "${API}${1}"
+    "${API}${path}" "$@"
 }
 
 API="${CI_API_V4_URL}/projects/${CI_PROJECT_ID}"
