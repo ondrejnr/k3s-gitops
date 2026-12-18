@@ -5,10 +5,6 @@ configMapGenerator:
     namespace: automation
     files:
       - ca.crt=authentik-ca.crt
-  - name: lab-ca
-    namespace: gitea
-    files:
-      - ca.crt=authentik-ca.crt
   # Grafana validates the Authentik token endpoint at https://192.168.93.10.
   - name: lab-ca
     namespace: monitoring
