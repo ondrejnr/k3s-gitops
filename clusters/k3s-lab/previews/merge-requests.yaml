@@ -39,7 +39,8 @@ spec:
         namespace: preview
       spec:
         interval: 1h0m0s
-        url: https://192.168.93.10/ondrej-group/k3s-gitops.git
+        # Git smart-HTTP lives under the self-managed /gitlab base path.
+        url: https://192.168.93.10/gitlab/ondrej-group/k3s-gitops.git
         ref:
           branch: << inputs.branch | quote >>
           commit: << inputs.sha >>
