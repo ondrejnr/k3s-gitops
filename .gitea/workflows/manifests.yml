@@ -68,7 +68,7 @@ jobs:
             echo 'Ephemeral Semaphore must not expose an Ingress'
             exit 1
           fi
-          for dir in cnpg-operator postgres-lab flux-operator previews gitea monitoring monitoring/config logging terrakube; do
+          for dir in cnpg-operator postgres-lab flux-operator previews gitea monitoring monitoring/config logging terrakube stategraph; do
             printf '\n---\n' >> build/manifests.yaml
             kubectl kustomize "clusters/k3s-lab/$dir" >> build/manifests.yaml
           done

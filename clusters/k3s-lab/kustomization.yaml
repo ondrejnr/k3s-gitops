@@ -57,3 +57,5 @@ resources:
   - logging.yaml
   - terrakube-namespace.yaml
   - terrakube.yaml
+  - stategraph-namespace.yaml
+  - stategraph.yaml

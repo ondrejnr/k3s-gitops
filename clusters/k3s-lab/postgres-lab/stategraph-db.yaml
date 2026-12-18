@@ -1,0 +1,30 @@
+apiVersion: postgresql.cnpg.io/v1
+kind: DatabaseRole
+metadata:
+  name: stategraph
+  namespace: postgres-lab
+  annotations:
+    kustomize.toolkit.fluxcd.io/prune: disabled
+spec:
+  name: stategraph
+  cluster:
+    name: pg-ha-lab
+  login: true
+  connectionLimit: 20
+  databaseRoleReclaimPolicy: retain
+  passwordSecret:
+    name: stategraph-db-auth
+---
+apiVersion: postgresql.cnpg.io/v1
+kind: Database
+metadata:
+  name: stategraph
+  namespace: postgres-lab
+  annotations:
+    kustomize.toolkit.fluxcd.io/prune: disabled
+spec:
+  name: stategraph
+  owner: stategraph
+  cluster:
+    name: pg-ha-lab
+  databaseReclaimPolicy: retain
