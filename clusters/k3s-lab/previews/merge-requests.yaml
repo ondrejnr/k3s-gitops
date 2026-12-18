@@ -43,10 +43,10 @@ spec:
         ref:
           branch: << inputs.branch | quote >>
           commit: << inputs.sha >>
+        # The gitlab-token Secret also carries ca.crt; source-controller
+        # reads TLS trust from the GitRepository's auth Secret.
         secretRef:
           name: gitlab-token
-        certSecretRef:
-          name: lab-ca
         sparseCheckout:
           - deploy/preview/demo
     - apiVersion: kustomize.toolkit.fluxcd.io/v1
