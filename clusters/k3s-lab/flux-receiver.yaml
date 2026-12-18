@@ -9,8 +9,8 @@ metadata:
 spec:
   type: gitlab
   events:
-    - push
-    - tag_push
+    - Push Hook
+    - Tag Push Hook
   secretRef:
     name: gitlab-webhook-token
   resources:
