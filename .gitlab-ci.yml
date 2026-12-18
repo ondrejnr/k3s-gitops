@@ -1,14 +1,15 @@
 stages:
+  - automation
   - validate
   - build
 
 workflow:
   rules:
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+    - if: '$CI_COMMIT_BRANCH == "flux/image-updates"'
     - if: '$CI_COMMIT_BRANCH && $CI_OPEN_MERGE_REQUESTS'
       when: never
     - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
-    - if: '$CI_COMMIT_BRANCH == "flux/image-updates"'
     - if: '$CI_PIPELINE_SOURCE == "web" && $CI_COMMIT_BRANCH'
 
 default:
@@ -17,7 +18,15 @@ default:
     - lab-validation
   before_script:
     - apt-get update
-    - apt-get install -y --no-install-recommends ca-certificates curl python3 unzip
+    - apt-get install -y --no-install-recommends ca-certificates curl jq python3 unzip
+
+image-updates:
+  stage: automation
+  timeout: 15 minutes
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "flux/image-updates" && $CI_PIPELINE_SOURCE == "push"'
+  script:
+    - bash scripts/ci/gitlab-image-updates.sh
 
 manifests:
   stage: validate
