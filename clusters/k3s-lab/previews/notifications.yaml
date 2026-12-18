@@ -1,24 +1,26 @@
-# Preview results go back to the pull request: one comment that Flux keeps
-# updated, plus a commit status on the PR head commit.
+# Preview results go back to the merge request: one note that Flux keeps
+# updated, plus a commit status on the MR head commit.
 apiVersion: notification.toolkit.fluxcd.io/v1
 kind: Provider
 metadata:
-  name: gitea-pr-comment
+  name: gitlab-mr-comment
   namespace: preview
 spec:
-  type: giteapullrequestcomment
-  address: http://gitea-http.gitea.svc.cluster.local:3000/ondrej-group/k3s-gitops
+  type: gitlabmergerequestcomment
+  address: https://192.168.93.10/gitlab/ondrej-group/k3s-gitops
   secretRef:
-    name: gitea-token
+    name: gitlab-token
+  certSecretRef:
+    name: lab-ca
 ---
 apiVersion: notification.toolkit.fluxcd.io/v1
 kind: Alert
 metadata:
-  name: gitea-pr-comment
+  name: gitlab-mr-comment
   namespace: preview
 spec:
   providerRef:
-    name: gitea-pr-comment
+    name: gitlab-mr-comment
   eventSeverity: info
   eventSources:
     - kind: Kustomization
@@ -27,22 +29,24 @@ spec:
 apiVersion: notification.toolkit.fluxcd.io/v1
 kind: Provider
 metadata:
-  name: gitea-status
+  name: gitlab-status
   namespace: preview
 spec:
-  type: gitea
-  address: http://gitea-http.gitea.svc.cluster.local:3000/ondrej-group/k3s-gitops
+  type: gitlab
+  address: https://192.168.93.10/gitlab/ondrej-group/k3s-gitops
   secretRef:
-    name: gitea-token
+    name: gitlab-token
+  certSecretRef:
+    name: lab-ca
 ---
 apiVersion: notification.toolkit.fluxcd.io/v1
 kind: Alert
 metadata:
-  name: gitea-status
+  name: gitlab-status
   namespace: preview
 spec:
   providerRef:
-    name: gitea-status
+    name: gitlab-status
   eventSeverity: info
   eventSources:
     - kind: Kustomization
