@@ -28,6 +28,12 @@ commit on main --> Gitea Actions builds image --> registry tag main-<UTC timesta
 | Preview ResourceSet | `clusters/k3s-lab/previews/` | One GitRepository + Kustomization per labelled PR, with a PR comment and a commit status |
 | Preview manifests | `deploy/preview/demo/` | Deployment, Service, and Ingress with `${MR_ID}` (the PR number) and `${COMMIT_SHA}` |
 
+## GitLab validation during migration
+
+The internal GitLab instance is at `https://192.168.93.10/gitlab/` and uses the same lab CA as Gitea. Its validation pipeline requires a project runner tagged `lab-validation`. It renders and checks the full manifest set and validates both Terraform configurations on merge requests without a backend, plan, or apply. The validation jobs do not need cluster credentials or registry write access.
+
+This pipeline does not publish images, deploy previews, or change the Flux source. Keep Gitea Actions and the live Flux sources in place until their GitLab replacements have passed end-to-end checks.
+
 ## Image Updates
 
 The `demo` and `telemetry` workflows push two tags for every `main` image: the full commit SHA (used by previews and existing pins) and `main-<UTC timestamp>-<short SHA>`. The ImagePolicies sort the `main-*` tags by the timestamp, and the 40-character SHA tags are excluded from scanning. The ImageRepositories pull with the `gitea-registry` Secrets and trust the `lab-ca` Secret.

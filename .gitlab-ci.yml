@@ -1,0 +1,28 @@
+stages:
+  - validate
+
+default:
+  image: ubuntu:24.04
+  tags:
+    - lab-validation
+  before_script:
+    - apt-get update
+    - apt-get install -y --no-install-recommends ca-certificates curl python3 unzip
+
+manifests:
+  stage: validate
+  timeout: 20 minutes
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+    - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+    - if: '$CI_PIPELINE_SOURCE == "web" && $CI_COMMIT_BRANCH'
+  script:
+    - bash scripts/ci/validate-manifests.sh
+
+terraform:
+  stage: validate
+  timeout: 15 minutes
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+  script:
+    - bash scripts/ci/validate-terraform.sh
