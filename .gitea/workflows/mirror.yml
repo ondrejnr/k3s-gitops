@@ -76,28 +76,51 @@ jobs:
           tagdelete=()
           api=(-fsS --cacert /lab-ca/ca.crt -H "Authorization: token $BOT_TOKEN" -H 'Content-Type: application/json')
 
+          schedule_merge() {
+            local num=$1 sha=$2
+            curl "${api[@]}" -X DELETE "$API/pulls/$num/merge" >/dev/null 2>&1 || true
+            curl "${api[@]}" -X POST "$API/pulls/$num/merge" \
+              -d "{\"do\":\"merge\",\"merge_when_checks_succeed\":true,\"delete_branch_after_merge\":true,\"head_commit_id\":\"$sha\"}" >/dev/null
+            echo "github -> gitea: pull request #$num merges main@$sha when checks succeed"
+          }
+
           pull_to_gitea() {
-            local branch=$1 sha=$2 num
+            local branch=$1 sha=$2 num pr_sha status
             if [ "$branch" != main ]; then
               g "${GIT_BOT[@]}" push --quiet origin "refs/remotes/github/heads/$branch:refs/heads/$branch"
               g update-ref "refs/heads/$branch" "$sha"
               echo "github -> gitea: $branch $sha"
               return 0
             fi
-            g "${GIT_BOT[@]}" push --quiet --force origin \
-              "refs/remotes/github/heads/main:refs/heads/mirror/github-main"
             num=$(curl "${api[@]}" "$API/pulls?state=open&limit=50" \
               | jq -r '[.[] | select(.head.ref == "mirror/github-main" and .base.ref == "main")][0].number // empty')
             if [ -z "$num" ]; then
+              g "${GIT_BOT[@]}" push --quiet --force origin \
+                "refs/remotes/github/heads/main:refs/heads/mirror/github-main"
               num=$(curl "${api[@]}" -X POST "$API/pulls" \
                 -d '{"base":"main","head":"mirror/github-main","title":"chore(mirror): fast-forward main from GitHub"}' | jq -r .number)
               echo "github -> gitea: opened pull request #$num for main"
+              schedule_merge "$num" "$sha"
+              return 0
             fi
-            # The branch is rewritten on each run; reschedule for the new head commit.
-            curl "${api[@]}" -X DELETE "$API/pulls/$num/merge" >/dev/null 2>&1 || true
-            curl "${api[@]}" -X POST "$API/pulls/$num/merge" \
-              -d "{\"do\":\"merge\",\"merge_when_checks_succeed\":true,\"delete_branch_after_merge\":true,\"head_commit_id\":\"$sha\"}" >/dev/null
-            echo "github -> gitea: pull request #$num merges main@$sha when checks succeed"
+            pr_sha=$(curl "${api[@]}" "$API/pulls/$num" | jq -r .head.sha)
+            if [ "$pr_sha" != "$sha" ]; then
+              g "${GIT_BOT[@]}" push --quiet --force origin \
+                "refs/remotes/github/heads/main:refs/heads/mirror/github-main"
+              echo "github -> gitea: pull request #$num updated to main@$sha"
+              schedule_merge "$num" "$sha"
+              return 0
+            fi
+            status=$(curl "${api[@]}" "$API/commits/$sha/status" | jq -r .state)
+            if [ "$status" = success ]; then
+              # Auto-merge is scheduled only once per head; if it has not run yet, merge on this pass.
+              curl "${api[@]}" -X DELETE "$API/pulls/$num/merge" >/dev/null 2>&1 || true
+              curl "${api[@]}" -X POST "$API/pulls/$num/merge" \
+                -d "{\"do\":\"merge\",\"delete_branch_after_merge\":true,\"head_commit_id\":\"$sha\"}" >/dev/null
+              echo "github -> gitea: merged pull request #$num (main@$sha)"
+            else
+              echo "github -> gitea: pull request #$num is waiting for checks ($status)"
+            fi
           }
 
           for b in "${!G[@]}" "${!H[@]}"; do
