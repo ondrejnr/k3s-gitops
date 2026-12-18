@@ -1,26 +1,27 @@
-# Reports the result of every Kustomization sync as a Gitea commit status on
-# the applied main commit. Needs the SOPS Secret flux-system/gitea-flux-token.
+# Reports each Kustomization result as a GitLab commit status on the applied
+# main commit. Uses the private project bot token with api scope and the lab CA.
 apiVersion: notification.toolkit.fluxcd.io/v1
 kind: Provider
 metadata:
-  name: gitea-status
+  name: gitlab-status
   namespace: flux-system
 spec:
-  type: gitea
-  address: http://gitea-http.gitea.svc.cluster.local:3000/ondrej-group/k3s-gitops
+  type: gitlab
+  address: https://192.168.93.10/gitlab/ondrej-group/k3s-gitops
   secretRef:
-    name: gitea-flux-token
-  # Gitea API calls can stall for several seconds on WAN-replicated storage.
+    name: flux-system-gitlab
+  certSecretRef:
+    name: flux-system-gitlab
   timeout: 60s
 ---
 apiVersion: notification.toolkit.fluxcd.io/v1
 kind: Alert
 metadata:
-  name: gitea-status
+  name: gitlab-status
   namespace: flux-system
 spec:
   providerRef:
-    name: gitea-status
+    name: gitlab-status
   eventSeverity: info
   eventSources:
     - kind: Kustomization

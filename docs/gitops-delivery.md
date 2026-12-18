@@ -28,6 +28,16 @@ commit on main --> Gitea Actions builds image --> registry tag main-<UTC timesta
 | Preview ResourceSet | `clusters/k3s-lab/previews/` | One GitRepository + Kustomization per labelled PR, with a PR comment and a commit status |
 | Preview manifests | `deploy/preview/demo/` | Deployment, Service, and Ingress with `${MR_ID}` (the PR number) and `${COMMIT_SHA}` |
 
+## GitLab validation during migration
+
+The internal GitLab instance is at `https://192.168.93.10/gitlab/` and uses the same lab CA as Gitea. Its validation pipeline requires a project runner tagged `lab-validation`. It renders and checks the full manifest set and validates both Terraform configurations on merge requests without a backend, plan, or apply. The validation jobs do not need cluster credentials or registry write access.
+
+The GitLab pipeline builds the same two application images on merge requests that change them, using the pinned daemonless Kaniko executor on the private runner without privileged mode or a Docker socket. `test:telemetry` runs the Python unit tests before its build. Merge-request builds publish only the full commit SHA tag to GitLab's registry. A push to the GitLab default branch would also publish `main-<UTC timestamp>-<short SHA>`, matching the ImagePolicy pattern; the live Flux sources still read Gitea, so this is staged behavior, not a deployment switch.
+
+The internal registry endpoint is `192.168.93.10:30500` and uses the lab CA. The private control-plane proxy serves only `/v2/` and `/gitlab/jwt/auth`; the latter must be on the registry origin for registry clients to trust the authentication challenge. The expected image prefix is `192.168.93.10:30500/ondrej-group/k3s-gitops`. The manifests in `clusters/k3s-lab/gitlab-registry/` manage the proxy, not the GitLab VM or the registry storage. The migration merge request checks both live Gitea digests through the actual runner. This endpoint coexists with Gitea on port 443; it does not switch any live workload or Flux image policy.
+
+The GitLab image-update coordinator runs only on pushes to the protected `flux/image-updates` branch, which allows Maintainer pushes and force-push while `main` still has no direct-push access. Its project access token is stored only as the protected, masked CI variable `LAB_AUTOMATION_TOKEN`. It creates or reuses the merge request, ensures an actual `merge_request_event` pipeline exists (not only the branch pipeline), waits for its result, and merges as a squash only if validation succeeds. If the merge-request pipeline fails, the MR remains open and `main` is unchanged. The coordinator is staged on the migration branch and not active on GitLab `main` yet. Preview deployment, Flux's live source, Gitea statuses and notifications, and Gitea's two-way GitHub synchronization are still to be migrated; do not retire Gitea or run both mirror writers.
+
 ## Image Updates
 
 The `demo` and `telemetry` workflows push two tags for every `main` image: the full commit SHA (used by previews and existing pins) and `main-<UTC timestamp>-<short SHA>`. The ImagePolicies sort the `main-*` tags by the timestamp, and the 40-character SHA tags are excluded from scanning. The ImageRepositories pull with the `gitea-registry` Secrets and trust the `lab-ca` Secret.
