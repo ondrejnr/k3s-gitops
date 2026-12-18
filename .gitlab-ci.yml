@@ -22,11 +22,13 @@ default:
 
 image-updates:
   stage: automation
+  image: python:3.12-slim
   timeout: 15 minutes
+  before_script: []
   rules:
     - if: '$CI_COMMIT_BRANCH == "flux/image-updates" && $CI_PIPELINE_SOURCE == "push"'
   script:
-    - bash scripts/ci/gitlab-image-updates.sh
+    - python3 scripts/ci/gitlab_image_updates.py
 
 manifests:
   stage: validate
