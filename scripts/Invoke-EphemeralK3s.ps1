@@ -69,12 +69,26 @@ $vmrun = 'C:\Program Files\VMware\VMware Workstation\vmrun.exe'
 $vdiskmanager = 'C:\Program Files\VMware\VMware Workstation\vmware-vdiskmanager.exe'
 $ssh = "$env:WINDIR\System32\OpenSSH\ssh.exe"
 $sshKeygen = "$env:WINDIR\System32\OpenSSH\ssh-keygen.exe"
-$python = (Get-Command python.exe -ErrorAction Stop).Source
+$python = $null
+foreach ($candidate in @(
+    (Get-Command python.exe -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Source -ErrorAction SilentlyContinue),
+    (Join-Path $env:APPDATA 'uv\python\cpython-3.15.3-windows-x86_64-none\python.exe')
+)) {
+    if ($candidate -and $candidate -notlike '*\WindowsApps\python.exe' -and (Test-Path -LiteralPath $candidate)) {
+        $python = $candidate
+        break
+    }
+}
+$uv = (Get-Command uv.exe -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Source -ErrorAction SilentlyContinue)
+if (-not $uv) {
+    $uvFallback = Join-Path $env:USERPROFILE '.local\bin\uv.exe'
+    if (Test-Path -LiteralPath $uvFallback) { $uv = $uvFallback }
+}
 $seedGenerator = Join-Path $PSScriptRoot 'New-NoCloudSeed.py'
 $repoRoot = Split-Path $PSScriptRoot -Parent
 $fluxComponentsPath = Join-Path $repoRoot 'clusters\k3s-lab\flux-system\gotk-components.yaml'
 $fluxBootstrapPath = Join-Path $repoRoot 'clusters\ephemeral\bootstrap\git-source.yaml'
-# The ephemeral cluster clones from Gitea behind the lab Traefik, whose certificate this CA signs.
+# The ephemeral cluster clones from GitLab behind the lab Traefik, whose certificate this CA signs.
 $labCaPath = Join-Path $repoRoot 'clusters\k3s-lab\authentik-ca.crt'
 $fluxSemaphoreBootstrapPath = Join-Path $repoRoot 'clusters\ephemeral\bootstrap-semaphore\flux-stack.yaml'
 $vmRoot = Join-Path $env:TEMP 'k3s-ephemeral'
@@ -207,10 +221,12 @@ if ($CleanupOnly) {
 if (-not (Test-Path -LiteralPath $BaseVmdk) -or -not (Test-Path -LiteralPath $seedGenerator)) {
     throw 'The clean Ubuntu cloud disk or NoCloud seed generator was not found.'
 }
-if ($TestFlux -and [string]::IsNullOrWhiteSpace($env:GITEA_TOKEN)) {
-    throw 'TestFlux requires a Gitea token with repository read access in the GITEA_TOKEN environment variable.'
+$gitToken = if (-not [string]::IsNullOrWhiteSpace($env:CI_JOB_TOKEN)) { $env:CI_JOB_TOKEN } else { $env:GITLAB_TOKEN }
+$gitUsername = if (-not [string]::IsNullOrWhiteSpace($env:CI_JOB_TOKEN)) { 'gitlab-ci-token' } else { 'oauth2' }
+if ($TestFlux -and [string]::IsNullOrWhiteSpace($gitToken)) {
+    throw 'TestFlux requires a GitLab token with repository read access in CI_JOB_TOKEN or GITLAB_TOKEN.'
 }
-if ($TestFlux -and $env:GITHUB_REF -and $env:GITHUB_REF -ne 'refs/heads/main') {
+if ($TestFlux -and $env:CI_COMMIT_BRANCH -and $env:CI_COMMIT_BRANCH -ne 'main') {
     throw 'Flux integration is restricted to the protected main branch.'
 }
 if ($TestFlux -and (-not (Test-Path -LiteralPath $fluxComponentsPath) -or -not (Test-Path -LiteralPath $fluxBootstrapPath) -or -not (Test-Path -LiteralPath $labCaPath))) {
@@ -256,9 +272,16 @@ if ($references) {
     throw 'The selected base disk is referenced by an existing VMX; refusing to copy a potentially active disk.'
 }
 
-& $python -c 'import pycdlib' 2>$null
-if ($LASTEXITCODE -ne 0) {
-    throw 'Python package pycdlib is required. Install it with: python -m pip install --user pycdlib'
+$useUvForSeed = $false
+if ($python) {
+    & $python -c 'import pycdlib' 2>$null
+    if ($LASTEXITCODE -ne 0) { $useUvForSeed = $true }
+}
+else {
+    $useUvForSeed = $true
+}
+if ($useUvForSeed -and -not $uv) {
+    throw 'Python package pycdlib (or uv) is required. Install it with: python -m pip install --user pycdlib'
 }
 
 New-Item -ItemType Directory -Path $vmDirectory | Out-Null
@@ -284,7 +307,12 @@ try {
         throw 'Could not generate an ephemeral SSH key.'
     }
 
-    & $python $seedGenerator --output $seedPath --hostname $vmName --ssh-public-key "$privateKey.pub" --k3s-version $K3sVersion
+    if ($useUvForSeed) {
+        & $uv run --with pycdlib python $seedGenerator --output $seedPath --hostname $vmName --ssh-public-key "$privateKey.pub" --k3s-version $K3sVersion
+    }
+    else {
+        & $python $seedGenerator --output $seedPath --hostname $vmName --ssh-public-key "$privateKey.pub" --k3s-version $K3sVersion
+    }
     if ($LASTEXITCODE -ne 0) {
         throw 'Could not generate the NoCloud seed ISO.'
     }
@@ -383,15 +411,14 @@ sound.present = "FALSE"
             throw "Flux controllers did not become ready: $($sshResult.Error)"
         }
 
-        # Gitea ignores the user name when the password is an access or job token.
         $gitAuthManifest = [ordered]@{
             apiVersion = 'v1'
             kind = 'Secret'
             metadata = [ordered]@{ name = 'ephemeral-git-auth'; namespace = 'flux-system' }
             type = 'Opaque'
             data = ConvertTo-SecretData -Values ([ordered]@{
-                username = 'x-access-token'
-                password = $env:GITEA_TOKEN
+                username = $gitUsername
+                password = $gitToken
                 'ca.crt' = [IO.File]::ReadAllText($labCaPath)
             })
         } | ConvertTo-Json -Depth 4
@@ -535,6 +562,7 @@ catch {
     throw
 }
 finally {
+    $gitToken = $null
     $token = $null
     $dbAuthData = $null
     $credentialData = $null

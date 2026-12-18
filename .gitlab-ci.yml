@@ -157,9 +157,45 @@ mirror:github:
   stage: publish
   timeout: 15 minutes
   resource_group: github-mirror
+  before_script:
+    - apt-get update
+    - apt-get install -y --no-install-recommends ca-certificates git
   rules:
     - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH && $CI_PIPELINE_SOURCE == "push"'
     - if: '$CI_PIPELINE_SOURCE == "schedule" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
     - if: '$CI_PIPELINE_SOURCE == "web" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
   script:
     - bash scripts/ci/mirror_github.sh
+
+# Ephemeral K3s VM tests on the Windows host with VMware Workstation
+# (docs/vmware-ephemeral-k3s.md). Protected manual jobs only so routine
+# main pipelines never block and untrusted branches cannot run host VMs.
+vmware:smoke:
+  stage: validate
+  tags:
+    - vmware-workstation
+  timeout: 55 minutes
+  before_script: []
+  rules:
+    - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+      when: manual
+      allow_failure: true
+  script:
+    - powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts\Invoke-EphemeralK3s.ps1 -RunId "gitlab-$CI_JOB_ID" -JobTimeoutMinutes 50 -TestFlux
+  after_script:
+    - powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts\Invoke-EphemeralK3s.ps1 -RunId "gitlab-$CI_JOB_ID" -CleanupOnly
+
+vmware:semaphore:
+  stage: validate
+  tags:
+    - vmware-workstation
+  timeout: 55 minutes
+  before_script: []
+  rules:
+    - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+      when: manual
+      allow_failure: true
+  script:
+    - powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts\Invoke-EphemeralK3s.ps1 -RunId "gitlab-$CI_JOB_ID" -JobTimeoutMinutes 50 -TestFlux -TestSemaphore
+  after_script:
+    - powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts\Invoke-EphemeralK3s.ps1 -RunId "gitlab-$CI_JOB_ID" -CleanupOnly
