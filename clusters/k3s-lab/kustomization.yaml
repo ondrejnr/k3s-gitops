@@ -38,6 +38,7 @@ resources:
   - event-pruner.yaml
   - traefik.yaml
   - gitlab-registry
+  - lab-gitlab.yaml
   - headlamp.yaml
   - demo.yaml
   - cert-manager.yaml
@@ -49,8 +50,6 @@ resources:
   - terraform-web.yaml
   - authentik-namespace.yaml
   - authentik.yaml
-  - gitea-namespace.yaml
-  - gitea.yaml
   - flux-notifications.yaml
   - flux-receiver.yaml
   - image-automation.yaml
