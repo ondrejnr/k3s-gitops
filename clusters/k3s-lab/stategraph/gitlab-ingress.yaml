@@ -32,3 +32,19 @@ spec:
                 name: stategraph
                 port:
                   name: http
+          # Provider-prefixed callback routes used by the Terrateam v1 runner
+          # action when it is handed TERRAT_API_BASE ending in /api.
+          - path: /api/gitlab/v1/compute-node
+            pathType: Prefix
+            backend:
+              service:
+                name: stategraph
+                port:
+                  name: http
+          - path: /api/gitlab/v1/work-manifests
+            pathType: Prefix
+            backend:
+              service:
+                name: stategraph
+                port:
+                  name: http
