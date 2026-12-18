@@ -26,3 +26,37 @@ terraform:
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
   script:
     - bash scripts/ci/validate-terraform.sh
+
+registry:
+  stage: validate
+  timeout: 10 minutes
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event" && $CI_MERGE_REQUEST_SOURCE_BRANCH_NAME == "migration/gitlab-validation"'
+  script:
+    - |
+      set -euo pipefail
+      test "$CI_REGISTRY_IMAGE" = '192.168.93.10:30500/ondrej-group/k3s-gitops'
+      curl_tls=(curl --fail --silent --show-error --cacert "$CI_SERVER_TLS_CA_FILE" --connect-timeout 10 --max-time 30)
+      for app in demo telemetry; do
+        case "$app" in
+          demo) file=clusters/k3s-lab/demo.yaml ;;
+          telemetry) file=clusters/k3s-lab/telemetry/deployment.yaml ;;
+        esac
+        repository="${CI_REGISTRY_IMAGE#*/}/$app"
+        digest=$(sed -nE 's|^ *image: .*@(sha256:[0-9a-f]{64}).*|\1|p' "$file" | sort -u)
+        [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]
+        token=$(printf 'user = "%s:%s"\n' "$CI_REGISTRY_USER" "$CI_REGISTRY_PASSWORD" |
+          "${curl_tls[@]}" --config - --get --data-urlencode 'service=container_registry' \
+            --data-urlencode "scope=repository:$repository:pull" "https://$CI_REGISTRY/gitlab/jwt/auth" |
+          python3 -c 'import json, sys; print(json.load(sys.stdin)["token"])')
+        actual=$(printf 'header = "Authorization: Bearer %s"\n' "$token" |
+          "${curl_tls[@]}" --config - --head \
+            --header 'Accept: application/vnd.oci.image.index.v1+json, application/vnd.oci.image.manifest.v1+json, application/vnd.docker.distribution.manifest.list.v2+json, application/vnd.docker.distribution.manifest.v2+json' \
+            "https://$CI_REGISTRY/v2/$repository/manifests/$digest" |
+          tr -d '\r' | sed -n 's/^docker-content-digest: //Ip')
+        if [[ "$actual" != "$digest" ]]; then
+          printf 'Registry digest mismatch for %s: expected %s, got %s\n' "$app" "$digest" "$actual" >&2
+          exit 1
+        fi
+        printf 'Registry digest verified: %s %s\n' "$app" "$digest"
+      done

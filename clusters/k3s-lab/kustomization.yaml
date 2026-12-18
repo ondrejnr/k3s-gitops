@@ -32,6 +32,7 @@ resources:
   - coredns.yaml
   - event-pruner.yaml
   - traefik.yaml
+  - gitlab-registry
   - headlamp.yaml
   - demo.yaml
   - cert-manager.yaml

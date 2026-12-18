@@ -34,6 +34,8 @@ The internal GitLab instance is at `https://192.168.93.10/gitlab/` and uses the 
 
 This pipeline does not publish images, deploy previews, or change the Flux source. Keep Gitea Actions and the live Flux sources in place until their GitLab replacements have passed end-to-end checks.
 
+The internal registry endpoint is `192.168.93.10:30500` and uses the lab CA. The private control-plane proxy serves only `/v2/` and `/gitlab/jwt/auth`; the latter must be on the registry origin for registry clients to trust the authentication challenge. The expected image prefix is `192.168.93.10:30500/ondrej-group/k3s-gitops`. The manifests in `clusters/k3s-lab/gitlab-registry/` manage the proxy, not the GitLab VM or the registry storage. The migration merge request also uses a job token scoped to pull to check both live digests from the actual runner. This endpoint coexists with Gitea on port 443; it does not switch any live workload or Flux image policy.
+
 ## Image Updates
 
 The `demo` and `telemetry` workflows push two tags for every `main` image: the full commit SHA (used by previews and existing pins) and `main-<UTC timestamp>-<short SHA>`. The ImagePolicies sort the `main-*` tags by the timestamp, and the 40-character SHA tags are excluded from scanning. The ImageRepositories pull with the `gitea-registry` Secrets and trust the `lab-ca` Secret.
