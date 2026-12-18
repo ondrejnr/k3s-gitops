@@ -16,8 +16,8 @@ spec:
       periodSeconds: 15
       failureThreshold: 3
 ---
-# Default certificate for ingresses without their own TLS Secret (demo, gitea,
-# grafana). It lives in Traefik's own namespace next to the headlamp-tls copy of
+# Default certificate for ingresses without their own TLS Secret (demo, grafana).
+# It lives in Traefik's own namespace next to the headlamp-tls copy of
 # the same lab certificate.
 apiVersion: traefik.io/v1alpha1
 kind: TLSStore
