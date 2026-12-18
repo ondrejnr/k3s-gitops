@@ -40,7 +40,7 @@ if grep -q '^kind: Ingress$' build/ephemeral-semaphore.yaml; then
   echo 'Ephemeral Semaphore must not expose an Ingress' >&2
   exit 1
 fi
-for dir in cnpg-operator postgres-lab flux-operator previews gitea monitoring monitoring/config logging terrakube stategraph; do
+for dir in cnpg-operator postgres-lab flux-operator previews monitoring monitoring/config logging terrakube stategraph; do
   printf '\n---\n' >> build/manifests.yaml
   kubectl kustomize "clusters/k3s-lab/$dir" >> build/manifests.yaml
 done
