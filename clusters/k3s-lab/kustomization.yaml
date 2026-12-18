@@ -14,6 +14,11 @@ configMapGenerator:
     namespace: monitoring
     files:
       - ca.crt=authentik-ca.crt
+  # Stategraph Orchestration calls the internal GitLab HTTPS endpoint.
+  - name: lab-ca
+    namespace: stategraph
+    files:
+      - ca.crt=authentik-ca.crt
 # Image reflector and GitLab-connected previews use the lab CA.
 secretGenerator:
   - name: lab-ca
