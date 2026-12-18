@@ -1,5 +1,7 @@
-# Reports each Kustomization result as a GitLab commit status on the applied
-# main commit. Uses the private project bot token with api scope and the lab CA.
+# Reports each main-repository Kustomization result as a GitLab commit status
+# on the applied commit. Uses the private project bot token with api scope and
+# the lab CA. Kustomizations fed by the separate private Stategraph repository
+# are intentionally excluded: their commit SHAs do not exist in this project.
 apiVersion: notification.toolkit.fluxcd.io/v1
 kind: Provider
 metadata:
@@ -26,5 +28,7 @@ spec:
   eventSources:
     - kind: Kustomization
       name: '*'
+      matchLabels:
+        kustomize.toolkit.fluxcd.io/name: flux-system
   eventMetadata:
     cluster: k3s-lab
