@@ -1,22 +1,21 @@
-# Image automation: Gitea Actions publishes main-<UTC timestamp>-<short SHA>
+# Image automation: GitLab CI publishes main-<UTC timestamp>-<short SHA>
 # tags, Flux picks the newest one per app and pushes the updated
-# {"$imagepolicy": ...} markers to the flux/image-updates branch. The
-# image-updates workflow opens a pull request for it that Gitea merges once
-# its checks pass; Flux then deploys the digest-pinned image.
+# {"$imagepolicy": ...} markers to the protected flux/image-updates branch.
+# The GitLab image-updates job opens an MR and merges it only after the real
+# merge request pipeline passes; Flux then deploys the digest-pinned image.
 #
-# ImageRepositories live next to the apps so they can use the gitea-registry
-# pull secrets and the lab CA; ImagePolicies must share the automation's
-# namespace, so they reference the repositories across namespaces.
+# ImageRepositories use the gitlab-registry pull secrets and the lab CA;
+# ImagePolicies must share the automation's namespace.
 apiVersion: image.toolkit.fluxcd.io/v1
 kind: ImageRepository
 metadata:
   name: demo
   namespace: demo
 spec:
-  image: 192.168.93.10/ondrej-group/demo
+  image: 192.168.93.10:30500/ondrej-group/k3s-gitops/demo
   interval: 3m0s
   secretRef:
-    name: gitea-registry
+    name: gitlab-registry
   certSecretRef:
     name: lab-ca
   # Commit-SHA tags are only used by pull request previews.
@@ -33,10 +32,10 @@ metadata:
   name: telemetry
   namespace: telemetry
 spec:
-  image: 192.168.93.10/ondrej-group/telemetry
+  image: 192.168.93.10:30500/ondrej-group/k3s-gitops/telemetry
   interval: 3m0s
   secretRef:
-    name: gitea-registry
+    name: gitlab-registry
   certSecretRef:
     name: lab-ca
   exclusionList:

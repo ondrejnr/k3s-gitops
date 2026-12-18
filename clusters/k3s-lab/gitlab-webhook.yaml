@@ -1,0 +1,20 @@
+# Private LAN route for GitLab push webhooks to the Flux receiver. The random
+# /hook/<token> path is the shared secret; the public operator edge does not
+# route this path.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: gitlab-webhook-receiver
+  namespace: flux-system
+spec:
+  ingressClassName: traefik
+  rules:
+    - http:
+        paths:
+          - path: /hook
+            pathType: Prefix
+            backend:
+              service:
+                name: webhook-receiver
+                port:
+                  number: 80

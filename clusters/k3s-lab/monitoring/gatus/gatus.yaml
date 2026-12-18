@@ -20,12 +20,6 @@ data:
         interval: 60s
         conditions:
           - "[STATUS] == 200"
-      - name: Gitea
-        group: Developer platform
-        url: http://gitea-http.gitea.svc.cluster.local:3000/api/healthz
-        interval: 60s
-        conditions:
-          - "[STATUS] == 200"
       - name: Grafana
         group: Monitoring
         url: http://vmks-grafana.monitoring.svc.cluster.local/api/health
