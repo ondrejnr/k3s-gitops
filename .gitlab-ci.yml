@@ -2,11 +2,13 @@ stages:
   - automation
   - validate
   - build
+  - publish
 
 workflow:
   rules:
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
     - if: '$CI_COMMIT_BRANCH == "flux/image-updates"'
+    - if: '$CI_PIPELINE_SOURCE == "schedule" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
     - if: '$CI_COMMIT_BRANCH && $CI_OPEN_MERGE_REQUESTS'
       when: never
     - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
@@ -148,3 +150,16 @@ build:telemetry:
     - if: '$CI_PIPELINE_SOURCE == "web" && $CI_COMMIT_BRANCH'
   script:
     - sh scripts/ci/build-image.sh app/telemetry telemetry 0.1.0
+# GitHub is an outbound mirror only. Gitea is retired and no job accepts
+# inbound GitHub changes. Push pipelines publish after validation; the
+# five-minute schedule also propagates branch/tag deletions with prune.
+mirror:github:
+  stage: publish
+  timeout: 15 minutes
+  resource_group: github-mirror
+  rules:
+    - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH && $CI_PIPELINE_SOURCE == "push"'
+    - if: '$CI_PIPELINE_SOURCE == "schedule" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+    - if: '$CI_PIPELINE_SOURCE == "web" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+  script:
+    - bash scripts/ci/mirror_github.sh

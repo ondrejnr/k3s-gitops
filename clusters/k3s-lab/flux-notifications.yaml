@@ -7,7 +7,7 @@ metadata:
   namespace: flux-system
 spec:
   type: gitlab
-  address: https://192.168.93.10/gitlab/ondrej-group/k3s-gitops
+  address: https://192.168.93.10/ondrej-group/k3s-gitops
   secretRef:
     name: flux-system-gitlab
   certSecretRef:
