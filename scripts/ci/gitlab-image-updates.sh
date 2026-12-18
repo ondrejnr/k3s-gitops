@@ -12,7 +12,7 @@ api() {
   local path=$1
   shift
   curl --fail --silent --show-error --cacert "$CI_SERVER_TLS_CA_FILE" \
-    --connect-timeout 10 --max-time 30 --retry 3 --retry-all-errors \
+    --connect-timeout 10 --max-time 30 \
     --header "PRIVATE-TOKEN: ${LAB_AUTOMATION_TOKEN}" --header 'Content-Type: application/json' \
     "${API}${path}" "$@"
 }
@@ -40,15 +40,34 @@ else
   echo "Reusing merge request !${iid}."
 fi
 
-pipelines=$(api "/merge_requests/${iid}/pipelines?per_page=100")
-candidate=$(printf '%s' "$pipelines" | jq --arg sha "$CI_COMMIT_SHA" -r '
-  [.[] | select(.sha == $sha and .source == "merge_request_event")] | sort_by(.id) | last | .id // empty')
+find_pipeline() {
+  local pipelines
+  pipelines=$(api "/merge_requests/${iid}/pipelines?per_page=100")
+  printf '%s' "$pipelines" | jq --arg sha "$CI_COMMIT_SHA" -r '
+    [.[] | select(.sha == $sha and .source == "merge_request_event")] | sort_by(.id) | last | .id // empty'
+}
+
+# GitLab usually creates the MR pipeline asynchronously when the MR is opened.
+# Let it appear before asking explicitly, otherwise two checks would run.
+candidate=''
+for attempt in $(seq 1 20); do
+  candidate=$(find_pipeline)
+  [ -n "$candidate" ] && break
+  sleep 2
+done
 if [ -z "$candidate" ]; then
   # The first push creates the branch pipeline before any MR exists. Trigger
   # the normal MR validation pipeline so the branch pipeline is never the check.
-  created=$(printf '{}' | api "/merge_requests/${iid}/pipelines" --request POST --data-binary @-)
-  candidate=$(printf '%s' "$created" | jq -r .id)
-  echo "Triggered merge request pipeline ${candidate}."
+  if created=$(printf '{}' | api "/merge_requests/${iid}/pipelines" --request POST --data-binary @-); then
+    candidate=$(printf '%s' "$created" | jq -r .id)
+    echo "Triggered merge request pipeline ${candidate}."
+  else
+    candidate=$(find_pipeline)
+    if [ -z "$candidate" ]; then
+      echo "Could not find or trigger an MR validation pipeline for !${iid}." >&2
+      exit 1
+    fi
+  fi
 else
   echo "Waiting for merge request pipeline ${candidate}."
 fi
