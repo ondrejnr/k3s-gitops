@@ -1,34 +1,191 @@
 name: mirror
-# Gitea is the source of truth; this keeps GitHub and GitLab as read-only
-# mirrors of all branches and tags. The GitHub job uses a fine-grained PAT
-# stored as the GH_MIRROR_PAT secret (Gitea forbids GITHUB_* names); the GitLab job uses the
-# gitea-push-mirror deploy key (which may push to the protected main branch
-# there). Every run mirrors the current state, so a failed run is repaired
-# by the next one.
+# Gitea is the source of truth. GitHub is a two-way mirror:
+# - a branch or tag that exists only on GitHub is copied to Gitea;
+# - fast-forward updates flow in both directions;
+# - on divergence Gitea wins and GitHub is force-pushed over;
+# - deletions propagate only from Gitea (a ref deleted on GitHub is restored from Gitea);
+# - GitHub commits on main reach Gitea only through a pull request that waits for the required checks.
+# The mirror/* branches are internal (sync state and the GitHub main pull request) and are never mirrored.
+# GitLab stays a one-way read-only mirror, updated on push, delete, and by hand.
 on:
   push:
     branches: ['**']
     tags: ['**']
   delete:
+  schedule:
+    - cron: '*/5 * * * *'
   workflow_dispatch:
 
 jobs:
   github:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 10
     steps:
-      - name: Push branches and tags to GitHub
+      - name: Reconcile Gitea and GitHub
         env:
           SRC: ${{ gitea.server_url }}/${{ gitea.repository }}.git
-          TOKEN: ${{ gitea.token }}
+          REF: ${{ gitea.ref }}
+          SRC_TOKEN: ${{ gitea.token }}
+          BOT_TOKEN: ${{ secrets.CI_BOT_TOKEN }}
           PAT: ${{ secrets.GH_MIRROR_PAT }}
+          API: ${{ gitea.server_url }}/api/v1/repos/${{ gitea.repository }}
         run: |
           set -euo pipefail
-          auth=$(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)
-          git -c http.sslCAInfo=/lab-ca/ca.crt -c http.extraHeader="Authorization: Basic $auth" \
-            clone --bare --quiet "$SRC" repo.git
-          git -C repo.git push --prune "https://x-access-token:$PAT@github.com/ondrejnr/k3s-gitops.git" \
-            '+refs/heads/*:refs/heads/*' '+refs/tags/*:refs/tags/*'
+          case "$REF" in
+            refs/heads/mirror/*) echo "internal mirror ref $REF, nothing to mirror"; exit 0 ;;
+          esac
+
+          g() { git -C repo.git "$@"; }
+
+          src_auth=$(printf 'x-access-token:%s' "$SRC_TOKEN" | base64 -w0)
+          bot_auth=$(printf 'x-access-token:%s' "$BOT_TOKEN" | base64 -w0)
+          gh_auth=$(printf 'x-access-token:%s' "$PAT" | base64 -w0)
+          GIT_SRC=(-c http.sslCAInfo=/lab-ca/ca.crt -c "http.extraHeader=Authorization: Basic $src_auth")
+          GIT_BOT=(-c http.sslCAInfo=/lab-ca/ca.crt -c "http.extraHeader=Authorization: Basic $bot_auth")
+          GIT_GH=(-c http.sslCAInfo=/lab-ca/ca.crt -c "http.extraHeader=Authorization: Basic $gh_auth")
+
+          git "${GIT_SRC[@]}" clone --bare --quiet "$SRC" repo.git
+          g config user.name 'gitea-mirror'
+          g config user.email 'gitea-mirror@noreply.192.168.93.10'
+          g remote add github https://github.com/ondrejnr/k3s-gitops.git
+          g "${GIT_GH[@]}" fetch --quiet --prune --no-tags github \
+            '+refs/heads/*:refs/remotes/github/heads/*' \
+            '+refs/tags/*:refs/remotes/github/tags/*'
+
+          state=$(g show refs/heads/mirror/state:state.json 2>/dev/null || echo '{}')
+          state=$(jq -cS '{branches: (.branches // {}), tags: (.tags // {})}' <<<"$state")
+
+          g for-each-ref --format='%(objectname) %(refname:lstrip=2)' refs/heads \
+            | awk '$2 !~ /^mirror\//' > gitea-branches.txt
+          g for-each-ref --format='%(objectname) %(refname:lstrip=4)' refs/remotes/github/heads \
+            | awk '$2 !~ /^mirror\//' > github-branches.txt
+          g for-each-ref --format='%(objectname) %(refname:lstrip=2)' refs/tags > gitea-tags.txt
+          g for-each-ref --format='%(objectname) %(refname:lstrip=4)' refs/remotes/github/tags > github-tags.txt
+
+          declare -A G H S NS GT HT TS NT seen tagseen
+          while read -r sha name; do G["$name"]=$sha; done < gitea-branches.txt
+          while read -r sha name; do H["$name"]=$sha; done < github-branches.txt
+          while IFS=$'\t' read -r name sha; do S["$name"]=$sha; done < <(jq -r '.branches | to_entries[] | "\(.key)\t\(.value)"' <<<"$state")
+          while read -r sha name; do GT["$name"]=$sha; done < gitea-tags.txt
+          while read -r sha name; do HT["$name"]=$sha; done < github-tags.txt
+          while IFS=$'\t' read -r name sha; do TS["$name"]=$sha; done < <(jq -r '.tags | to_entries[] | "\(.key)\t\(.value)"' <<<"$state")
+
+          forward=()
+          delete=()
+          tagforward=()
+          tagdelete=()
+          api=(-fsS --cacert /lab-ca/ca.crt -H "Authorization: token $BOT_TOKEN" -H 'Content-Type: application/json')
+
+          pull_to_gitea() {
+            local branch=$1 sha=$2 num
+            if [ "$branch" != main ]; then
+              g "${GIT_BOT[@]}" push --quiet origin "refs/remotes/github/heads/$branch:refs/heads/$branch"
+              g update-ref "refs/heads/$branch" "$sha"
+              echo "github -> gitea: $branch $sha"
+              return 0
+            fi
+            g "${GIT_BOT[@]}" push --quiet --force origin \
+              "refs/remotes/github/heads/main:refs/heads/mirror/github-main"
+            num=$(curl "${api[@]}" "$API/pulls?state=open&limit=50" \
+              | jq -r '[.[] | select(.head.ref == "mirror/github-main" and .base.ref == "main")][0].number // empty')
+            if [ -z "$num" ]; then
+              num=$(curl "${api[@]}" -X POST "$API/pulls" \
+                -d '{"base":"main","head":"mirror/github-main","title":"chore(mirror): fast-forward main from GitHub"}' | jq -r .number)
+              echo "github -> gitea: opened pull request #$num for main"
+            fi
+            # The branch is rewritten on each run; reschedule for the new head commit.
+            curl "${api[@]}" -X DELETE "$API/pulls/$num/merge" >/dev/null 2>&1 || true
+            curl "${api[@]}" -X POST "$API/pulls/$num/merge" \
+              -d "{\"do\":\"merge\",\"merge_when_checks_succeed\":true,\"delete_branch_after_merge\":true,\"head_commit_id\":\"$sha\"}" >/dev/null
+            echo "github -> gitea: pull request #$num merges main@$sha when checks succeed"
+          }
+
+          for b in "${!G[@]}" "${!H[@]}"; do
+            [ -n "${seen[$b]:-}" ] && continue
+            seen[$b]=1
+            gs=${G[$b]:-}
+            hs=${H[$b]:-}
+            if [ -z "$hs" ]; then
+              forward+=("+refs/heads/$b:refs/heads/$b")
+              NS[$b]=$gs
+              echo "gitea -> github: $b (not on GitHub)"
+            elif [ -z "$gs" ]; then
+              if [ -n "${S[$b]:-}" ]; then
+                delete+=(":refs/heads/$b")
+                echo "gitea -> github: delete $b (deleted in Gitea)"
+              else
+                pull_to_gitea "$b" "$hs"
+                NS[$b]=$hs
+              fi
+            elif [ "$gs" = "$hs" ]; then
+              NS[$b]=$gs
+            elif g merge-base --is-ancestor "$hs" "$gs" 2>/dev/null; then
+              forward+=("+refs/heads/$b:refs/heads/$b")
+              NS[$b]=$gs
+              echo "gitea -> github: $b (Gitea is ahead)"
+            elif g merge-base --is-ancestor "$gs" "$hs" 2>/dev/null; then
+              pull_to_gitea "$b" "$hs"
+              NS[$b]=$hs
+            else
+              forward+=("+refs/heads/$b:refs/heads/$b")
+              NS[$b]=$gs
+              echo "gitea -> github: $b (diverged, Gitea wins)"
+            fi
+          done
+
+          for t in "${!GT[@]}" "${!HT[@]}"; do
+            [ -n "${tagseen[$t]:-}" ] && continue
+            tagseen[$t]=1
+            gt=${GT[$t]:-}
+            ht=${HT[$t]:-}
+            if [ -z "$ht" ]; then
+              tagforward+=("+refs/tags/$t:refs/tags/$t")
+              NT[$t]=$gt
+              echo "gitea -> github: tag $t (not on GitHub)"
+            elif [ -z "$gt" ]; then
+              if [ -n "${TS[$t]:-}" ]; then
+                tagdelete+=(":refs/tags/$t")
+                echo "gitea -> github: delete tag $t (deleted in Gitea)"
+              else
+                g "${GIT_BOT[@]}" push --quiet origin "refs/remotes/github/tags/$t:refs/tags/$t"
+                g update-ref "refs/tags/$t" "$ht"
+                NT[$t]=$ht
+                echo "github -> gitea: tag $t"
+              fi
+            elif [ "$gt" = "$ht" ]; then
+              NT[$t]=$gt
+            else
+              tagforward+=("+refs/tags/$t:refs/tags/$t")
+              NT[$t]=$gt
+              echo "gitea -> github: tag $t (differs, Gitea wins)"
+            fi
+          done
+
+          if [ ${#forward[@]} -gt 0 ] || [ ${#delete[@]} -gt 0 ] || [ ${#tagforward[@]} -gt 0 ] || [ ${#tagdelete[@]} -gt 0 ]; then
+            g "${GIT_GH[@]}" push --quiet github \
+              "${forward[@]}" "${tagforward[@]}" "${delete[@]}" "${tagdelete[@]}"
+          fi
+
+          branch_json=$(for b in "${!NS[@]}"; do printf '%s\t%s\n' "$b" "${NS[$b]}"; done \
+            | jq -Rn '[inputs | split("\t") | {(.[0]): .[1]}] | add // {}')
+          tag_json=$(for t in "${!NT[@]}"; do printf '%s\t%s\n' "$t" "${NT[$t]}"; done \
+            | jq -Rn '[inputs | split("\t") | {(.[0]): .[1]}] | add // {}')
+          new_state=$(jq -cS -n --argjson branches "$branch_json" --argjson tags "$tag_json" '{branches: $branches, tags: $tags}')
+
+          if [ "$new_state" != "$state" ]; then
+            blob=$(printf '%s\n' "$new_state" | g hash-object -w --stdin)
+            tree=$(printf '100644 blob %s\tstate.json\n' "$blob" | g mktree)
+            parent=$(g rev-parse --verify -q refs/heads/mirror/state || true)
+            if [ -n "$parent" ]; then
+              commit=$(g commit-tree "$tree" -p "$parent" -m 'chore(mirror): record synced refs')
+            else
+              commit=$(g commit-tree "$tree" -m 'chore(mirror): record synced refs')
+            fi
+            g "${GIT_BOT[@]}" push --quiet origin "$commit:refs/heads/mirror/state"
+            echo "mirror state updated"
+          else
+            echo "mirror state unchanged"
+          fi
 
   gitlab:
     runs-on: ubuntu-latest
@@ -39,8 +196,17 @@ jobs:
           SRC: ${{ gitea.server_url }}/${{ gitea.repository }}.git
           TOKEN: ${{ gitea.token }}
           SSH_KEY: ${{ secrets.GITLAB_MIRROR_SSH_KEY }}
+          EVENT: ${{ gitea.event_name }}
+          REF: ${{ gitea.ref }}
         run: |
           set -euo pipefail
+          if [ "$EVENT" = "schedule" ]; then
+            echo "scheduled run: GitLab is mirrored on push, delete, and by hand"
+            exit 0
+          fi
+          case "$REF" in
+            refs/heads/mirror/*) echo "internal mirror ref $REF, nothing to mirror"; exit 0 ;;
+          esac
           install -d -m 700 "$HOME/.ssh"
           printf '%s\n' "$SSH_KEY" > "$HOME/.ssh/gitlab-mirror"
           chmod 600 "$HOME/.ssh/gitlab-mirror"
@@ -49,6 +215,8 @@ jobs:
           auth=$(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)
           git -c http.sslCAInfo=/lab-ca/ca.crt -c http.extraHeader="Authorization: Basic $auth" \
             clone --bare --quiet "$SRC" repo.git
+          git -C repo.git for-each-ref --format='%(refname)' 'refs/heads/mirror/' \
+            | while read -r ref; do git -C repo.git update-ref -d "$ref"; done
           export GIT_SSH_COMMAND="ssh -i $HOME/.ssh/gitlab-mirror -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes"
           git -C repo.git push --prune git@gitlab.com:ondrej-group/k3s-gitops.git \
             '+refs/heads/*:refs/heads/*' '+refs/tags/*:refs/tags/*'

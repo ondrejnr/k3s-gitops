@@ -1,6 +1,6 @@
 # Gitea
 
-Gitea in the cluster is the Git server, CI system, and container registry of the lab. Flux reads `ondrej-group/k3s-gitops` from it, Gitea Actions builds the images, and the Gitea registry stores them. GitLab keeps only a read-only mirror (see [GitLab Mirror](#gitlab-mirror)).
+Gitea in the cluster is the Git server, CI system, and container registry of the lab. Flux reads `ondrej-group/k3s-gitops` from it, Gitea Actions builds the images, and the Gitea registry stores them. GitHub is a two-way mirror (see [GitHub Mirror](#github-mirror)); GitLab keeps only a read-only mirror (see [GitLab Mirror](#gitlab-mirror)).
 
 | What | Address |
 | --- | --- |
@@ -32,7 +32,7 @@ The certificate is signed by the lab CA (`clusters/k3s-lab/authentik-ca.crt`). W
 | --- | --- | --- | --- |
 | `flux-bot` `flux-git-*` | `write:repository`, `write:issue` | Flux source, image update pushes, commit statuses, PR previews | `scripts\Set-FluxGiteaToken.ps1` |
 | `flux-bot` `registry-pull-*` | `read:package` | `gitea-registry` pull Secrets in `demo`, `telemetry`, `preview` | `scripts\Set-RegistryCredential.ps1` |
-| `ci-bot` `ci` | `write:package`, `write:repository`, `write:issue` | Actions secret `CI_BOT_TOKEN`: registry push, image update PRs | by hand in the repository settings |
+| `ci-bot` `ci` | `write:package`, `write:repository`, `write:issue` | Actions secret `CI_BOT_TOKEN`: registry push, image update PRs, mirror state branch and GitHub changes pushed back to Gitea | by hand in the repository settings |
 
 Both scripts create the new token inside the Gitea pod, rewrite the SOPS files, and never print the value. Commit the files through a pull request; after Flux applies them, run the same script with `-RemoveOldTokens`. It deletes the bot's older tokens with that prefix only when every live Secret already uses the new one.
 
@@ -56,7 +56,7 @@ Check it with prompts switched off: `$env:GIT_TERMINAL_PROMPT=0; git ls-remote g
 These settings live in the Gitea database, not in Git, so the backup covers them:
 
 - Branch protection on `main`: changes go through pull requests that need the `manifests / manifests*` check. Only `ondrej` may push directly.
-- Actions variables `REGISTRY` and `IMAGE_PREFIX`; secrets `CI_BOT_TOKEN` and `GITLAB_MIRROR_SSH_KEY`.
+- Actions variables `REGISTRY` and `IMAGE_PREFIX`; secrets `CI_BOT_TOKEN`, `GH_MIRROR_PAT`, and `GITLAB_MIRROR_SSH_KEY`.
 - Webhook 1 sends every push to the Flux Receiver (`clusters/k3s-lab/flux-receiver.yaml`), so Flux syncs right away instead of waiting for its 1-minute poll. Webhooks may call only `10.43.0.0/16:80` (`[security] EGRESS_MODE = strict`, `ALLOWED_HOST_LIST`): since Gitea 28 a private target must match an IP or CIDR entry, a host name such as `webhook-receiver.flux-system.svc.cluster.local` is not enough. A leftover `[webhook] ALLOWED_HOST_LIST` would still override that list. Removing a section from the values does not remove it: Helm writes the sections to the `gitea-inline-config` Secret as `stringData`, which leaves removed keys in `data`, and the init container never deletes keys from `app.ini` on the volume. During the upgrade to 28 the `webhook` key was removed from the Secret (`kubectl -n gitea patch secret gitea-inline-config --type=json -p '[{"op":"remove","path":"/data/webhook"}]'`) and from `/data/gitea/conf/app.ini` by hand, then the pod was restarted. Do the same when you drop any other section or key.
 - Label `preview` for pull request previews.
 
@@ -68,10 +68,22 @@ These settings live in the Gitea database, not in Git, so the backup covers them
 | `demo`, `telemetry` | changes to the app | Tests and builds the image; on `main` pushes `<SHA>` and `main-<UTC timestamp>-<short SHA>` |
 | `image-updates` | push to `flux/image-updates` | Opens the `chore(images)` PR as `ci-bot` and merges it when checks pass |
 | `preview` | PR labelled `preview` | Builds `demo:<head SHA>` for the preview |
-| `mirror` | every push, tag, and branch deletion | Pushes all branches and tags to GitLab |
+| `mirror` | every push, tag, and branch deletion; every 5 minutes | Reconciles Gitea with GitHub in both directions and pushes all branches and tags to GitLab |
 | `vmware` | manual, or `[run-vmware-semaphore]` on `main` | Disposable VMware K3s test; needs a host runner (see [vmware-ephemeral-k3s.md](vmware-ephemeral-k3s.md)) |
 
 Delivery details are in [gitops-delivery.md](gitops-delivery.md).
+
+## GitHub Mirror
+
+`github.com/ondrejnr/k3s-gitops` is a two-way mirror of Gitea, kept by the `mirror` workflow in Gitea Actions. The `github` job runs on every push, tag, deletion, and manual start, and every 5 minutes for changes made on GitHub (GitHub cannot reach the lab directly, so those wait for the next scheduled run). Gitea remains the source of truth:
+
+- a branch or tag that exists only on Gitea is pushed to GitHub;
+- a branch or tag that exists only on GitHub is copied to Gitea;
+- fast-forward changes go both ways: GitHub commits are pushed to a Gitea branch, or pushed to GitHub when Gitea is ahead;
+- if the two sides diverged, Gitea wins and the GitHub ref is force-pushed over, so commits made only on GitHub on a diverged ref are lost;
+- deletions go only from Gitea to GitHub; a ref deleted on GitHub reappears from Gitea.
+
+The workflow keeps its last synced refs in `state.json` on the internal `mirror/state` branch; the record is what tells a new GitHub branch apart from a branch deleted in Gitea. GitHub changes to `main` cannot be pushed directly to Gitea because `main` is protected, so the workflow pushes them to the internal `mirror/github-main` branch and opens (or reuses) a pull request as `ci-bot` that merges when the required checks pass. A conflicting or failing GitHub change leaves the pull request open and `main` unchanged. Both `mirror/*` branches stay in Gitea and are excluded from the GitHub and GitLab mirrors.
 
 ## GitLab Mirror
 
