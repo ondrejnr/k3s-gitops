@@ -1,0 +1,8 @@
+apiVersion: source.toolkit.fluxcd.io/v1
+kind: HelmRepository
+metadata:
+  name: stategraph
+  namespace: stategraph
+spec:
+  interval: 1h
+  url: https://stategraph.github.io/helm-charts

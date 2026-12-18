@@ -23,6 +23,13 @@ Operational notes for every service in the lab, grouped by component.
 - Image built by the Gitea Actions `demo` workflow; Flux image automation pushes `flux/image-updates`, and the `image-updates` workflow opens a `chore(images)` pull request that updates the pin in `clusters/k3s-lab/demo.yaml` and merges after its checks pass (see [gitops-delivery.md](gitops-delivery.md)).
 - Pull request previews: label the PR `preview`, then open `http://192.168.93.10/preview/mr-<number>/`.
 
+## Stategraph
+
+- Private trial only: `kubectl -n stategraph port-forward svc/stategraph 18080:80`, then open `http://localhost:18080`.
+- Check: `kubectl -n stategraph get pods,helmrelease`; health endpoints are `/health/live` and `/health/ready`.
+- The server uses the `stategraph` database in `pg-ha-lab` and runs on the cloud worker. The existing CNPG cluster has no off-site backups; do not use this trial for important state or plans until backups and recovery are verified.
+- No public ingress or Authentik integration is configured. Create the first admin account before exposing the service; configure public HTTPS, OIDC, and GitHub separately before connecting repositories.
+
 ## Flux
 
 - Check: `kubectl -n flux-system get kustomizations,gitrepositories,ocirepositories,helmrepositories`
