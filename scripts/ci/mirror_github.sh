@@ -2,8 +2,9 @@
 set -euo pipefail
 
 : "${CI_REPOSITORY_URL:?}"
+: "${CI_SERVER_TLS_CA_FILE:?}"
 : "${GH_MIRROR_TOKEN:?}"
-git clone --quiet --mirror "$CI_REPOSITORY_URL" repo.git
+git -c "http.sslCAInfo=${CI_SERVER_TLS_CA_FILE}" clone --quiet --mirror "$CI_REPOSITORY_URL" repo.git
 cd repo.git
 
 # GitLab is the only writer. Internal automation refs are not published.
