@@ -49,6 +49,12 @@ spec:
           value: /etc/ssl/stategraph-lab/ca.crt
         - name: SSL_CERT_DIR
           value: /etc/ssl/certs
+        # The lab GitLab runner VM sits behind passt user-mode networking and
+        # cannot hairpin to the public 164.5.250.37 hostPort. Give CI jobs the
+        # internal Traefik route for runner callbacks (only the webhook and
+        # work-manifest paths are exposed in gitlab-ingress.yaml).
+        - name: TERRAT_API_BASE
+          value: https://192.168.93.10/api
       extraVolumes:
         - name: stategraph-lab-ca
           configMap:
