@@ -1,7 +1,10 @@
 version: "1"
 
-# Drift detection - enabled with defaults
-drift: true
+# Drift detection - daily check at 6:00 (legacy format for OSS)
+drift:
+  enabled: true
+  schedule: daily
+  tag_query: ""
 
 # Directory configuration for your infra
 dirs:
@@ -24,7 +27,6 @@ workflows:
     plan:
       - type: init
       - type: plan
-        extra_args: ["-var-file=infra/terraform/terraform.tfvars"]
     apply:
       - type: init
       - type: apply
