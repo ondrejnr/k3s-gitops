@@ -1,6 +1,6 @@
 version: "1"
 
-# Drift detection - daily check at 6:00 (legacy format for OSS)
+# Drift detection - daily check (legacy format for OSS)
 drift:
   enabled: true
   schedule: daily
