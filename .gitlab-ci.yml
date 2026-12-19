@@ -1,4 +1,37 @@
+# Stategraph Orchestration pipeline. This is the pipeline file Stategraph's
+# GitLab connection expects: it starts an API pipeline with the WORK_TOKEN,
+# API_BASE_URL and RUNS_ON pipeline inputs, the internal terrateam-template
+# mirror runs the runner image, and the runner calls Stategraph back.
+spec:
+  inputs:
+    TERRATEAM_TRIGGER:
+      description: "Is this being triggered by Stategraph?"
+      type: string
+      default: "$TERRATEAM_TRIGGER"
+    WORK_TOKEN:
+      description: "The work token from Stategraph"
+      type: string
+      default: "$WORK_TOKEN"
+    API_BASE_URL:
+      description: "The base url for the Stategraph API"
+      type: string
+      default: "$API_BASE_URL"
+    RUNS_ON:
+      description: "The tags to use for the runner"
+      type: array
+      default: []
+---
+include:
+  - project: 'terrateam-io/terrateam-template'
+    file: 'terrateam-template.yml'
+    inputs:
+      TERRATEAM_TRIGGER: $[[ inputs.TERRATEAM_TRIGGER ]]
+      WORK_TOKEN: $[[ inputs.WORK_TOKEN ]]
+      API_BASE_URL: $[[ inputs.API_BASE_URL ]]
+      RUNS_ON: $[[ inputs.RUNS_ON ]]
+
 stages:
+  - terrateam
   - automation
   - validate
   - build
@@ -6,6 +39,9 @@ stages:
 
 workflow:
   rules:
+    # Stategraph plans/applies are API pipelines on the merge request branch,
+    # even when that branch already has an open merge request.
+    - if: '$CI_PIPELINE_SOURCE == "api"'
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
     - if: '$CI_COMMIT_BRANCH == "flux/image-updates"'
     - if: '$CI_PIPELINE_SOURCE == "schedule" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
@@ -13,6 +49,9 @@ workflow:
       when: never
     - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
     - if: '$CI_PIPELINE_SOURCE == "web" && $CI_COMMIT_BRANCH'
+
+terrateam_job:
+  extends: .terrateam_template
 
 default:
   image: ubuntu:24.04
@@ -36,6 +75,8 @@ manifests:
   stage: validate
   timeout: 20 minutes
   rules:
+    - if: '$CI_PIPELINE_SOURCE == "api"'
+      when: never
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
     - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
     - if: '$CI_PIPELINE_SOURCE == "web" && $CI_COMMIT_BRANCH'
@@ -95,6 +136,8 @@ build:demo:
   timeout: 20 minutes
   before_script: []
   rules:
+    - if: '$CI_PIPELINE_SOURCE == "api"'
+      when: never
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
       changes:
         - app/**
@@ -114,6 +157,8 @@ test:telemetry:
   image: python:3.12-slim
   timeout: 10 minutes
   rules:
+    - if: '$CI_PIPELINE_SOURCE == "api"'
+      when: never
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
       changes:
         - app/telemetry/**
@@ -137,6 +182,8 @@ build:telemetry:
   timeout: 25 minutes
   before_script: []
   rules:
+    - if: '$CI_PIPELINE_SOURCE == "api"'
+      when: never
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
       changes:
         - app/telemetry/**
@@ -177,6 +224,8 @@ vmware:smoke:
   timeout: 55 minutes
   before_script: []
   rules:
+    - if: '$CI_PIPELINE_SOURCE == "api"'
+      when: never
     - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
       when: manual
       allow_failure: true
@@ -192,6 +241,8 @@ vmware:semaphore:
   timeout: 55 minutes
   before_script: []
   rules:
+    - if: '$CI_PIPELINE_SOURCE == "api"'
+      when: never
     - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
       when: manual
       allow_failure: true

@@ -1,8 +1,10 @@
 # Image automation: GitLab CI publishes main-<UTC timestamp>-<short SHA>
 # tags, Flux picks the newest one per app and pushes the updated
-# {"$imagepolicy": ...} markers to the protected flux/image-updates branch.
+# {"$imagepolicy": ...} markers to the unprotected flux/image-updates branch.
 # The GitLab image-updates job opens an MR and merges it only after the real
 # merge request pipeline passes; Flux then deploys the digest-pinned image.
+# Keep flux/image-updates unprotected so GitLab deletes it after the squash
+# merge and Flux recreates it from main instead of a stale merge base.
 #
 # ImageRepositories use the gitlab-registry pull secrets and the lab CA;
 # ImagePolicies must share the automation's namespace.
