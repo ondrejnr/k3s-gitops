@@ -52,15 +52,12 @@ workflow:
 
 terrateam_job:
   extends: .terrateam_template
-  # The runner calls Stategraph over the internal lab HTTPS endpoint. GitLab
-  # mounts its trusted CA in CI_SERVER_TLS_CA_FILE; add it to the image's
-  # system bundle so both the runner (Python requests) and Terraform (Go)
-  # trust the lab CA while the public CA roots stay available for providers.
-  before_script:
-    - cat "$CI_SERVER_TLS_CA_FILE" >> /etc/ssl/certs/ca-certificates.crt
+  # The runner calls Stategraph over the internal lab HTTPS endpoint and trusts
+  # the lab CA through CUSTOM_CA_BUNDLE_*. The runner image installs those
+  # files into the system bundle before it talks to the Stategraph API, so no
+  # extra before_script is needed here.
   variables:
-    REQUESTS_CA_BUNDLE: /etc/ssl/certs/ca-certificates.crt
-    SSL_CERT_FILE: /etc/ssl/certs/ca-certificates.crt
+    CUSTOM_CA_BUNDLE_LAB: "$CI_SERVER_TLS_CA_FILE"
 
 default:
   image: ubuntu:24.04
