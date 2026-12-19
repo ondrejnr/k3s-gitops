@@ -1,0 +1,75 @@
+# Stategraph configuration for k3s-gitops
+# Add this file to the root of k3s-gitops repo as .stategraph/config.yml
+# Stategraph will pick it up automatically on next run (no redeployment needed)
+
+version: "1"
+
+# 1. Drift detection - daily check at 6:00
+drift:
+  enabled: true
+  schedules:
+    - name: "daily-drift-check"
+      cron: "0 6 * * *"
+      tag_query: ""
+
+# 2. Apply requirements - protect against unwanted applies
+apply_requirements:
+  create_pending_apply_check: true
+  checks:
+    - tag_query: ""
+      approved:
+        enabled: true
+        any_of_count: 1
+      merge_conflicts:
+        enabled: true
+      status_checks:
+        enabled: true
+        ignore_matching:
+          - "ci/.*"
+
+# 3. Cost estimation (requires INFRACOST_PRICING_API_ENDPOINT env var)
+cost_estimation:
+  enabled: true
+
+# 4. Access control - who can plan/apply
+access_control:
+  enabled: true
+  policies:
+    - tag_query: ""
+      plan: ["*"]
+      apply: ["role:maintainer"]
+
+# 5. Auto-apply after merge (optional)
+automerge:
+  enabled: false
+
+# 6. Notifications (configure webhook_url for Slack)
+notifications:
+  slack:
+    webhook_url: ""
+
+# 7. Directory configuration for your infra
+dirs:
+  infra/terraform:
+    tags: ["infra", "terraform"]
+    workspaces:
+      default:
+        tags: ["default"]
+    when_modified:
+      file_patterns: ["infra/terraform/*.tf", "infra/terraform/*.tfvars"]
+  infra/terraform-cvicenie:
+    tags: ["infra", "cvicenie"]
+    workspaces:
+      default:
+        tags: ["default"]
+
+# 8. Custom workflows
+workflows:
+  - tag_query: "infra"
+    plan:
+      - type: init
+      - type: plan
+        extra_args: ["-var-file=infra/terraform/terraform.tfvars"]
+    apply:
+      - type: init
+      - type: apply
