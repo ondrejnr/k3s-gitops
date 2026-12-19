@@ -261,6 +261,20 @@ spec:
                             mountPath: /combined-ca
                     containers:
                       - name: terrakube-executor
+                        # The chart defaults readiness to every 2s with a 1s timeout and one
+                        # failure. Brief VM pauses then emit warnings even while plans succeed.
+                        startupProbe:
+                          timeoutSeconds: 5
+                          failureThreshold: 60
+                          periodSeconds: 5
+                        readinessProbe:
+                          timeoutSeconds: 5
+                          periodSeconds: 10
+                          failureThreshold: 3
+                        livenessProbe:
+                          timeoutSeconds: 10
+                          periodSeconds: 30
+                          failureThreshold: 6
                         env:
                           - name: SSL_CERT_FILE
                             value: /etc/terrakube/ca/ca-certificates.crt
