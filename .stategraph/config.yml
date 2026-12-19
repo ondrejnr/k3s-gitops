@@ -1,6 +1,6 @@
 version: "1"
 
-# Drift detection - daily check at 6:00
+# Drift detection - enabled with defaults
 drift: true
 
 # Directory configuration for your infra
