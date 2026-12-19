@@ -47,7 +47,7 @@ spec:
                     command: ["/bin/sh", "-ec"]
                     args:
                       - |
-                        cp -a /usr/local/share/stategraph/ui/. /ui-patched/
+                        cp -R /usr/local/share/stategraph/ui/. /ui-patched/
                         chmod -R u+w /ui-patched/_next/static
                         if grep -rqE 'gitlab:"https://gitlab\.com"' /ui-patched/_next/static; then
                           grep -rlE 'gitlab:"https://gitlab\.com"' /ui-patched/_next/static | xargs -r sed -i 's#gitlab:"https://gitlab\.com"#gitlab:"https://192.168.93.10/gitlab"#g'
