@@ -1,21 +1,10 @@
-# Cvicenie: zivotny cyklus terraform_data zdroja s vlastnym lokalnym stavom.
-# terraform_data nevytvara ziadny externy objekt - existuje iba v Terraform state.
-# State je ulozeny lokalne (pre Stategraph).
+# Cvicenie: zivotny cyklus terraform_data zdroja bez akehokolvek providera.
+# terraform_data nevytvara ziadny externy objekt - existuje iba v Terraform state,
+# takze init/plan prejde aj v GitLab CI runneri bez kubeconfigu a bez pristupu
+# do klastra. Stav je lokalny v pracovnom adresari runnera.
 
 terraform {
   required_version = ">= 1.5.0"
-
-  required_providers {
-    kubernetes = {
-      source  = "hashicorp/kubernetes"
-      version = "~> 2.30"
-    }
-  }
-}
-
-provider "kubernetes" {
-  config_path    = "~/.kube/config"
-  config_context = "k3s-lab"
 }
 
 resource "terraform_data" "cvicenie" {

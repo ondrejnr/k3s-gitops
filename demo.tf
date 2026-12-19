@@ -1,1 +1,0 @@
-resource "null_resource" "demo" { triggers = { test = "stategraph-demo-063900" } }

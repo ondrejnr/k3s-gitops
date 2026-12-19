@@ -1,4 +1,37 @@
+# Stategraph Orchestration pipeline. This is the pipeline file Stategraph's
+# GitLab connection expects: it starts an API pipeline with the WORK_TOKEN,
+# API_BASE_URL and RUNS_ON pipeline inputs, the internal terrateam-template
+# mirror runs the runner image, and the runner calls Stategraph back.
+spec:
+  inputs:
+    TERRATEAM_TRIGGER:
+      description: "Is this being triggered by Stategraph?"
+      type: string
+      default: "$TERRATEAM_TRIGGER"
+    WORK_TOKEN:
+      description: "The work token from Stategraph"
+      type: string
+      default: "$WORK_TOKEN"
+    API_BASE_URL:
+      description: "The base url for the Stategraph API"
+      type: string
+      default: "$API_BASE_URL"
+    RUNS_ON:
+      description: "The tags to use for the runner"
+      type: array
+      default: []
+---
+include:
+  - project: 'terrateam-io/terrateam-template'
+    file: 'terrateam-template.yml'
+    inputs:
+      TERRATEAM_TRIGGER: $[[ inputs.TERRATEAM_TRIGGER ]]
+      WORK_TOKEN: $[[ inputs.WORK_TOKEN ]]
+      API_BASE_URL: $[[ inputs.API_BASE_URL ]]
+      RUNS_ON: $[[ inputs.RUNS_ON ]]
+
 stages:
+  - terrateam
   - automation
   - validate
   - build
@@ -6,6 +39,9 @@ stages:
 
 workflow:
   rules:
+    # Stategraph plans/applies are API pipelines on the merge request branch,
+    # even when that branch already has an open merge request.
+    - if: '$CI_PIPELINE_SOURCE == "api"'
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
     - if: '$CI_COMMIT_BRANCH == "flux/image-updates"'
     - if: '$CI_PIPELINE_SOURCE == "schedule" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
@@ -13,6 +49,30 @@ workflow:
       when: never
     - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
     - if: '$CI_PIPELINE_SOURCE == "web" && $CI_COMMIT_BRANCH'
+
+terrateam_job:
+  extends: .terrateam_template
+  # Two fixes the stock runner image needs in this lab:
+  # 1. Trust the lab CA. GitLab mounts it in CI_SERVER_TLS_CA_FILE; append it
+  #    to the system bundle so the runner (Python requests) and Terraform (Go)
+  #    trust https://192.168.93.10 while the public roots stay available.
+  # 2. terrateamio/action#767: perform_merge deepens only the checked-out
+  #    commit, never the base ref, so an MR that is behind main fails with
+  #    "Could not merge destination branch" on a shallow checkout. Deepen the
+  #    base ref as well. Remove this patch when the action image ships the fix.
+  before_script:
+    - cat "$CI_SERVER_TLS_CA_FILE" >> /etc/ssl/certs/ca-certificates.crt
+    - |
+      python3 - <<'PYEOF'
+      import pathlib
+      path = pathlib.Path('/terrat_runner/main.py')
+      source = path.read_text()
+      old = "subprocess.check_call(['git', 'fetch', '--deepen=100', 'origin', '+' + current_commit])"
+      added = "                subprocess.check_call(['git', 'fetch', '--deepen=100', 'origin', base_ref + ':refs/remotes/origin/' + base_ref])"
+      if old + '\n' + added not in source:
+          assert source.count(old) == 1, 'unexpected terrat_runner main.py layout'
+          path.write_text(source.replace(old, old + '\n' + added))
+      PYEOF
 
 default:
   image: ubuntu:24.04
@@ -36,6 +96,8 @@ manifests:
   stage: validate
   timeout: 20 minutes
   rules:
+    - if: '$CI_PIPELINE_SOURCE == "api"'
+      when: never
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
     - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
     - if: '$CI_PIPELINE_SOURCE == "web" && $CI_COMMIT_BRANCH'
@@ -95,6 +157,8 @@ build:demo:
   timeout: 20 minutes
   before_script: []
   rules:
+    - if: '$CI_PIPELINE_SOURCE == "api"'
+      when: never
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
       changes:
         - app/**
@@ -114,6 +178,8 @@ test:telemetry:
   image: python:3.12-slim
   timeout: 10 minutes
   rules:
+    - if: '$CI_PIPELINE_SOURCE == "api"'
+      when: never
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
       changes:
         - app/telemetry/**
@@ -137,6 +203,8 @@ build:telemetry:
   timeout: 25 minutes
   before_script: []
   rules:
+    - if: '$CI_PIPELINE_SOURCE == "api"'
+      when: never
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
       changes:
         - app/telemetry/**
@@ -177,6 +245,8 @@ vmware:smoke:
   timeout: 55 minutes
   before_script: []
   rules:
+    - if: '$CI_PIPELINE_SOURCE == "api"'
+      when: never
     - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
       when: manual
       allow_failure: true
@@ -192,6 +262,8 @@ vmware:semaphore:
   timeout: 55 minutes
   before_script: []
   rules:
+    - if: '$CI_PIPELINE_SOURCE == "api"'
+      when: never
     - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
       when: manual
       allow_failure: true

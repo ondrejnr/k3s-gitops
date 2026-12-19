@@ -1,10 +1,12 @@
 version: "1"
 
-# Drift detection - daily check (legacy format for OSS)
+# Drift detection - daily check of the external Terraform directory only.
+# infra/terraform-cvicenie uses ephemeral local state in CI, so drifting it
+# would always report the terraform_data resource as new.
 drift:
   enabled: true
   schedule: daily
-  tag_query: ""
+  tag_query: "terraform"
 
 # Directory configuration for your infra
 dirs:
@@ -22,8 +24,14 @@ dirs:
         tags: ["default"]
 
 # Custom workflows
+# runs_on selects the project GitLab runner that executes plans and applies.
+# The lab-validation runner is project-locked and does not accept untagged jobs.
 workflows:
   - tag_query: "infra"
+    runs_on: [lab-validation]
+    engine:
+      name: terraform
+      version: "1.17.2"
     plan:
       - type: init
       - type: plan
