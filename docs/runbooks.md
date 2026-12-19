@@ -28,7 +28,8 @@ Operational notes for every service in the lab, grouped by component.
 - Private trial only: `kubectl -n stategraph port-forward svc/stategraph 18080:80`, then open `http://localhost:18080`.
 - Check: `kubectl -n stategraph get pods,helmrelease`; health endpoints are `/health/live` and `/health/ready`.
 - The server uses the `stategraph` database in `pg-ha-lab` and runs on the cloud worker. The existing CNPG cluster has no off-site backups; do not use this trial for important state or plans until backups and recovery are verified.
-- No public ingress or Authentik integration is configured. Create the first admin account before exposing the service; configure public HTTPS, OIDC, and GitHub separately before connecting repositories.
+- The console is public at `https://164.5.250.37` behind the `stategraph-edge` Caddy pod; sign-in is Authentik OIDC (`https://164.5.250.37/auth/application/o/stategraph/`). Interactive `/auth/` and console routes are limited to the operator network.
+- GitLab Orchestration is connected for `ondrej-group`: the project webhook posts to the internal Traefik route `https://192.168.93.10/api/v1/gitlab/events`, and runner callbacks use `TERRAT_API_BASE=https://192.168.93.10/api` (see `clusters/k3s-lab/stategraph/gitlab-ingress.yaml`). Plans run on the `lab-validation` project runner via the `terrateam_job` CI job.
 
 ## Flux
 
