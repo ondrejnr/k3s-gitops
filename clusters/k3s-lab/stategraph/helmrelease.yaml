@@ -14,6 +14,46 @@ spec:
         kind: HelmRepository
         name: stategraph
         namespace: stategraph
+  # The Hermes console builds "View on GitLab" / "View on GitLab" links from a
+  # hardcoded https://gitlab.com default and never passes the configured
+  # webBaseUrl to the link helpers (code/src/hermes/lib/vcs/links.ts), so on
+  # this self-managed GitLab every such link opens gitlab.com and returns 404.
+  # Serve the static console from a copy whose default GitLab base points at
+  # the lab instance. The init container re-copies the UI from the image on
+  # each pod start, so a server upgrade only needs the image tag below to
+  # match the chart's image. Remove this block once upstream passes
+  # GITLAB_WEB_BASE_URL through to the console links.
+  postRenderers:
+    - kustomize:
+        patches:
+          - target:
+              group: apps
+              version: v1
+              kind: Deployment
+              name: stategraph
+              namespace: stategraph
+            patch: |
+              - op: add
+                path: /spec/template/spec/securityContext
+                value:
+                  fsGroup: 1000
+              - op: add
+                path: /spec/template/spec/initContainers
+                value:
+                  - name: stategraph-ui-gitlab-links
+                    image: ghcr.io/stategraph/stategraph-server-oss:4.0.9
+                    imagePullPolicy: IfNotPresent
+                    command: ["/bin/sh", "-ec"]
+                    args:
+                      - |
+                        cp -a /usr/local/share/stategraph/ui/. /ui-patched/
+                        chmod -R u+w /ui-patched/_next/static
+                        if grep -rqE 'gitlab:"https://gitlab\.com"' /ui-patched/_next/static; then
+                          grep -rlE 'gitlab:"https://gitlab\.com"' /ui-patched/_next/static | xargs -r sed -i 's#gitlab:"https://gitlab\.com"#gitlab:"https://192.168.93.10/gitlab"#g'
+                        fi
+                    volumeMounts:
+                      - name: stategraph-ui-patched
+                        mountPath: /ui-patched
   values:
     stategraph:
       edition: oss
@@ -59,9 +99,14 @@ spec:
         - name: stategraph-lab-ca
           configMap:
             name: lab-ca
+        - name: stategraph-ui-patched
+          emptyDir: {}
       extraVolumeMounts:
         - name: stategraph-lab-ca
           mountPath: /etc/ssl/stategraph-lab
+          readOnly: true
+        - name: stategraph-ui-patched
+          mountPath: /usr/local/share/stategraph/ui
           readOnly: true
     nodeSelector:
       k3s-lab/location: cloud
