@@ -2,7 +2,6 @@ version: "1"
 
 # Drift detection - daily check at 6:00
 drift:
-  enabled: true
   schedules:
     - cron: "0 6 * * *"
       tag_query: ""
