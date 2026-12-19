@@ -1,10 +1,7 @@
 version: "1"
 
 # Drift detection - daily check at 6:00
-drift:
-  schedules:
-    - cron: "0 6 * * *"
-      tag_query: ""
+drift: true
 
 # Directory configuration for your infra
 dirs:
