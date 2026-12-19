@@ -26,12 +26,13 @@ spec:
   postRenderers:
     - kustomize:
         patches:
+          # The chart renders the Deployment without metadata.namespace, so
+          # the target must not select on namespace or the patch is skipped.
           - target:
               group: apps
               version: v1
               kind: Deployment
               name: stategraph
-              namespace: stategraph
             patch: |
               - op: add
                 path: /spec/template/spec/securityContext
