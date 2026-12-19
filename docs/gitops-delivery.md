@@ -43,6 +43,8 @@ The image lines carry setter markers such as `# {"$imagepolicy": "flux-system:de
 
 Flux pushes `flux/image-updates`, and the GitLab `image-updates` job creates or reuses the merge request, waits for a real `merge_request_event` pipeline, and squash-merges with branch deletion when validation succeeds.
 
+`flux/image-updates` must stay unprotected. Flux bases each push on the existing remote branch, so after a squash merge that branch has to disappear. GitLab never auto-deletes a protected branch; the next Flux commit would then start from the pre-merge base and leave the MR in conflict with `main`. Because the `image-updates` job runs on this branch, `LAB_AUTOMATION_TOKEN` has to be masked with protected disabled.
+
 - Check: `kubectl -n flux-system get imagepolicies,imageupdateautomations` and `kubectl get imagerepositories -A`
 - Run now: `flux -n flux-system reconcile image update k3s-lab`
 - Pause: `flux -n flux-system suspend image update k3s-lab`
@@ -65,10 +67,11 @@ Limits: at most five previews (`filter.limit`), and the `preview` namespace has 
 
 ## Tokens
 
-Flux, previews, and registry pulls use SOPS-encrypted GitLab credentials in `clusters/k3s-lab/secrets/gitlab.sops.yaml` (`flux-system-gitlab`, `flux-system-gitlab-private`, `gitlab-webhook-token`, `demo/gitlab-registry`, `telemetry/gitlab-registry`, `preview/gitlab-registry`, `preview/gitlab-token`). CI automation uses protected, masked project variables (`LAB_AUTOMATION_TOKEN` and `GH_MIRROR_TOKEN`).
+Flux, previews, and registry pulls use SOPS-encrypted GitLab credentials in `clusters/k3s-lab/secrets/gitlab.sops.yaml` (`flux-system-gitlab`, `flux-system-gitlab-private`, `gitlab-webhook-token`, `demo/gitlab-registry`, `telemetry/gitlab-registry`, `preview/gitlab-registry`, `preview/gitlab-token`). CI automation uses masked project variables: `LAB_AUTOMATION_TOKEN` (unprotected, so the job can run on `flux/image-updates`) and `GH_MIRROR_TOKEN` (protected, only used on `main`).
 
 ## Risks and Recovery
 
 - If an image update breaks an app, revert the `chore(images)` commit through a merge request and suspend the automation until a fixed image is built.
 - Auto-merge depends on the `merge_request_event` pipeline. A failed check leaves the MR open.
+- Do not add `flux/*` or `flux/image-updates` to protected branches. If an image MR reports `has_conflicts=true`, the stale branch survived a squash merge: close the MR, delete `flux/image-updates`, and let Flux recreate it from `main` (annotate `ImageUpdateAutomation` `k3s-lab` with `reconcile.fluxcd.io/requestedAt` to run immediately).
 - The ephemeral VM (`scripts\Invoke-EphemeralK3s.ps1`) also applies `gotk-components.yaml` and reconciles from GitLab over `CI_JOB_TOKEN` or `GITLAB_TOKEN`.
