@@ -139,7 +139,10 @@ On a fresh installation the volume binds only when a job is scheduled. Start an
 initial job with `kubectl -n terrakube create job --from=cronjob/terrakube-backup terrakube-backup-initial`
 instead of waiting for the nightly schedule. The job's temporary in-memory
 workspace is limited to 512 MiB, so an individual dump or object exceeding that
-limit causes the backup to fail.
+limit causes the backup to fail. Since 2026-12-19 the job waits up to 10 minutes
+for MinIO and PostgreSQL to accept connections, so a missed run after a host
+reboot no longer fails while the services are still starting (`botocore
+EndpointConnectionError`).
 
 The chart uses the vendor's legacy Bitnami images for its bundled database,
 object storage and LDAP. This setup is for a trusted lab, not a production

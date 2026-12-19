@@ -67,3 +67,14 @@ spec:
           annotations:
             summary: "{{ $labels.service }} returns more than 5% HTTP 5xx responses"
             description: "Check the backend pods behind {{ $labels.service }}."
+    - name: nodes
+      rules:
+        - alert: NodeRebooted
+          # The control plane is a VMware VM on a laptop that reboots unexpectedly now and then;
+          # node_boot_time_seconds changes whenever a node starts.
+          expr: changes(node_boot_time_seconds[30m]) > 0
+          labels:
+            severity: warning
+          annotations:
+            summary: "Node {{ $labels.instance }} rebooted within the last 30 minutes"
+            description: "Check the host: Windows Event Log Kernel-Power 41 / EventLog 6008 on the VMware host, kubelet and k3s logs."

@@ -2,7 +2,7 @@
 # with the kine/SQLite datastore this lab uses, so old events accumulate forever
 # and Headlamp's Events page fills with stale entries. This CronJob deletes
 # events older than 10 minutes (matching event-ttl=10m on the control plane)
-# every two minutes. Deleting core v1 Events also removes the mirrored
+# every ten minutes. Deleting core v1 Events also removes the mirrored
 # events.k8s.io objects.
 # Concurrent TTL deletions (404) are logged and skipped; other API errors fail the Job.
 apiVersion: v1
@@ -98,7 +98,7 @@ metadata:
   labels:
     app: event-pruner
 spec:
-  schedule: "*/2 * * * *"
+  schedule: "*/10 * * * *"
   concurrencyPolicy: Forbid
   startingDeadlineSeconds: 120
   successfulJobsHistoryLimit: 1

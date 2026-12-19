@@ -10,8 +10,21 @@ spec:
     enablePodAntiAffinity: true
     podAntiAffinityType: required
     topologyKey: kubernetes.io/hostname
-  # The cluster was originally restored from GCS. GCP is gone and the lab keeps no off-site
-  # backups or WAL archive; new instances clone from the primary with pg_basebackup.
+  # The cluster was originally restored from GCS. GCP is gone; since 2026-12-19 base backups and
+  # WAL go to the lab MinIO (same S3 endpoint as Terrakube storage), still on-host only. New
+  # instances clone from the primary with pg_basebackup.
+  backup:
+    barmanObjectStore:
+      destinationPath: s3://pg-ha-lab/
+      endpointURL: http://terrakube-minio.terrakube.svc.cluster.local:9000
+      s3Credentials:
+        accessKeyId:
+          name: pg-ha-lab-backup-s3
+          key: AWS_ACCESS_KEY_ID
+        secretAccessKey:
+          name: pg-ha-lab-backup-s3
+          key: AWS_SECRET_ACCESS_KEY
+    retentionPolicy: "7d"
   bootstrap:
     initdb:
       database: app

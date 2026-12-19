@@ -27,7 +27,7 @@ Operational notes for every service in the lab, grouped by component.
 
 - Private trial only: `kubectl -n stategraph port-forward svc/stategraph 18080:80`, then open `http://localhost:18080`.
 - Check: `kubectl -n stategraph get pods,helmrelease`; health endpoints are `/health/live` and `/health/ready`.
-- The server uses the `stategraph` database in `pg-ha-lab` and runs on the cloud worker. The existing CNPG cluster has no off-site backups; do not use this trial for important state or plans until backups and recovery are verified.
+- The server uses the `stategraph` database in `pg-ha-lab` and runs on the cloud worker. The CNPG cluster takes nightly base backups and WAL archiving into the lab MinIO since 2026-12-19 (see PostgreSQL HA below), but they are still on-host only; do not treat them as off-site protection yet.
 - The console is public at `https://164.5.250.37` behind the `stategraph-edge` Caddy pod; sign-in is Authentik OIDC (`https://164.5.250.37/auth/application/o/stategraph/`). Interactive `/auth/` and console routes are limited to the operator network.
 - GitLab Orchestration is connected for `ondrej-group`: the project webhook posts to the internal Traefik route `https://192.168.93.10/api/v1/gitlab/events`, and runner callbacks use `TERRAT_API_BASE=https://192.168.93.10/api` (see `clusters/k3s-lab/stategraph/gitlab-ingress.yaml`). Plans run on the `lab-validation` project runner via the `terrateam_job` CI job.
 
@@ -265,7 +265,7 @@ Large Helm history also slows every Secret list, because a release secret holds 
 - The cluster runs two instances, one per node (`instances: 2`, required anti-affinity); the preferred primary and the switchback CronJob are described in [longhorn.md](longhorn.md#preferred-primary). Until the second VMware node existed it ran a single instance, because replicas on the former 2 GB and 2.5 GB workers thrashed the page cache.
 - Probe timeouts in `clusters/k3s-lab/postgres-lab/cluster.yaml` are raised on purpose: the CNPG isolation check calls the Kubernetes API, and its 1 s default is shorter than the K3s API latency on this lab, which made the primary restart in a loop. Keep them when editing the cluster.
 - Any change to the `Cluster` spec that restarts the instance makes the read-write endpoint unavailable for about 1–3 minutes. Plan changes for a quiet moment.
-- Backups: none. Since 2026-12-14 there is no WAL archive, base backup, Barman Cloud Plugin or `ObjectStore`; the GCS bucket was deleted with GCP. The second instance protects against losing one node, not against deleting data. Take a `pg_dumpall` before risky changes; see [backup-vm.md](backup-vm.md). If an instance stays `1/2` with `Detected ready WAL files in a former primary` in its log, something is archiving WAL again: check that the `Cluster` has no `plugins` or `backup` section.
+- Backups: since 2026-12-19 the cluster runs nightly base backups and WAL archiving into the lab MinIO (`s3://pg-ha-lab/`, 7-day retention, `ScheduledBackup` + `spec.backup.barmanObjectStore` in `cluster.yaml`). The MinIO data is on `k3s-cp`, so this is still not off-site protection; copy the bucket off the host regularly. The second instance protects against losing one node, not against deleting data. Take a `pg_dumpall` before risky changes; see [backup-vm.md](backup-vm.md). Verify after changes: `kubectl -n postgres-lab get backups,scheduledbackups`.
 
 ## Semaphore
 

@@ -63,6 +63,12 @@ spec:
         disable_prometheus_converter: true
 
     defaultRules:
+      groups:
+        # The k3s API server metrics are not scraped (kubeApiServer is disabled at the bottom of
+        # this file), so these recording rules can never produce samples and fired
+        # RecordingRulesNoData permanently.
+        kube-apiserver-availability.rules:
+          enabled: false
       rules:
         # N-1 checks: all requests must fit after losing the largest node, i.e. on the 2 vCPU / 3 GB
         # worker alone. That cannot hold with two nodes and one server, and losing k3s-cp stops the

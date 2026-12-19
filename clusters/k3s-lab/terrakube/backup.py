@@ -5,6 +5,7 @@ import re
 import subprocess
 import tarfile
 import tempfile
+import time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -14,6 +15,25 @@ import boto3
 WORK = Path("/work")
 BACKUP = Path("/backup")
 BACKUP_NAME = re.compile(r"^snapshot-(\d{8}T\d{6}Z)\.tar\.gz$")
+STARTUP_RETRY_TIMEOUT = 600
+STARTUP_RETRY_INTERVAL = 10
+
+
+def wait_until_ready(operation, description):
+    # After a host reboot the CronJob can start while MinIO or PostgreSQL is still
+    # coming up; boto3 does not retry connection errors on its own.
+    deadline = time.monotonic() + STARTUP_RETRY_TIMEOUT
+    while True:
+        try:
+            return operation()
+        except Exception as error:
+            if time.monotonic() >= deadline:
+                raise
+            print(
+                "%s not ready yet, retrying in %ds: %s" % (description, STARTUP_RETRY_INTERVAL, error),
+                flush=True,
+            )
+            time.sleep(STARTUP_RETRY_INTERVAL)
 
 
 def objects(s3):
@@ -59,12 +79,15 @@ def main():
         aws_access_key_id=os.environ["MINIO_ACCESS_KEY"],
         aws_secret_access_key=os.environ["MINIO_SECRET_KEY"],
     )
-    before = objects(s3)
+    before = wait_until_ready(lambda: objects(s3), "MinIO")
     with tempfile.TemporaryDirectory(prefix=".backup-", dir=BACKUP) as temporary:
         database = WORK / "database.dump"
-        subprocess.run(
-            ["pg_dump", "--format=custom", "--no-owner", "--no-acl", "--file", str(database)],
-            check=True,
+        wait_until_ready(
+            lambda: subprocess.run(
+                ["pg_dump", "--format=custom", "--no-owner", "--no-acl", "--file", str(database)],
+                check=True,
+            ),
+            "pg_dump",
         )
         archive_path = Path(temporary) / "backup.tar.gz"
         manifest = {"database_sha256": digest_file(database), "objects": []}

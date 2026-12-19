@@ -1,0 +1,16 @@
+# Nightly base backups into the lab MinIO (s3://pg-ha-lab/); retention is enforced
+# by the Cluster's spec.backup.retentionPolicy. See docs/runbooks.md, PostgreSQL HA.
+apiVersion: postgresql.cnpg.io/v1
+kind: ScheduledBackup
+metadata:
+  name: pg-ha-lab
+  namespace: postgres-lab
+  annotations:
+    kustomize.toolkit.fluxcd.io/prune: disabled
+spec:
+  schedule: "0 3 * * *"
+  # Run one backup right after creation so the whole pipeline is verified the same day.
+  immediate: true
+  backupOwnerReference: self
+  cluster:
+    name: pg-ha-lab
