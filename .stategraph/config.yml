@@ -1,6 +1,6 @@
 version: "1"
 
-# 1. Drift detection - daily check at 6:00
+# Drift detection - daily check at 6:00
 drift:
   enabled: true
   schedules:
@@ -8,34 +8,7 @@ drift:
       cron: "0 6 * * *"
       tag_query: ""
 
-# 2. Apply requirements - protect against unwanted applies
-apply_requirements:
-  create_pending_apply_check: true
-  checks:
-    - tag_query: ""
-      approved:
-        enabled: true
-        any_of_count: 1
-      merge_conflicts:
-        enabled: true
-      status_checks:
-        enabled: true
-        ignore_matching:
-          - "ci/.*"
-
-# 3. Cost estimation (requires INFRACOST_PRICING_API_ENDPOINT env var)
-cost_estimation:
-  enabled: true
-
-# 4. Access control - who can plan/apply
-access_control:
-  enabled: true
-  policies:
-    - tag_query: ""
-      plan: ["*"]
-      apply: ["role:maintainer"]
-
-# 5. Directory configuration for your infra
+# Directory configuration for your infra
 dirs:
   infra/terraform:
     tags: ["infra", "terraform"]
@@ -50,7 +23,7 @@ dirs:
       default:
         tags: ["default"]
 
-# 5. Custom workflows
+# Custom workflows
 workflows:
   - tag_query: "infra"
     plan:
