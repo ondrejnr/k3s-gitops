@@ -68,7 +68,7 @@ terrateam_job:
       path = pathlib.Path('/terrat_runner/main.py')
       source = path.read_text()
       old = "subprocess.check_call(['git', 'fetch', '--deepen=100', 'origin', '+' + current_commit])"
-      added = "                subprocess.check_call(['git', 'fetch', '--deepen=100', 'origin', base_ref + ':refs/remotes/origin/' + base_ref])"
+      added = "                subprocess.check_call(['git', 'fetch', '--deepen=100', 'origin', '+' + base_ref + ':refs/remotes/origin/' + base_ref])"
       if old + '\n' + added not in source:
           assert source.count(old) == 1, 'unexpected terrat_runner main.py layout'
           path.write_text(source.replace(old, old + '\n' + added))
