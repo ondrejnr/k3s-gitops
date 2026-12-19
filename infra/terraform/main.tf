@@ -1,32 +1,54 @@
-# Terraform pre lab: spravuje veci MIMO klastra (Gitea).
-# Aplikacie v klastri spravuje Flux - tu sa nic z klastra nemeni.
-# State je v Terrakube, nie v repozitari.
+# Terraform pre lab: spravuje K3s prostriedky cez Kubernetes provider.
+# State je ulozeny lokalne (pre Stategraph) alebo v S3/MinIO ak nakonfigurovane.
 
 terraform {
-  cloud {
-    hostname     = "192.168.93.10:30444"
-    organization = "testnr"
-    workspaces {
-      name = "lab-gitops"
-    }
-  }
+  required_version = ">= 1.5.0"
 
   required_providers {
-    gitea = {
-      source  = "lerentis/gitea"
-      version = "~> 0.16"
+    kubernetes = {
+      source  = "hashicorp/kubernetes"
+      version = "~> 2.30"
     }
+    helm = {
+      source  = "hashicorp/helm"
+      version = "~> 2.10"
+    }
+  }
+
+  # Lokalny backend pre Stategraph (state v .terraform/terraform.tfstate)
+  # Pre zdielany stav pouzi S3/MinIO backend:
+  # backend "s3" {
+  #   endpoint = "http://minio:9000"
+  #   bucket   = "terraform-state"
+  #   key      = "lab-gitops/terraform.tfstate"
+  #   region   = "us-east-1"
+  # }
+}
+
+provider "kubernetes" {
+  config_path    = "~/.kube/config"
+  config_context = "k3s-lab"
+}
+
+provider "helm" {
+  kubernetes {
+    config_path    = "~/.kube/config"
+    config_context = "k3s-lab"
   }
 }
 
-provider "gitea" {
-  base_url = "https://192.168.93.10/git"
-  token    = var.gitea_token
+# Priklad: Kubernetes namespace
+resource "kubernetes_namespace" "apps" {
+  metadata {
+    name = "apps"
+  }
 }
 
-# Token sa NIKDY nepise do kodu - ide z TF_VAR_gitea_token.
-variable "gitea_token" {
-  type        = string
-  sensitive   = true
-  description = "Gitea API token, ktorym Terraform vytvara repozitare"
+# Priklad: Helm release pre nginx
+resource "helm_release" "nginx" {
+  name       = "nginx"
+  repository = "https://charts.bitnami.com/bitnami"
+  chart      = "nginx"
+  namespace  = "apps"
+  version    = "15.0.0"
 }
