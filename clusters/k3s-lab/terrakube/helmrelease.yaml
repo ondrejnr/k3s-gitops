@@ -51,7 +51,7 @@ spec:
       startupProbe:
         failureThreshold: 120
       nodeSelector:
-        kubernetes.io/hostname: k3s-cp
+        kubernetes.io/hostname: cloud-worker
       env:
         - name: BPL_JVM_THREAD_COUNT
           value: "60"
@@ -71,7 +71,7 @@ spec:
     executor:
       # Keep the stateless JVM and Terraform processes off the memory-constrained control plane.
       nodeSelector:
-        kubernetes.io/hostname: vmware-worker
+        kubernetes.io/hostname: cloud-worker
       # The limit also covers the Terraform and provider processes of a run. Restoring
       # a Terraform binary from MinIO into a fresh executor needs more heap than a cached run.
       env:

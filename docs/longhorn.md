@@ -30,12 +30,12 @@ not wait for the remote standby. A primary failure can therefore lose writes
 that have not reached the standby. Monitor replication lag. There is no
 continuous WAL archive. See [backup-vm.md](backup-vm.md) for the local recovery
 point. The local-path PV's node affinity, not the instance name, pins
-`pg-ha-lab-1` to `k3s-cp` and `pg-ha-lab-2` to `vmware-worker`; required CNPG
+`pg-ha-lab-1` to `k3s-cp` and `pg-ha-lab-2` to `cloud-worker`; required CNPG
 anti-affinity separates them.
 
 The only Kubernetes control plane runs on `k3s-cp`. Losing that node also
 loses the API and controller needed for automatic failover; the standby on
-`vmware-worker` alone does not provide control-plane high availability.
+`cloud-worker` alone does not provide control-plane high availability.
 
 ## Local-path migration (2026-12-15)
 
@@ -55,8 +55,8 @@ update the workload's node pin in the same change, otherwise the pod stays
 
 `k3s-cp` is the main side of the lab: Traefik, Authentik, Headlamp, Flux and
 the Git server run there. CloudNativePG has no automatic failback, so after a
-failover the primary stays on `vmware-worker` and queries from those
-applications cross the node network.
+failover the primary stays on `cloud-worker` and queries from those
+applications cross the WireGuard tunnel.
 
 The `pg-switchback` CronJob in `postgres-lab` moves the primary back to
 `pg-ha-lab-1` every 15 minutes when all of these hold:

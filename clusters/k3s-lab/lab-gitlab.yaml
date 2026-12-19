@@ -1,0 +1,91 @@
+# Private GitLab VM on the control plane's WireGuard network. GitLab uses
+# relative_url_root /gitlab, so git and the web UI use /gitlab while inbound
+# API clients (Flux GitLab provider) use /api/v4 and the middleware prepends
+# the Rails relative root before forwarding to Omnibus NGINX.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: lab-gitlab
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: gitlab
+  namespace: lab-gitlab
+spec:
+  ports:
+    - name: http
+      port: 8080
+      targetPort: 28080
+      protocol: TCP
+---
+apiVersion: discovery.k8s.io/v1
+kind: EndpointSlice
+metadata:
+  name: gitlab-wireguard
+  namespace: lab-gitlab
+  labels:
+    kubernetes.io/service-name: gitlab
+    endpointslice.kubernetes.io/managed-by: lab-gitlab
+addressType: IPv4
+ports:
+  - name: http
+    port: 28080
+    protocol: TCP
+endpoints:
+  - addresses: ["10.88.0.2"]
+    conditions:
+      ready: true
+---
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: gitlab-api-root
+  namespace: lab-gitlab
+spec:
+  replacePathRegex:
+    regex: ^/api/(.*)
+    replacement: /gitlab/api/$1
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: gitlab
+  namespace: lab-gitlab
+  annotations:
+    traefik.ingress.kubernetes.io/router.entrypoints: websecure
+    traefik.ingress.kubernetes.io/router.tls: "true"
+spec:
+  ingressClassName: traefik
+  rules:
+    - http:
+        paths:
+          - path: /gitlab
+            pathType: Prefix
+            backend:
+              service:
+                name: gitlab
+                port:
+                  name: http
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: gitlab-api-root
+  namespace: lab-gitlab
+  annotations:
+    traefik.ingress.kubernetes.io/router.entrypoints: websecure
+    traefik.ingress.kubernetes.io/router.tls: "true"
+    traefik.ingress.kubernetes.io/router.middlewares: lab-gitlab-gitlab-api-root@kubernetescrd
+spec:
+  ingressClassName: traefik
+  rules:
+    - http:
+        paths:
+          - path: /api/v4
+            pathType: Prefix
+            backend:
+              service:
+                name: gitlab
+                port:
+                  name: http

@@ -117,11 +117,7 @@ spec:
                     - key: kubernetes.io/hostname
                       operator: In
                       values:
-                        - vmware-worker
-        tolerations:
-          - key: k3s-lab/small-node
-            operator: Exists
-            effect: PreferNoSchedule
+                        - cloud-worker
         # 60s halves the scrape work on the API server and kubelets compared with the default 30s.
         scrapeInterval: 60s
         externalLabels:
@@ -146,11 +142,7 @@ spec:
                     - key: kubernetes.io/hostname
                       operator: In
                       values:
-                        - vmware-worker
-        tolerations:
-          - key: k3s-lab/small-node
-            operator: Exists
-            effect: PreferNoSchedule
+                        - cloud-worker
         # Alerts here wait minutes (for:) anyway; 60s halves rule queries against vmsingle on k3s-cp.
         evaluationInterval: 60s
         resources:

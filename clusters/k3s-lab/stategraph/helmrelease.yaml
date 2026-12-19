@@ -1,0 +1,76 @@
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: stategraph
+  namespace: stategraph
+spec:
+  interval: 30m
+  timeout: 10m
+  chart:
+    spec:
+      chart: stategraph
+      version: 0.5.11
+      sourceRef:
+        kind: HelmRepository
+        name: stategraph
+        namespace: stategraph
+  values:
+    stategraph:
+      edition: oss
+      ui:
+        base: https://164.5.250.37
+      oauth:
+        enabled: true
+        type: oidc
+        existingSecret: stategraph-oidc
+        existingSecretKeys:
+          clientId: oauth-client-id
+          clientSecret: oauth-client-secret
+          cookieSecret: oauth-cookie-secret
+        displayName: Authentik SSO
+        emailDomain: "*"
+        oidc:
+          issuerUrl: https://164.5.250.37/auth/application/o/stategraph/
+      orchestration:
+        telemetryLevel: disabled
+        gitlab:
+          existingSecret: stategraph-gitlab
+          existingSecretKeys:
+            appId: gitlab-app-id
+            appSecret: gitlab-app-secret
+            accessToken: gitlab-access-token
+          # Self-managed GitLab uses a relative external URL, without /api/v4.
+          apiBaseUrl: https://192.168.93.10/gitlab
+          webBaseUrl: https://192.168.93.10/gitlab
+      # Keep the public roots for Authentik/GitHub and add the private lab CA
+      # used by the internal GitLab endpoint.
+      extraEnv:
+        - name: SSL_CERT_FILE
+          value: /etc/ssl/stategraph-lab/ca.crt
+        - name: SSL_CERT_DIR
+          value: /etc/ssl/certs
+        # The lab GitLab runner VM sits behind passt user-mode networking and
+        # cannot hairpin to the public 164.5.250.37 hostPort. Give CI jobs the
+        # internal Traefik route for runner callbacks (only the webhook and
+        # work-manifest paths are exposed in gitlab-ingress.yaml).
+        - name: TERRAT_API_BASE
+          value: https://192.168.93.10/api
+      extraVolumes:
+        - name: stategraph-lab-ca
+          configMap:
+            name: lab-ca
+      extraVolumeMounts:
+        - name: stategraph-lab-ca
+          mountPath: /etc/ssl/stategraph-lab
+          readOnly: true
+    nodeSelector:
+      k3s-lab/location: cloud
+    postgresql:
+      enabled: false
+      host: pg-ha-lab-rw.postgres-lab.svc.cluster.local
+      auth:
+        username: stategraph
+        database: stategraph
+        existingSecret: stategraph-db-auth
+    ingress:
+      enabled: false

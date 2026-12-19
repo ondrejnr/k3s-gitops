@@ -22,9 +22,9 @@ spec:
     spec:
       automountServiceAccountToken: false
       nodeSelector:
-        kubernetes.io/hostname: vmware-worker
+        kubernetes.io/hostname: cloud-worker
       imagePullSecrets:
-        - name: gitea-registry
+        - name: gitlab-registry
       securityContext:
         runAsNonRoot: true
         runAsUser: 10001
@@ -33,7 +33,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: ingester
-          image: 192.168.93.10/ondrej-group/telemetry:main-20261129212936-80b67ccb@sha256:04f784ffbe94685f656b6c7d11ef8c1ef6acaefc2d8b3662edf1234f680f850e # {"$imagepolicy": "flux-system:telemetry"}
+          image: 192.168.93.10:30500/ondrej-group/k3s-gitops/telemetry:main-20261218200558-6cd41ca6@sha256:cb93dabc8460d60c22846901bd1950e082315881452db4f0f2d5b5a1cf626f7d # {"$imagepolicy": "flux-system:telemetry"}
           imagePullPolicy: IfNotPresent
           command: ["python", "-m", "telemetry.ingester"]
           ports:
@@ -137,9 +137,9 @@ spec:
     spec:
       automountServiceAccountToken: false
       nodeSelector:
-        kubernetes.io/hostname: vmware-worker
+        kubernetes.io/hostname: cloud-worker
       imagePullSecrets:
-        - name: gitea-registry
+        - name: gitlab-registry
       securityContext:
         runAsNonRoot: true
         runAsUser: 10001
@@ -148,7 +148,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: worker
-          image: 192.168.93.10/ondrej-group/telemetry:main-20261129212936-80b67ccb@sha256:04f784ffbe94685f656b6c7d11ef8c1ef6acaefc2d8b3662edf1234f680f850e # {"$imagepolicy": "flux-system:telemetry"}
+          image: 192.168.93.10:30500/ondrej-group/k3s-gitops/telemetry:main-20261218200558-6cd41ca6@sha256:cb93dabc8460d60c22846901bd1950e082315881452db4f0f2d5b5a1cf626f7d # {"$imagepolicy": "flux-system:telemetry"}
           imagePullPolicy: IfNotPresent
           command: ["python", "-m", "telemetry.worker"]
           env:
@@ -216,9 +216,9 @@ spec:
     spec:
       automountServiceAccountToken: false
       nodeSelector:
-        kubernetes.io/hostname: vmware-worker
+        kubernetes.io/hostname: cloud-worker
       imagePullSecrets:
-        - name: gitea-registry
+        - name: gitlab-registry
       securityContext:
         runAsNonRoot: true
         runAsUser: 10001
@@ -227,7 +227,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: simulator
-          image: 192.168.93.10/ondrej-group/telemetry:main-20261129212936-80b67ccb@sha256:04f784ffbe94685f656b6c7d11ef8c1ef6acaefc2d8b3662edf1234f680f850e # {"$imagepolicy": "flux-system:telemetry"}
+          image: 192.168.93.10:30500/ondrej-group/k3s-gitops/telemetry:main-20261218200558-6cd41ca6@sha256:cb93dabc8460d60c22846901bd1950e082315881452db4f0f2d5b5a1cf626f7d # {"$imagepolicy": "flux-system:telemetry"}
           imagePullPolicy: IfNotPresent
           command: ["python", "-m", "telemetry.simulator", "live", "--interval", "10"]
           env:
@@ -273,7 +273,7 @@ spec:
           restartPolicy: Never
           automountServiceAccountToken: false
           imagePullSecrets:
-            - name: gitea-registry
+            - name: gitlab-registry
           securityContext:
             runAsNonRoot: true
             runAsUser: 10001
@@ -282,7 +282,7 @@ spec:
               type: RuntimeDefault
           containers:
             - name: backfill
-              image: 192.168.93.10/ondrej-group/telemetry:main-20261129212936-80b67ccb@sha256:04f784ffbe94685f656b6c7d11ef8c1ef6acaefc2d8b3662edf1234f680f850e # {"$imagepolicy": "flux-system:telemetry"}
+              image: 192.168.93.10:30500/ondrej-group/k3s-gitops/telemetry:main-20261218200558-6cd41ca6@sha256:cb93dabc8460d60c22846901bd1950e082315881452db4f0f2d5b5a1cf626f7d # {"$imagepolicy": "flux-system:telemetry"}
               imagePullPolicy: IfNotPresent
               command: ["python", "-m", "telemetry.simulator", "backfill", "--days", "30"]
               env:

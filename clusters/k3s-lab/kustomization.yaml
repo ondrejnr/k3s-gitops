@@ -5,16 +5,17 @@ configMapGenerator:
     namespace: automation
     files:
       - ca.crt=authentik-ca.crt
-  - name: lab-ca
-    namespace: gitea
-    files:
-      - ca.crt=authentik-ca.crt
   # Grafana validates the Authentik token endpoint at https://192.168.93.10.
   - name: lab-ca
     namespace: monitoring
     files:
       - ca.crt=authentik-ca.crt
-# Image reflector reads tags from the Gitea registry at https://192.168.93.10.
+  # Stategraph Orchestration calls the internal GitLab HTTPS endpoint.
+  - name: lab-ca
+    namespace: stategraph
+    files:
+      - ca.crt=authentik-ca.crt
+# Image reflector and GitLab-connected previews use the lab CA.
 secretGenerator:
   - name: lab-ca
     namespace: demo
@@ -24,14 +25,21 @@ secretGenerator:
     namespace: telemetry
     files:
       - ca.crt=authentik-ca.crt
+  - name: lab-ca
+    namespace: preview
+    files:
+      - ca.crt=authentik-ca.crt
 generatorOptions:
   disableNameSuffixHash: true
 resources:
   - flux-system
+  - gitlab-webhook.yaml
   - secrets.yaml
   - coredns.yaml
   - event-pruner.yaml
   - traefik.yaml
+  - gitlab-registry
+  - lab-gitlab.yaml
   - headlamp.yaml
   - demo.yaml
   - cert-manager.yaml
@@ -43,8 +51,6 @@ resources:
   - terraform-web.yaml
   - authentik-namespace.yaml
   - authentik.yaml
-  - gitea-namespace.yaml
-  - gitea.yaml
   - flux-notifications.yaml
   - flux-receiver.yaml
   - image-automation.yaml
@@ -57,3 +63,5 @@ resources:
   - logging.yaml
   - terrakube-namespace.yaml
   - terrakube.yaml
+  - stategraph-namespace.yaml
+  - stategraph.yaml

@@ -1,29 +1,30 @@
 apiVersion: postgresql.cnpg.io/v1
 kind: DatabaseRole
 metadata:
-  name: gitea
+  name: stategraph
   namespace: postgres-lab
   annotations:
     kustomize.toolkit.fluxcd.io/prune: disabled
 spec:
-  name: gitea
+  name: stategraph
   cluster:
     name: pg-ha-lab
   login: true
   connectionLimit: 20
+  databaseRoleReclaimPolicy: retain
   passwordSecret:
-    name: gitea-db-auth
+    name: stategraph-db-auth
 ---
 apiVersion: postgresql.cnpg.io/v1
 kind: Database
 metadata:
-  name: gitea
+  name: stategraph
   namespace: postgres-lab
   annotations:
     kustomize.toolkit.fluxcd.io/prune: disabled
 spec:
-  name: gitea
-  owner: gitea
+  name: stategraph
+  owner: stategraph
   cluster:
     name: pg-ha-lab
   databaseReclaimPolicy: retain

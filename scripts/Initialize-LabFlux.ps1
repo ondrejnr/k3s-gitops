@@ -1,6 +1,6 @@
 param(
-    [ValidateSet('GitLabMirror', 'Gitea')]
-    [string]$Source = 'GitLabMirror',
+    [ValidateSet('GitLab', 'GitHubMirror')]
+    [string]$Source = 'GitLab',
     [string]$ControlPlane = '192.168.93.10',
     [string]$LabRoot = "$env:USERPROFILE\Documents\K3sLab",
     [string]$KnownHosts = "$env:USERPROFILE\Documents\K3sLab\el10\known_hosts",
@@ -10,25 +10,22 @@ param(
 )
 
 # Installs Flux on the lab cluster and points it at clusters/k3s-lab.
-# -Source GitLabMirror (disaster recovery): a fresh cluster has no Gitea yet, so Flux
-#   starts from the read-only GitLab mirror with the flux-k3s-lab SSH deploy key. The
-#   first apply of clusters/k3s-lab switches the GitRepository to the in-cluster Gitea;
-#   the cluster keeps running from the last fetched revision until Gitea is restored
-#   from a backup (docs/gitea.md).
-# -Source Gitea: reinstalls Flux while Gitea still runs and the Secret
-#   flux-system/flux-system-gitea exists.
+# -Source GitLab: bootstraps directly from the private GitLab instance using
+#   the existing flux-system/flux-system-gitlab Secret.
+# -Source GitHubMirror (disaster recovery): starts from the outbound GitHub
+#   mirror with the flux-k3s-lab SSH deploy key until internal GitLab is back.
 $ErrorActionPreference = 'Stop'
 $ssh = "$env:WINDIR\System32\OpenSSH\ssh.exe"
 $repoRoot = Split-Path -Parent $PSScriptRoot
 $fluxDirectory = Join-Path $repoRoot 'clusters\k3s-lab\flux-system'
 $deployKey = Join-Path $SecretsRoot 'flux-deploy-key'
 $ageKey = Join-Path $SecretsRoot 'age.agekey'
-$mirrorUrl = 'ssh://git@gitlab.com/ondrej-group/k3s-gitops.git'
+$mirrorUrl = 'ssh://git@github.com/ondrejnr/k3s-gitops.git'
 $required = @(
     $ssh, (Join-Path $LabRoot 'k3s-admin'), $KnownHosts, $ageKey,
     (Join-Path $fluxDirectory 'gotk-components.yaml'), (Join-Path $fluxDirectory 'gotk-sync.yaml')
 )
-if ($Source -eq 'GitLabMirror') {
+if ($Source -eq 'GitHubMirror') {
     $required += @((Join-Path $deployKey 'identity'), (Join-Path $deployKey 'identity.pub'), (Join-Path $deployKey 'known_hosts'))
 }
 foreach ($path in $required) {
@@ -80,7 +77,7 @@ Invoke-Remote -Step 'Flux components' -Command 'sudo /usr/local/bin/k3s kubectl 
 Invoke-Remote -Step 'Flux rollout' -Command "sudo /usr/local/bin/k3s kubectl -n flux-system rollout status deployment/source-controller --timeout=$timeout && sudo /usr/local/bin/k3s kubectl -n flux-system rollout status deployment/kustomize-controller --timeout=$timeout" | Out-Null
 
 $deployKeySecret = ''
-if ($Source -eq 'GitLabMirror') {
+if ($Source -eq 'GitHubMirror') {
     $deployKeySecret = @"
 apiVersion: v1
 kind: Secret
@@ -96,7 +93,7 @@ data:
 "@
 }
 else {
-    Invoke-Remote -Step 'Gitea credentials' -Command 'sudo /usr/local/bin/k3s kubectl -n flux-system get secret flux-system-gitea -o name' | Out-Null
+    Invoke-Remote -Step 'GitLab credentials' -Command 'sudo /usr/local/bin/k3s kubectl -n flux-system get secret flux-system-gitlab -o name' | Out-Null
 }
 
 Write-Host 'Creating the SOPS age key Secret'
@@ -117,13 +114,11 @@ $deployKeySecret = $null
 Write-Host "Applying the GitOps sync configuration (source: $Source)"
 $sync = [IO.File]::ReadAllText((Join-Path $fluxDirectory 'gotk-sync.yaml')) -replace "`r", ''
 $waitFor = 'gitrepository/flux-system kustomization/flux-system'
-if ($Source -eq 'GitLabMirror') {
-    if ($sync -notmatch '(?m)^\s+name: flux-system-gitea$' -or $sync -notmatch '(?m)^\s+url: ') {
+if ($Source -eq 'GitHubMirror') {
+    if ($sync -notmatch '(?m)^\s+name: flux-system-gitlab$' -or $sync -notmatch '(?m)^\s+url: ') {
         throw 'gotk-sync.yaml no longer has the expected secretRef and url fields.'
     }
-    $sync = $sync -replace '(?m)^(\s+name: )flux-system-gitea$', '${1}flux-system' -replace '(?m)^(\s+url: ).+$', "`${1}$mirrorUrl"
-    # The GitRepository switches to Gitea after the first apply and is not Ready until
-    # Gitea is restored, so wait only for that first apply.
+    $sync = $sync -replace '(?m)^(\s+name: )flux-system-gitlab$', '${1}flux-system' -replace '(?m)^(\s+url: ).+$', "`${1}$mirrorUrl"
     $waitFor = 'kustomization/flux-system'
 }
 Invoke-Remote -Step 'Flux sync' -Command 'sudo /usr/local/bin/k3s kubectl apply --server-side --field-manager=flux-bootstrap -f - >/dev/null' -InputText $sync | Out-Null
@@ -131,6 +126,3 @@ Invoke-Remote -Step 'Flux sync readiness' -Command "sudo /usr/local/bin/k3s kube
 
 Write-Host 'Flux is reconciling clusters/k3s-lab. Current Kustomizations:'
 Invoke-Remote -Step 'Flux status' -Command 'sudo /usr/local/bin/k3s kubectl -n flux-system get kustomizations'
-if ($Source -eq 'GitLabMirror') {
-    Write-Host 'Next: when the gitea Kustomization is Ready, restore Gitea from the newest backup (docs/gitea.md). The flux-system GitRepository becomes Ready afterwards.'
-}

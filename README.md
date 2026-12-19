@@ -1,37 +1,37 @@
 # k3s-gitops
 
-GitOps configuration for a three-node K3s lab on VMware Workstation. Flux CD applies everything under `clusters/k3s-lab` from this repository.
+GitOps configuration for a K3s lab with a VMware control plane and a [private cloud worker link](docs/k3s-network-recovery.md). Flux CD applies everything under `clusters/k3s-lab` from this repository.
 
-- Source of truth: Gitea in the cluster, `https://192.168.93.10/git/ondrej-group/k3s-gitops`. Changes to `main` go through pull requests with the required `manifests` check.
-- CI: Gitea Actions (`.gitea/workflows/`) builds the images and pushes them to the Gitea registry (`192.168.93.10/ondrej-group/<image>`). Flux image automation updates the pins through auto-merged pull requests.
-- GitLab (`gitlab.com/ondrej-group/k3s-gitops`) is only a read-only mirror and the disaster-recovery source. Do not push there.
+- Source of truth: private self-managed GitLab (`https://192.168.93.10/gitlab/ondrej-group/k3s-gitops`). Changes to `main` go through merge requests with the required `manifests` check.
+- CI: GitLab CI (`.gitlab-ci.yml`) validates manifests/Terraform, builds images with Kaniko into the private GitLab registry (`192.168.93.10:30500/ondrej-group/k3s-gitops/<image>`), and mirrors `main`/tags outbound to GitHub (`mirror:github`). Flux image automation updates image pins through auto-merged merge requests.
+- GitHub (`github.com/ondrejnr/k3s-gitops`) is a one-way outbound mirror only. Gitea has been retired (verified backups remain in `C:\Users\ondre\Documents\K3sLab\backups\`).
 
 ## Services
 
 | Service | URL |
 | --- | --- |
-| Gitea | `https://192.168.93.10/git/` |
+| GitLab | `https://192.168.93.10/gitlab/` |
 | Authentik (SSO) | `https://192.168.93.10/auth/` |
 | Headlamp | `https://192.168.93.10/headlamp/` |
 | Grafana | `https://192.168.93.10/grafana/` |
 | Semaphore | `https://192.168.93.10/ansible` |
-| Terrakube | `https://192.168.93.10:30443` |
+| Terrakube | `https://192.168.93.10:30443` (`/terraform` redirects here) |
 | Demo app | `http://192.168.93.10/demo` |
-| PR previews | `http://192.168.93.10/preview/mr-<number>/` |
+| MR previews | `http://192.168.93.10/preview/mr-<number>/` |
 
 ## Layout
 
 | Path | Content |
 | --- | --- |
-| `clusters/k3s-lab/` | Production cluster: Flux, Authentik, CloudNativePG, Gitea, monitoring, apps, previews |
+| `clusters/k3s-lab/` | Production cluster: Flux, Authentik, CloudNativePG, GitLab routing/registry, monitoring, apps, previews |
 | `clusters/k3s-lab/secrets/` | SOPS-encrypted Secrets |
 | `clusters/ephemeral/` | Overlays for the disposable VMware test cluster |
-| `deploy/preview/` | Manifests rendered per pull request preview |
+| `deploy/preview/` | Manifests rendered per merge request preview |
 | `app/` | Demo app (`server.mjs`), telemetry |
 | `ansible/` | Playbooks run by Semaphore |
-| `scripts/` | Node builds, Flux bootstrap, token rotation, Gitea backup, VMware test |
-| `infra/terraform/` | Terraform for objects outside the cluster (Gitea) |
-| `.gitea/workflows/` | Gitea Actions workflows |
+| `scripts/` | Node builds, Flux bootstrap, CI helpers, VMware ephemeral test |
+| `infra/terraform/` | Archived Terraform definitions |
+| `.gitlab-ci.yml` | GitLab CI pipelines (validation, Kaniko builds, image updates, GitHub mirror, manual VMware smoke) |
 
 ## Documentation
 
