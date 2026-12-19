@@ -1,15 +1,21 @@
 # Cvicenie: zivotny cyklus terraform_data zdroja s vlastnym lokalnym stavom.
 # terraform_data nevytvara ziadny externy objekt - existuje iba v Terraform state.
-# Aplikacie v klastri spravuje Flux; tento adresar spravuje vyhradne Terrakube.
+# State je ulozeny lokalne (pre Stategraph).
 
 terraform {
-  cloud {
-    hostname     = "192.168.93.10:30444"
-    organization = "testnr"
-    workspaces {
-      name = "cvicenie-lifecycle"
+  required_version = ">= 1.5.0"
+
+  required_providers {
+    kubernetes = {
+      source  = "hashicorp/kubernetes"
+      version = "~> 2.30"
     }
   }
+}
+
+provider "kubernetes" {
+  config_path    = "~/.kube/config"
+  config_context = "k3s-lab"
 }
 
 resource "terraform_data" "cvicenie" {
