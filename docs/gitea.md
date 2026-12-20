@@ -34,6 +34,10 @@ Gitea to restore into.
 
 ## Abandoned mirrors
 
-The old Gitea Actions `mirror` workflow also pushed a read-only copy to
-`gitlab.com/ondrej-group/k3s-gitops`. Nothing updates that repository any
-more; it is a stale snapshot from the retirement and can be deleted.
+The old Gitea Actions `mirror` workflow also pushed a copy to
+`gitlab.com/ondrej-group/k3s-gitops`. Nothing updates that repository
+automatically any more. On 2026-12-20 `main` there was fast-forwarded by hand
+to the current self-hosted `main` and its 50 stale branches were deleted (the
+SSH key has write access), so it shows the current history; treat it as a
+read-only snapshot and delete the project in the gitlab.com UI (or with an API
+token) when no longer needed.
