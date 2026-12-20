@@ -21,7 +21,7 @@ spec:
     spec:
       automountServiceAccountToken: false
       imagePullSecrets:
-        - name: gitlab-registry
+        - name: ghcr-registry
       securityContext:
         runAsNonRoot: true
         runAsUser: 65532

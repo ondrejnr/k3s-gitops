@@ -88,8 +88,6 @@ $seedGenerator = Join-Path $PSScriptRoot 'New-NoCloudSeed.py'
 $repoRoot = Split-Path $PSScriptRoot -Parent
 $fluxComponentsPath = Join-Path $repoRoot 'clusters\k3s-lab\flux-system\gotk-components.yaml'
 $fluxBootstrapPath = Join-Path $repoRoot 'clusters\ephemeral\bootstrap\git-source.yaml'
-# The ephemeral cluster clones from GitLab behind the lab Traefik, whose certificate this CA signs.
-$labCaPath = Join-Path $repoRoot 'clusters\k3s-lab\authentik-ca.crt'
 $fluxSemaphoreBootstrapPath = Join-Path $repoRoot 'clusters\ephemeral\bootstrap-semaphore\flux-stack.yaml'
 $vmRoot = Join-Path $env:TEMP 'k3s-ephemeral'
 $vmName = "k3s-ci-$RunId".ToLowerInvariant()
@@ -221,16 +219,16 @@ if ($CleanupOnly) {
 if (-not (Test-Path -LiteralPath $BaseVmdk) -or -not (Test-Path -LiteralPath $seedGenerator)) {
     throw 'The clean Ubuntu cloud disk or NoCloud seed generator was not found.'
 }
-$gitToken = if (-not [string]::IsNullOrWhiteSpace($env:CI_JOB_TOKEN)) { $env:CI_JOB_TOKEN } else { $env:GITLAB_TOKEN }
-$gitUsername = if (-not [string]::IsNullOrWhiteSpace($env:CI_JOB_TOKEN)) { 'gitlab-ci-token' } else { 'oauth2' }
+$gitToken = if (-not [string]::IsNullOrWhiteSpace($env:GITHUB_TOKEN)) { $env:GITHUB_TOKEN } else { $env:GH_TOKEN }
+$gitUsername = 'ondrejnr'
 if ($TestFlux -and [string]::IsNullOrWhiteSpace($gitToken)) {
-    throw 'TestFlux requires a GitLab token with repository read access in CI_JOB_TOKEN or GITLAB_TOKEN.'
+    throw 'TestFlux requires a GitHub token with repository read access in GITHUB_TOKEN or GH_TOKEN.'
 }
-if ($TestFlux -and $env:CI_COMMIT_BRANCH -and $env:CI_COMMIT_BRANCH -ne 'main') {
-    throw 'Flux integration is restricted to the protected main branch.'
+if ($TestFlux -and $env:GITHUB_REF -and $env:GITHUB_REF -ne 'refs/heads/main') {
+    throw 'Flux integration is restricted to the main branch.'
 }
-if ($TestFlux -and (-not (Test-Path -LiteralPath $fluxComponentsPath) -or -not (Test-Path -LiteralPath $fluxBootstrapPath) -or -not (Test-Path -LiteralPath $labCaPath))) {
-    throw 'Flux components, the ephemeral bootstrap manifest or the lab CA certificate were not found.'
+if ($TestFlux -and (-not (Test-Path -LiteralPath $fluxComponentsPath) -or -not (Test-Path -LiteralPath $fluxBootstrapPath))) {
+    throw 'Flux components or the ephemeral bootstrap manifest were not found.'
 }
 if ($TestSemaphore -and -not $TestFlux) {
     throw 'TestSemaphore requires TestFlux.'
@@ -419,7 +417,6 @@ sound.present = "FALSE"
             data = ConvertTo-SecretData -Values ([ordered]@{
                 username = $gitUsername
                 password = $gitToken
-                'ca.crt' = [IO.File]::ReadAllText($labCaPath)
             })
         } | ConvertTo-Json -Depth 4
         $sshResult = Invoke-OpenSsh -Executable $ssh -BaseArguments $sshArgs -RemoteCommand 'sudo k3s kubectl apply --server-side --field-manager=flux-ephemeral -f -' -StandardInput $gitAuthManifest

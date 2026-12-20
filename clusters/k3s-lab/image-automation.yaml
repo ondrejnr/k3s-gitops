@@ -1,12 +1,12 @@
-# Image automation: GitLab CI publishes main-<UTC timestamp>-<short SHA>
-# tags, Flux picks the newest one per app and pushes the updated
+# Image automation: GitHub Actions publishes main-<UTC timestamp>-<short SHA>
+# tags to GHCR, Flux picks the newest one per app and pushes the updated
 # {"$imagepolicy": ...} markers to the unprotected flux/image-updates branch.
-# The GitLab image-updates job opens an MR and merges it only after the real
-# merge request pipeline passes; Flux then deploys the digest-pinned image.
-# Keep flux/image-updates unprotected so GitLab deletes it after the squash
-# merge and Flux recreates it from main instead of a stale merge base.
+# The GitHub image-updates workflow opens a PR and squash-merges it only after
+# the pull request checks pass; Flux then deploys the digest-pinned image.
+# Keep flux/image-updates unprotected so the workflow can delete it after the
+# squash merge and Flux recreates it from main instead of a stale merge base.
 #
-# ImageRepositories use the gitlab-registry pull secrets and the lab CA;
+# ImageRepositories pull from GHCR with the ghcr-registry secrets;
 # ImagePolicies must share the automation's namespace.
 apiVersion: image.toolkit.fluxcd.io/v1
 kind: ImageRepository
@@ -14,12 +14,10 @@ metadata:
   name: demo
   namespace: demo
 spec:
-  image: 192.168.93.10:30500/ondrej-group/k3s-gitops/demo
+  image: ghcr.io/ondrejnr/k3s-gitops/demo
   interval: 3m0s
   secretRef:
-    name: gitlab-registry
-  certSecretRef:
-    name: lab-ca
+    name: ghcr-registry
   # Commit-SHA tags are only used by pull request previews.
   exclusionList:
     - '^[0-9a-f]{40}$'
@@ -34,12 +32,10 @@ metadata:
   name: telemetry
   namespace: telemetry
 spec:
-  image: 192.168.93.10:30500/ondrej-group/k3s-gitops/telemetry
+  image: ghcr.io/ondrejnr/k3s-gitops/telemetry
   interval: 3m0s
   secretRef:
-    name: gitlab-registry
-  certSecretRef:
-    name: lab-ca
+    name: ghcr-registry
   exclusionList:
     - '^[0-9a-f]{40}$'
   accessFrom:

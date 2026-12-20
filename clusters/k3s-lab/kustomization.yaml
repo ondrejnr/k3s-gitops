@@ -10,36 +10,14 @@ configMapGenerator:
     namespace: monitoring
     files:
       - ca.crt=authentik-ca.crt
-  # Stategraph Orchestration calls the internal GitLab HTTPS endpoint.
-  - name: lab-ca
-    namespace: stategraph
-    files:
-      - ca.crt=authentik-ca.crt
-# Image reflector and GitLab-connected previews use the lab CA.
-secretGenerator:
-  - name: lab-ca
-    namespace: demo
-    files:
-      - ca.crt=authentik-ca.crt
-  - name: lab-ca
-    namespace: telemetry
-    files:
-      - ca.crt=authentik-ca.crt
-  - name: lab-ca
-    namespace: preview
-    files:
-      - ca.crt=authentik-ca.crt
 generatorOptions:
   disableNameSuffixHash: true
 resources:
   - flux-system
-  - gitlab-webhook.yaml
   - secrets.yaml
   - coredns.yaml
   - event-pruner.yaml
   - traefik.yaml
-  - gitlab-registry
-  - lab-gitlab.yaml
   - headlamp.yaml
   - demo.yaml
   - cert-manager.yaml
@@ -52,7 +30,6 @@ resources:
   - authentik-namespace.yaml
   - authentik.yaml
   - flux-notifications.yaml
-  - flux-receiver.yaml
   - image-automation.yaml
   - flux-operator.yaml
   - preview-namespace.yaml
@@ -63,5 +40,3 @@ resources:
   - logging.yaml
   - terrakube-namespace.yaml
   - terrakube.yaml
-  - stategraph-namespace.yaml
-  - stategraph.yaml
