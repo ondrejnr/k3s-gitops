@@ -35,7 +35,7 @@ GitOps configuration for a K3s lab with a VMware control plane and a [private cl
 
 ## Documentation
 
-- [docs/gitea.md](docs/gitea.md): Gitea, tokens, GitLab mirror, backup, restore, disaster recovery
+- [docs/gitea.md](docs/gitea.md): retired Gitea - final backup location, archive contents, abandoned mirrors
 - [docs/gitops-delivery.md](docs/gitops-delivery.md): image automation, commit statuses, PR previews
 - [docs/runbooks.md](docs/runbooks.md): checks and fixes for each component
 - [docs/secrets-sops.md](docs/secrets-sops.md): encrypted Secrets and off-Git files

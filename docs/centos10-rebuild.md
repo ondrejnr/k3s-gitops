@@ -57,13 +57,13 @@ You need this once per CentOS image. The scripts need Python with `pycdlib` (`pi
    powershell -ExecutionPolicy Bypass -File scripts\New-LabNode.ps1 -Name k3s-w2 -Role agent -IpAddress 192.168.93.12 -MacAddress 00:50:56:23:93:12 -MemoryMB 1280
    ```
 
-3. Install Flux. The script waits for K3s and Traefik, applies `clusters/k3s-lab/flux-system`, creates the deploy key and `sops-age` Secrets from `secrets\`, and waits until Flux syncs `main` from the read-only GitLab mirror (`-Source GitLabMirror`, the default). The first sync switches Flux to the in-cluster Gitea:
+3. Install Flux. The script waits for K3s and Traefik, applies `clusters/k3s-lab/flux-system`, creates the deploy key and `sops-age` Secrets from `secrets\`, and waits until Flux syncs `main` from the private GitLab (`-Source GitLab`, the default; `-Source GitHubMirror` starts from the outbound GitHub mirror for disaster recovery):
 
    ```powershell
    powershell -ExecutionPolicy Bypass -File scripts\Initialize-LabFlux.ps1
    ```
 
-   When the `gitea` Kustomization is Ready, restore the newest Gitea backup ([gitea.md](gitea.md#restore)). Until then, Flux keeps the revision it fetched from GitLab, and pods that pull images from the Gitea registry stay in `ImagePullBackOff`.
+   The cluster pulls its images from the GitLab registry (`192.168.93.10:30500`), so pods stay in `ImagePullBackOff` until GitLab and its registry are reachable again.
 
 4. After about ten minutes, check that the cluster has converged:
 

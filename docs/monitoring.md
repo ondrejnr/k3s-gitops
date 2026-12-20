@@ -81,7 +81,7 @@ The chart scrapes the Kubernetes components and its own parts. [scrapes.yaml](..
 | Authentik server and worker | `authentik` | `metrics` (9300) |
 | Gatus service checks | `monitoring` | `http` (`/metrics`, 8080) |
 
-Gatus checks Authentik readiness, Gitea's health endpoint, Grafana health and
+Gatus checks Authentik readiness, Grafana health and
 the PostgreSQL primary TCP port once per minute. Its dashboard is at
 `https://status.k3s-lab.local/` behind Authentik forward-auth (group
 `labops-sso-admins`), with a TLS certificate issued by its dedicated CA.
