@@ -23,8 +23,6 @@ spec:
       automountServiceAccountToken: false
       nodeSelector:
         kubernetes.io/hostname: cloud-worker
-      imagePullSecrets:
-        - name: ghcr-registry
       securityContext:
         runAsNonRoot: true
         runAsUser: 10001
@@ -138,8 +136,6 @@ spec:
       automountServiceAccountToken: false
       nodeSelector:
         kubernetes.io/hostname: cloud-worker
-      imagePullSecrets:
-        - name: ghcr-registry
       securityContext:
         runAsNonRoot: true
         runAsUser: 10001
@@ -217,8 +213,6 @@ spec:
       automountServiceAccountToken: false
       nodeSelector:
         kubernetes.io/hostname: cloud-worker
-      imagePullSecrets:
-        - name: ghcr-registry
       securityContext:
         runAsNonRoot: true
         runAsUser: 10001
@@ -272,8 +266,6 @@ spec:
         spec:
           restartPolicy: Never
           automountServiceAccountToken: false
-          imagePullSecrets:
-            - name: ghcr-registry
           securityContext:
             runAsNonRoot: true
             runAsUser: 10001

@@ -10,6 +10,16 @@ configMapGenerator:
     namespace: monitoring
     files:
       - ca.crt=authentik-ca.crt
+# Image reflector and pull checks use the lab CA for the in-cluster registry.
+secretGenerator:
+  - name: lab-ca
+    namespace: demo
+    files:
+      - ca.crt=authentik-ca.crt
+  - name: lab-ca
+    namespace: telemetry
+    files:
+      - ca.crt=authentik-ca.crt
 generatorOptions:
   disableNameSuffixHash: true
 resources:
@@ -18,6 +28,7 @@ resources:
   - coredns.yaml
   - event-pruner.yaml
   - traefik.yaml
+  - lab-registry
   - headlamp.yaml
   - demo.yaml
   - cert-manager.yaml

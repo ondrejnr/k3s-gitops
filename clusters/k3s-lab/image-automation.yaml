@@ -1,23 +1,19 @@
-# Image automation: GitHub Actions publishes main-<UTC timestamp>-<short SHA>
-# tags to GHCR, Flux picks the newest one per app and pushes the updated
-# {"$imagepolicy": ...} markers to the unprotected flux/image-updates branch.
-# The GitHub image-updates workflow opens a PR and squash-merges it only after
-# the pull request checks pass; Flux then deploys the digest-pinned image.
-# Keep flux/image-updates unprotected so the workflow can delete it after the
-# squash merge and Flux recreates it from main instead of a stale merge base.
-#
-# ImageRepositories pull from GHCR with the ghcr-registry secrets;
-# ImagePolicies must share the automation's namespace.
+# Image automation: the image build publishes main-<UTC timestamp>-<short SHA>
+# tags into the in-cluster lab registry (192.168.93.10:30500), Flux picks the
+# newest one per app and pushes the updated {"$imagepolicy": ...} markers to
+# main directly (GitHub Actions is unusable on this account, so there is no
+# PR/checks step to wait for). ImagePolicies must share the automation's
+# namespace; ImageRepositories trust the lab CA for the registry TLS.
 apiVersion: image.toolkit.fluxcd.io/v1
 kind: ImageRepository
 metadata:
   name: demo
   namespace: demo
 spec:
-  image: ghcr.io/ondrejnr/k3s-gitops/demo
+  image: 192.168.93.10:30500/ondrej-group/k3s-gitops/demo
   interval: 3m0s
-  secretRef:
-    name: ghcr-registry
+  certSecretRef:
+    name: lab-ca
   # Commit-SHA tags are only used by pull request previews.
   exclusionList:
     - '^[0-9a-f]{40}$'
@@ -32,10 +28,10 @@ metadata:
   name: telemetry
   namespace: telemetry
 spec:
-  image: ghcr.io/ondrejnr/k3s-gitops/telemetry
+  image: 192.168.93.10:30500/ondrej-group/k3s-gitops/telemetry
   interval: 3m0s
-  secretRef:
-    name: ghcr-registry
+  certSecretRef:
+    name: lab-ca
   exclusionList:
     - '^[0-9a-f]{40}$'
   accessFrom:
@@ -104,7 +100,7 @@ spec:
         - {{ $change.OldValue }} -> {{ $change.NewValue }}
         {{ end -}}
     push:
-      branch: flux/image-updates
+      branch: main
   update:
     path: ./clusters/k3s-lab
     strategy: Setters

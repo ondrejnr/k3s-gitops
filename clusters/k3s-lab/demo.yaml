@@ -20,8 +20,6 @@ spec:
         app: whoami
     spec:
       automountServiceAccountToken: false
-      imagePullSecrets:
-        - name: ghcr-registry
       securityContext:
         runAsNonRoot: true
         runAsUser: 65532
