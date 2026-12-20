@@ -14,7 +14,7 @@ These files are on the lab PC only. Back them up somewhere safe outside the PC. 
 | File under `%USERPROFILE%\Documents\K3sLab\` | Purpose |
 | --- | --- |
 | `secrets\age.agekey` | age private key for SOPS and the `sops-age` cluster Secret |
-| `secrets\flux-deploy-key\` | Read-only SSH deploy key for the GitLab mirror (`identity`, `identity.pub`, `known_hosts`); `Initialize-LabFlux.ps1` uses it to start Flux on a rebuilt cluster |
+| `secrets\flux-deploy-key\` | Obsolete read-only SSH deploy key from the retired GitLab mirror era; not used by the GitHub bootstrap |
 | `secrets\admin-passwords.txt` | Initial Semaphore admin passwords |
 | `secrets\k3s-token` | K3s cluster join token; `scripts\New-LabNode.ps1` creates it with the first server |
 | `backups\gitea\` | Final archives of the retired Gitea (database, repos, registry, keys); see [gitea.md](gitea.md#final-backups) |
@@ -31,7 +31,7 @@ $env:SOPS_AGE_KEY_FILE = "$env:USERPROFILE\Documents\K3sLab\secrets\age.agekey"
 
 Values under `data` are base64-encoded, as in a normal Secret manifest. Commit the changed file through a pull request; Flux applies it after the merge. Pods read most of these values only at startup, so restart the affected workload when a credential changes.
 
-The old Gitea token-rotation scripts (`Set-FluxGiteaToken.ps1`, `Set-RegistryCredential.ps1`) were removed with Gitea. The GitLab credentials live in `clusters/k3s-lab/secrets/gitlab.sops.yaml` (`flux-system-gitlab`, `flux-system-gitlab-private`, `gitlab-webhook-token`, the registry pull Secrets and `preview/gitlab-token`) and in the project runner tokens in the GitLab UI; rotate them there and update the SOPS files in the same way (decrypt, edit, re-encrypt, commit through a merge request).
+The old Gitea and GitLab token scripts are gone with those systems. The GitHub credentials live in `clusters/k3s-lab/secrets/github.sops.yaml`: `flux-system-github` (Flux GitRepository and notifications) and `preview/github-token` (previews). Both carry the `ondrejnr` fine-grained GitHub token under `username`, `password` and `token`; the same token is stored as the GitHub Actions secret `AUTOMATION_TOKEN`. To rotate, decrypt, edit, re-encrypt and push to `main`; restart `source-controller`, `notification-controller` and the preview controller afterwards.
 
 ## Install the Key in a Cluster
 

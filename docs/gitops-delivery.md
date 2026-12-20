@@ -1,77 +1,107 @@
 # GitOps Delivery
 
-Commits to `main` reach the cluster without hand-edited image pins, and private GitLab shows whether each sync worked. Merge requests labelled `preview` get a temporary copy of the demo app. GitHub is an outbound mirror only (`mirror:github`), and Gitea has been retired.
+`github.com/ondrejnr/k3s-gitops` (private) is the single source of truth. Flux applies everything in `clusters/k3s-lab` from it; image pins are updated automatically. Pull requests labelled `preview` get a temporary copy of the demo app. GitLab and Gitea are retired.
 
 ```text
-commit on main --> GitLab CI builds image --> registry tag main-<UTC timestamp>-<short SHA>
-                                              |
-     Flux image-reflector-controller scans the tag (every 3 min)
-                                              |
-     image-automation-controller pushes flux/image-updates
-                                              |
-     image-updates CI job opens MR "chore(images): ..." and waits for validation
-                                              |
-     merge_request_event passes --> GitLab merges --> webhook --> Flux applies main --> commit status in GitLab
+commit on main --> GitHub Actions build.yml --> in-cluster registry 192.168.93.10:30500
+                                                     (main-<UTC timestamp>-<short SHA> + <SHA> tags)
+                  Flux image-reflector scans the registry (every 3 min)
+                  Flux image-automation pushes the rewritten pins to main
+                  Flux applies main --> commit status on GitHub (flux-system/github-status)
 ```
+
+## Current status of GitHub Actions (important)
+
+GitHub Actions does not run for this account: every workflow on a private
+repository ends in `startup_failure` before any runner is assigned, and even a
+public repository job fails with no runner. This is an account/billing
+restriction on the GitHub side. The workflows in `.github/workflows` are kept
+ready for when the account can run Actions; until then:
+
+- `main` is updated directly (pushes, or the Flux image-update commit).
+- Image builds are done manually on `cloud-worker` with podman and pushed to
+  the in-cluster registry (see below).
+- Flux image automation pushes to `main` directly (`ImageUpdateAutomation`
+  `push.branch: main`), so it works without any CI.
 
 ## Components
 
 | Piece | Where | Purpose |
 | --- | --- | --- |
-| notification-controller | `flux-system/gotk-components.yaml` | Sends Flux events to GitLab and receives its push/tag webhook |
-| image-reflector-controller, image-automation-controller | `flux-system/gotk-components.yaml` | Scan registry tags (`192.168.93.10:30500`) and update image references in Git |
-| Receiver `gitlab` | `clusters/k3s-lab/flux-receiver.yaml` | GitLab `Push Hook` / `Tag Push Hook` webhook; Flux fetches `main` immediately |
-| Provider/Alert `gitlab-status` | `clusters/k3s-lab/flux-notifications.yaml` | Commit status on the applied `main` commit for main-repo Kustomizations (`kustomize.toolkit.fluxcd.io/name: flux-system`) |
-| ImageRepository, ImagePolicy, ImageUpdateAutomation | `clusters/k3s-lab/image-automation.yaml` | Pick the newest `main-*` tag per app and push `flux/image-updates` |
-| CI job `image-updates` | `.gitlab-ci.yml`, `scripts/ci/gitlab_image_updates.py` | Opens/reuses the MR using `LAB_AUTOMATION_TOKEN` and squash-merges once the `merge_request_event` pipeline succeeds |
-| CI job `mirror:github` | `.gitlab-ci.yml`, `scripts/ci/mirror_github.sh` | One-way force mirror from GitLab `main` and tags to GitHub using `GH_MIRROR_TOKEN` (push + 5-minute schedule) |
-| Flux Operator 0.64.0 | `clusters/k3s-lab/flux-operator/` | ResourceSet APIs and the Flux Web UI at `https://192.168.93.10/` |
-| Preview ResourceSet | `clusters/k3s-lab/previews/` | One GitRepository + Kustomization per labelled MR, with an MR note and a commit status |
-| Preview manifests | `deploy/preview/demo/` | Deployment, Service, and Ingress with `${MR_ID}` and `${COMMIT_SHA}` |
+| GitRepository `flux-system` | `clusters/k3s-lab/flux-system/gotk-sync.yaml` | `https://github.com/ondrejnr/k3s-gitops.git`, auth Secret `flux-system-github` (SOPS) |
+| Provider/Alert `github-status` | `clusters/k3s-lab/flux-notifications.yaml` | Commit status on the applied GitHub commit for main-repo Kustomizations |
+| `.github/workflows/ci.yml` | manifests / terraform / test-telemetry checks | Runs on push and pull request (when Actions is usable) |
+| `.github/workflows/build.yml` | demo and telemetry image builds with buildx to GHCR | Intended CI build (blocked until Actions works); tags `<sha>` and on main `main-<UTC timestamp>-<short SHA>` |
+| `.github/workflows/image-updates.yml` + `scripts/ci/github_image_updates.py` | opens/reuses the Flux update PR, waits for checks, squash-merges | Intended auto-merge path (blocked until Actions works) |
+| In-cluster registry | `clusters/k3s-lab/lab-registry/` (kube-system) | `registry:2` on `k3s-cp`, NodePort `30500`, TLS from `headlamp-tls` (lab CA), anonymous in the lab network, data on a 10Gi local-path PVC |
+| ImageRepository / ImagePolicy / ImageUpdateAutomation | `clusters/k3s-lab/image-automation.yaml` | Scan `192.168.93.10:30500/ondrej-group/k3s-gitops/{demo,telemetry}`, push rewritten pins to `main` |
+| Previews | `clusters/k3s-lab/previews/`, `deploy/preview/demo/` | ResourceSetInputProvider `GitHubPullRequest` (label `preview`), GitHub PR comments and commit statuses |
+| Flux Operator Web UI | `clusters/k3s-lab/flux-operator/` | ResourceSets and the Flux Web UI at `https://192.168.93.10/` |
 
-## GitLab Delivery Architecture
+## Image builds (manual until Actions works)
 
-The private GitLab instance lives at `https://192.168.93.10/gitlab/` (API root mapped at `https://192.168.93.10/api/v4/` via Traefik) and uses the lab CA (`clusters/k3s-lab/authentik-ca.crt`). Validation and Kaniko container builds run on the project runner tagged `lab-validation`. Manual host VM tests (`vmware:smoke`, `vmware:semaphore`) run only from `main` on the protected project runner tagged `vmware-workstation`.
+Build on `cloud-worker` (podman, git, skopeo and tar are installed there):
 
-The private container registry endpoint is `192.168.93.10:30500`, fronted by the control-plane Caddy proxy (`clusters/k3s-lab/gitlab-registry/`) which serves `/v2/` and `/gitlab/jwt/auth`. Kaniko builds without privileged mode or a Docker socket: merge-request builds push only the head SHA tag, while `main` builds publish both the commit SHA and `main-<UTC timestamp>-<short SHA>`.
+```bash
+# fetch the repo at a commit (PAT with contents:read)
+curl -fsSL -H "Authorization: Bearer $GH_TOKEN" \
+  https://api.github.com/repos/ondrejnr/k3s-gitops/tarball/main -o src.tar.gz
+tar xzf src.tar.gz -C src --strip-components=1
+SHORT=$(git rev-parse --short=8 HEAD)   # or take the commit SHA from the API
+TS=$(date -u +%Y%m%d%H%M%S)
+podman build --network host --build-arg APP_VERSION=1.1.0 --build-arg VCS_REF=$SHA \
+  -t 192.168.93.10:30500/ondrej-group/k3s-gitops/demo:main-$TS-$SHORT \
+  -t 192.168.93.10:30500/ondrej-group/k3s-gitops/demo:$SHA -f src/app/Dockerfile src/app
+podman build --network host --build-arg VCS_REF=$SHA \
+  -t 192.168.93.10:30500/ondrej-group/k3s-gitops/telemetry:main-$TS-$SHORT \
+  -t 192.168.93.10:30500/ondrej-group/k3s-gitops/telemetry:$SHA -f src/app/telemetry/Dockerfile src/app/telemetry
+podman push --tls-verify=false 192.168.93.10:30500/ondrej-group/k3s-gitops/demo:main-$TS-$SHORT
+# ... same for the other tags
+```
 
-## Image Updates
+Flux then picks the new `main-*` tag, updates the pins on `main` and rolls the
+workloads. The registry is anonymous; the TLS certificate is signed by the lab
+CA (nodes and the image reflector trust it).
 
-The `demo` and `telemetry` CI jobs push two tags for every `main` image: the full commit SHA (used by previews) and `main-<UTC timestamp>-<short SHA>`. The ImagePolicies sort the `main-*` tags by the timestamp, and the 40-character SHA tags are excluded from scanning. The ImageRepositories pull with the `gitlab-registry` Secrets and trust the `lab-ca` Secret.
+## Image policy
 
-The image lines carry setter markers such as `# {"$imagepolicy": "flux-system:demo"}` in `demo.yaml` and `telemetry/deployment.yaml`. The automation rewrites them to `image:tag@sha256:digest`.
+`ImagePolicy` filters `^main-(?P<build>[0-9]+)-[0-9a-f]+$`, numerical order,
+`digestReflectionPolicy: IfNotPresent`. The 40-character commit-SHA tags are
+excluded from scanning and only exist for pull request previews.
 
-Flux pushes `flux/image-updates`, and the GitLab `image-updates` job creates or reuses the merge request, waits for a real `merge_request_event` pipeline, and squash-merges with branch deletion when validation succeeds.
+## Previews
 
-`flux/image-updates` must stay unprotected. Flux bases each push on the existing remote branch, so after a squash merge that branch has to disappear. GitLab never auto-deletes a protected branch; the next Flux commit would then start from the pre-merge base and leave the MR in conflict with `main`. Because the `image-updates` job runs on this branch, `LAB_AUTOMATION_TOKEN` has to be masked with protected disabled.
+1. Add the label `preview` to a pull request that changes `app/**`.
+2. Flux Operator creates `preview/demo-mr-<number>` from the `GitHubPullRequest`
+   input provider and clones the PR head commit with the `preview/github-token` Secret.
+3. Open `http://192.168.93.10/preview/mr-<number>/`. Flux posts a comment and a
+   commit status on the PR.
+4. Removing the label, closing, or merging the PR deletes the preview.
 
-- Check: `kubectl -n flux-system get imagepolicies,imageupdateautomations` and `kubectl get imagerepositories -A`
-- Run now: `flux -n flux-system reconcile image update k3s-lab`
-- Pause: `flux -n flux-system suspend image update k3s-lab`
-
-## Commit Status
-
-The `gitlab-status` Alert reports every main-repository Kustomization result on the commit it applied (filtered by `kustomize.toolkit.fluxcd.io/name: flux-system` so Kustomizations sourced from `stategraph-private` do not post against project 1).
-
-## Merge Request Previews
-
-1. Add the label `preview` to a merge request that changes `app/**`. `build:demo` builds and pushes `demo:<head SHA>`.
-2. Within about three minutes Flux Operator creates `preview/demo-mr-<iid>`. It retries every two minutes until the image exists.
-3. Open `http://192.168.93.10/preview/mr-<iid>/`. Flux posts a comment on the MR and a commit status on its head commit.
-4. New commits redeploy the preview. Removing the label, closing, or merging the MR deletes it.
-
-Limits: at most five previews (`filter.limit`), and the `preview` namespace has a ResourceQuota of six pods, 300m CPU, and 256Mi memory in requests. The preview pulls with `preview/gitlab-registry` and clones with `preview/gitlab-token` (`ca.crt` included).
+Limits: at most five previews (`filter.limit`); `preview` namespace quota is
+six pods, 300m CPU, 256Mi memory in requests. The preview pulls the demo image
+from the in-cluster registry by commit SHA.
 
 - Check: `kubectl -n preview get resourcesetinputproviders,resourcesets,kustomizations,pods`
 - Inputs: `kubectl -n preview get resourcesetinputprovider demo-merge-requests -o jsonpath='{.status.exportedInputs}'`
 
 ## Tokens
 
-Flux, previews, and registry pulls use SOPS-encrypted GitLab credentials in `clusters/k3s-lab/secrets/gitlab.sops.yaml` (`flux-system-gitlab`, `flux-system-gitlab-private`, `gitlab-webhook-token`, `demo/gitlab-registry`, `telemetry/gitlab-registry`, `preview/gitlab-registry`, `preview/gitlab-token`). CI automation uses masked project variables: `LAB_AUTOMATION_TOKEN` (unprotected, so the job can run on `flux/image-updates`) and `GH_MIRROR_TOKEN` (protected, only used on `main`).
+- `clusters/k3s-lab/secrets/github.sops.yaml`: `flux-system-github` (Flux
+  GitRepository + notifications) and `preview/github-token` (previews). Both
+  hold the `ondrejnr` fine-grained GitHub token (`username`, `password`,
+  `token`).
+- GitHub Actions secrets: `AUTOMATION_TOKEN` (same token, for the
+  image-updates workflow).
+- Local git: remote `github` uses the SSH key `~/.ssh/id_ed25519_github`;
+  `origin` is kept only for reference and points at the retired self-hosted GitLab.
 
 ## Risks and Recovery
 
-- If an image update breaks an app, revert the `chore(images)` commit through a merge request and suspend the automation until a fixed image is built.
-- Auto-merge depends on the `merge_request_event` pipeline. A failed check leaves the MR open.
-- Do not add `flux/*` or `flux/image-updates` to protected branches. If an image MR reports `has_conflicts=true`, the stale branch survived a squash merge: close the MR, delete `flux/image-updates`, and let Flux recreate it from `main` (annotate `ImageUpdateAutomation` `k3s-lab` with `reconcile.fluxcd.io/requestedAt` to run immediately).
-- The ephemeral VM (`scripts\Invoke-EphemeralK3s.ps1`) also applies `gotk-components.yaml` and reconciles from GitLab over `CI_JOB_TOKEN` or `GITLAB_TOKEN`.
+- The in-cluster registry is a single local-path volume on `k3s-cp`; it is image
+  storage, not a backup. Images can be rebuilt from the source on GitHub.
+- If an image update breaks an app, revert the `chore(images)` commit on `main`
+  and push a fixed image.
+- GitLab cloud-worker VMs (`lab-gitlab`, `lab-gitlab-ci`, `stategraph-smoke-vm`)
+  were shut down and undefined on 2026-12-20; their qcow2 disks remain in
+  `/var/lib/libvirt/images` on `cloud-worker` until the space is reclaimed.

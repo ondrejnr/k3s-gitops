@@ -20,30 +20,27 @@ Operational notes for every service in the lab, grouped by component.
 ## Demo website
 
 - URL: `http://192.168.93.10/demo`
-- Image built by the GitLab CI `build:demo` job; Flux image automation pushes `flux/image-updates`, and the `image-updates` CI job opens a `chore(images)` merge request that updates the pin in `clusters/k3s-lab/demo.yaml` and merges after its checks pass (see [gitops-delivery.md](gitops-delivery.md)).
-- Merge request previews: label the MR `preview`, then open `http://192.168.93.10/preview/mr-<number>/`.
+- Images are built on `cloud-worker` with podman (see [gitops-delivery.md](gitops-delivery.md)) and pushed to the in-cluster registry at `192.168.93.10:30500/ondrej-group/k3s-gitops/demo`; Flux image automation picks the newest `main-*` tag and pushes the updated pin in `clusters/k3s-lab/demo.yaml` directly to `main`.
+- Pull request previews: label the PR `preview`, then open `http://192.168.93.10/preview/mr-<number>/`.
 
-## Stategraph
+## Stategraph (retired)
 
-- Private trial only: `kubectl -n stategraph port-forward svc/stategraph 18080:80`, then open `http://localhost:18080`.
-- Check: `kubectl -n stategraph get pods,helmrelease`; health endpoints are `/health/live` and `/health/ready`.
-- The server uses the `stategraph` database in `pg-ha-lab` and runs on the cloud worker. The CNPG cluster takes nightly base backups and WAL archiving into the lab MinIO since 2026-12-19 (see PostgreSQL HA below), but they are still on-host only; do not treat them as off-site protection yet.
-- The console is public at `https://164.5.250.37` behind the `stategraph-edge` Caddy pod; sign-in is Authentik OIDC (`https://164.5.250.37/auth/application/o/stategraph/`). Interactive `/auth/` and console routes are limited to the operator network.
-- GitLab Orchestration is connected for `ondrej-group`: the project webhook posts to the internal Traefik route `https://192.168.93.10/api/v1/gitlab/events`, and runner callbacks use `TERRAT_API_BASE=https://192.168.93.10/api` (see `clusters/k3s-lab/stategraph/gitlab-ingress.yaml`). Plans run on the `lab-validation` project runner via the `terrateam_job` CI job.
+- Retired on 2026-12-20 together with GitLab: the GitLab Orchestration integration, the `lab-validation` runner, the private repository and the `stategraph` namespace were removed. Terraform is validated by `scripts/ci/validate-terraform.sh` in the GitHub Actions `ci` workflow; see [terraform.md](terraform.md).
 
 ## Flux
 
 - Check: `kubectl -n flux-system get kustomizations,gitrepositories,ocirepositories,helmrepositories`
 - Suspended resources: `kubectl -n flux-system get kustomization -o custom-columns=NAME:.metadata.name,SUSPENDED:.spec.suspend`
 - Force reconcile: annotate the resource with `reconcile.fluxcd.io/requestedAt=<timestamp>`.
-- Source: the `flux-system` GitRepository reads the private GitLab (`https://192.168.93.10/gitlab/ondrej-group/k3s-gitops`); pushes reach Flux through the `gitlab` Receiver webhook or the next poll. If it is not Ready, check the GitLab pod first.
-- Image automation: `kubectl -n flux-system get imagepolicies,imageupdateautomations`; previews: `kubectl -n preview get resourcesets,kustomizations`.
-- Sync results appear as GitLab commit statuses posted by the `gitlab-status` Alert; a missing status usually means the `flux-system-gitlab` token in `secrets/gitlab.sops.yaml` is stale or revoked (`kubectl -n flux-system logs deployment/notification-controller`).
+- Source: the `flux-system` GitRepository reads GitHub (`https://github.com/ondrejnr/k3s-gitops.git`) with the SOPS-managed `flux-system-github` Secret (username/token). There is no inbound webhook (GitHub cannot reach the private lab), so Flux polls every minute. If it is not Ready, check the token and `kubectl -n flux-system describe gitrepository flux-system`.
+- Image automation: `kubectl -n flux-system get imagepolicies,imageupdateautomations`; previews: `kubectl -n preview get resourcesets,kustomizations`. The ImageUpdateAutomation pushes the rewritten pins directly to `main`.
+- Sync results appear as GitHub commit statuses posted by the `github-status` Alert (Provider `github`); a missing status usually means the token revoked or the notification-controller logs show an API error (`kubectl -n flux-system logs deployment/notification-controller`).
 
-## Gitea (retired)
+## Gitea and GitLab (retired)
 
-- Retired in December 2026; the private GitLab is the source of truth and GitHub the outbound mirror (see [gitops-delivery.md](gitops-delivery.md)).
-- Final `gitea dump` archives, the removal record and the abandoned `gitlab.com` copy: [gitea.md](gitea.md).
+- Gitea was retired in December 2026; the self-managed GitLab replaced it and was itself retired on 2026-12-20. GitHub `ondrejnr/k3s-gitops` is now the single source of truth (see [gitops-delivery.md](gitops-delivery.md)).
+- The GitLab, GitLab runner and Stategraph smoke VMs on `cloud-worker` were shut down and undefined (qcow2 disks kept in `/var/lib/libvirt/images`). The `lab-gitlab` cluster routing, the registry proxy and Stategraph were removed from `clusters/k3s-lab`.
+- Gitea final archives: [gitea.md](gitea.md).
 
 ## Headlamp
 
