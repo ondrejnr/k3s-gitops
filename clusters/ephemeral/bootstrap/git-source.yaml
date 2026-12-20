@@ -8,9 +8,9 @@ spec:
   ref:
     branch: main
   secretRef:
-    # Created by Invoke-EphemeralK3s.ps1: GitLab token and the lab CA (ca.crt).
+    # Created by Invoke-EphemeralK3s.ps1: GitHub username and token.
     name: ephemeral-git-auth
-  url: https://192.168.93.10/gitlab/ondrej-group/k3s-gitops.git
+  url: https://github.com/ondrejnr/k3s-gitops.git
 ---
 apiVersion: kustomize.toolkit.fluxcd.io/v1
 kind: Kustomization
