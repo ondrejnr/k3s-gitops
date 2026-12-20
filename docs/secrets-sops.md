@@ -17,8 +17,8 @@ These files are on the lab PC only. Back them up somewhere safe outside the PC. 
 | `secrets\flux-deploy-key\` | Read-only SSH deploy key for the GitLab mirror (`identity`, `identity.pub`, `known_hosts`); `Initialize-LabFlux.ps1` uses it to start Flux on a rebuilt cluster |
 | `secrets\admin-passwords.txt` | Initial Semaphore admin passwords |
 | `secrets\k3s-token` | K3s cluster join token; `scripts\New-LabNode.ps1` creates it with the first server |
-| `secrets\terraform-gitea-token.txt` | Gitea token used by the Terraform layer and to push to the in-cluster Gitea |
-| `backups\gitea\` | Gitea backups from `scripts\Backup-Gitea.ps1`; they contain the Gitea database and keys (see [gitea.md](gitea.md#backup)) |
+| `secrets\terraform-gitea-token.txt` | Obsolete: token for the retired Gitea; delete when convenient |
+| `backups\gitea\` | Final archives of the retired Gitea (database, repos, registry, keys); see [gitea.md](gitea.md#final-backups) |
 | `tools\sops.exe`, `tools\age.exe` | SOPS 3.13.3 and age 1.3.2 for Windows |
 
 ## Edit a Secret
@@ -32,12 +32,7 @@ $env:SOPS_AGE_KEY_FILE = "$env:USERPROFILE\Documents\K3sLab\secrets\age.agekey"
 
 Values under `data` are base64-encoded, as in a normal Secret manifest. Commit the changed file through a pull request; Flux applies it after the merge. Pods read most of these values only at startup, so restart the affected workload when a credential changes.
 
-The Gitea tokens are rotated by scripts that create a new token for `flux-bot` in the running Gitea and rewrite the SOPS files without printing it:
-
-- `scripts\Set-RegistryCredential.ps1`: registry pull token (`read:package`) in `gitea-registry.sops.yaml` for the `demo`, `telemetry`, and `preview` namespaces.
-- `scripts\Set-FluxGiteaToken.ps1`: Flux token in `flux-system-gitea-git.sops.yaml` and `preview-gitea-token.sops.yaml`.
-
-Merge the changed files, wait until Flux applies them, then run the same script with `-RemoveOldTokens` to delete the older tokens. See [gitea.md](gitea.md#sign-in-and-accounts).
+The old Gitea token-rotation scripts (`Set-FluxGiteaToken.ps1`, `Set-RegistryCredential.ps1`) were removed with Gitea. The GitLab credentials live in `clusters/k3s-lab/secrets/gitlab.sops.yaml` (`flux-system-gitlab`, `flux-system-gitlab-private`, `gitlab-webhook-token`, the registry pull Secrets and `preview/gitlab-token`) and in the project runner tokens in the GitLab UI; rotate them there and update the SOPS files in the same way (decrypt, edit, re-encrypt, commit through a merge request).
 
 ## Install the Key in a Cluster
 

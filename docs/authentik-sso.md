@@ -24,7 +24,6 @@ Signing in directly at `https://192.168.93.10/auth/` opens the Authentik applica
 
 - Semaphore opens `/ansible/api/auth/oidc/authentik/login`.
 - Headlamp opens `/headlamp/`.
-- Gitea opens `/git/user/oauth2/authentik`.
 - Grafana opens `/grafana/`.
 - Flux Web UI opens `/`.
 - Terraform opens `https://192.168.93.10:30443/`.
@@ -41,7 +40,7 @@ The server requests 512Mi of memory and has a 1Gi limit. Its previous 512Mi limi
 
 Use the discovery document as the source of OIDC endpoint URLs. Authorization, token, and userinfo endpoints are shared under `/auth/application/o/`; only the issuer, discovery document, and JWKS endpoint include the application slug.
 
-LabOps was removed in December 2026: its application, provider and client were dropped from the blueprint, and its `labops-oidc` Secret, namespace and database are gone. The `labops-sso-admins` group and the `labops-admin` subject stay because Gitea, Grafana, Headlamp and the Flux Web UI use them.
+LabOps was removed in December 2026: its application, provider and client were dropped from the blueprint, and its `labops-oidc` Secret, namespace and database are gone. The `labops-sso-admins` group and the `labops-admin` subject stay because Grafana, Headlamp and the Flux Web UI use them.
 
 If deployment was suspended for troubleshooting, resume reconciliation in order: the `flux-system` Kustomization, the `authentik` Kustomization, then the `authentik` HelmRelease. Wait for the Kustomizations to apply the intended `main` revision and verify the HelmRelease memory values before resuming Helm. A suspended resource can still display `Ready=True` from its last successful reconciliation; check `spec.suspend` and the applied revision as well.
 

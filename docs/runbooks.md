@@ -20,8 +20,8 @@ Operational notes for every service in the lab, grouped by component.
 ## Demo website
 
 - URL: `http://192.168.93.10/demo`
-- Image built by the Gitea Actions `demo` workflow; Flux image automation pushes `flux/image-updates`, and the `image-updates` workflow opens a `chore(images)` pull request that updates the pin in `clusters/k3s-lab/demo.yaml` and merges after its checks pass (see [gitops-delivery.md](gitops-delivery.md)).
-- Pull request previews: label the PR `preview`, then open `http://192.168.93.10/preview/mr-<number>/`.
+- Image built by the GitLab CI `build:demo` job; Flux image automation pushes `flux/image-updates`, and the `image-updates` CI job opens a `chore(images)` merge request that updates the pin in `clusters/k3s-lab/demo.yaml` and merges after its checks pass (see [gitops-delivery.md](gitops-delivery.md)).
+- Merge request previews: label the MR `preview`, then open `http://192.168.93.10/preview/mr-<number>/`.
 
 ## Stategraph
 
@@ -36,17 +36,14 @@ Operational notes for every service in the lab, grouped by component.
 - Check: `kubectl -n flux-system get kustomizations,gitrepositories,ocirepositories,helmrepositories`
 - Suspended resources: `kubectl -n flux-system get kustomization -o custom-columns=NAME:.metadata.name,SUSPENDED:.spec.suspend`
 - Force reconcile: annotate the resource with `reconcile.fluxcd.io/requestedAt=<timestamp>`.
-- Source: the `flux-system` GitRepository reads the in-cluster Gitea; every push reaches Flux through the `gitea` Receiver. If it is not Ready, check Gitea first (see [gitea.md](gitea.md)).
+- Source: the `flux-system` GitRepository reads the private GitLab (`https://192.168.93.10/gitlab/ondrej-group/k3s-gitops`); pushes reach Flux through the `gitlab` Receiver webhook or the next poll. If it is not Ready, check the GitLab pod first.
 - Image automation: `kubectl -n flux-system get imagepolicies,imageupdateautomations`; previews: `kubectl -n preview get resourcesets,kustomizations`.
-- Sync results appear as Gitea commit statuses; a missing status usually means the `flux-system/gitea-flux-token` Secret is missing or its token was revoked (`kubectl -n flux-system logs deployment/notification-controller`).
+- Sync results appear as GitLab commit statuses posted by the `gitlab-status` Alert; a missing status usually means the `flux-system-gitlab` token in `secrets/gitlab.sops.yaml` is stale or revoked (`kubectl -n flux-system logs deployment/notification-controller`).
 
-## Gitea
+## Gitea (retired)
 
-- URL: `https://192.168.93.10/git/`; registry `192.168.93.10`.
-- Check: `kubectl -n gitea get pods,helmreleases`; Actions runner: `kubectl -n gitea logs gitea-actions-runner-0 -c runner`.
-- CI jobs run in the DinD sidecar, but they are not part of the runner pod: the privileged container shares the host cgroup namespace, so the job containers land in `/sys/fs/cgroup/docker` on `k3s-cp`. The `dind` args in `clusters/k3s-lab/gitea/helmrelease-runner.yaml` cap that cgroup before dockerd starts. Check it with `cat /sys/fs/cgroup/docker/{cpu.weight,cpu.max,memory.high,memory.max}` on the node (expected `10`, `200000 100000`, `805306368`, `1610612736`). Job CPU and memory do not appear in pod metrics; read `cpu.stat` and `memory.current` of that cgroup.
-- GitLab mirror: the `mirror` workflow pushes every change to `gitlab.com/ondrej-group/k3s-gitops`; rerun it in Actions if a run failed.
-- Backup: `scripts\Backup-Gitea.ps1` (hourly Scheduled Task, one backup per day, 7 copies on the lab PC, no off-site copy). Restore and disaster recovery: [gitea.md](gitea.md).
+- Retired in December 2026; the private GitLab is the source of truth and GitHub the outbound mirror (see [gitops-delivery.md](gitops-delivery.md)).
+- Final `gitea dump` archives, the removal record and the abandoned `gitlab.com` copy: [gitea.md](gitea.md).
 
 ## Headlamp
 

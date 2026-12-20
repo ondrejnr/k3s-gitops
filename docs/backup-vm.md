@@ -11,19 +11,26 @@ data by mistake or losing the lab PC:
 
 | Data | Protection | Not covered |
 | --- | --- | --- |
-| PostgreSQL `pg-ha-lab` | Two CloudNativePG instances with streaming replication, each on a separate node's `local-path` volume | No continuous archive: a bad write or `DROP` reaches the replica immediately. A volume cannot move to another node. |
-| Gitea | `scripts\Backup-Gitea.ps1`: daily `gitea dump` to `%USERPROFILE%\Documents\K3sLab\backups\gitea\`, seven copies ([gitea.md](gitea.md)) | The copies live on the same PC as the VMs |
+| PostgreSQL `pg-ha-lab` | Two CloudNativePG instances with streaming replication, each on a separate node's `local-path` volume; nightly base backups plus WAL archiving to the lab MinIO on `k3s-cp`, 7-day retention since 2026-12-19 | The backups share the `k3s-cp` disk with the cluster; a bad write reaches the replica and the backups within the retention window. A volume cannot move to another node. |
+| Gitea (retired 2026-12) | Nothing runs; the final `gitea dump` archives remain in `%USERPROFILE%\Documents\K3sLab\backups\gitea\` ([gitea.md](gitea.md#final-backups)) | The archives live on the same PC as the VMs |
 | Terrakube | `terrakube-backup` CronJob writes a verified PostgreSQL dump plus every MinIO object to a retained local volume on `k3s-cp` daily at 02:35 UTC, 14 days ([terrakube.md](terrakube.md#backups)) | The copies live on the same PC as the VMs |
 | VictoriaMetrics, Grafana, VictoriaLogs | Single `local-path` volumes on `k3s-cp`, no copy | Loss of the `k3s-cp` disk |
 
-## CloudNativePG without an object store
+## CloudNativePG backups
 
-`Cluster/pg-ha-lab` has no `plugins`, `externalClusters` or `ScheduledBackup`, and the
-Barman Cloud Plugin, its `ObjectStore` CRD and the `gcs-backup-credentials` Secret are
-removed. CloudNativePG keeps `archive_mode` on with
-`archive_command = /controller/manager wal-archive ...`; with no WAL archiver configured
-that command succeeds without copying anything, so finished WAL segments are recycled
-instead of piling up in `pg_wal`. Check it with:
+Since 2026-12-19 `Cluster/pg-ha-lab` runs nightly base backups (03:00 UTC, `ScheduledBackup`
+in `clusters/k3s-lab/postgres-lab/scheduledbackup.yaml`) and WAL archiving into the lab
+MinIO (`s3://pg-ha-lab/`, 7-day retention) via `spec.backup.barmanObjectStore`; S3
+credentials come from the `pg-ha-lab-backup-s3` Secret. The MinIO data itself lives on
+`k3s-cp`, so this protects against mistakes and single-volume loss, not against losing
+the host. Before that date the Barman Cloud Plugin and its GCS `ObjectStore` were removed
+with the GCP retirement (2026-12-14): archiving to the deleted bucket failed
+(`barman-cloud-wal-archive` exit status 4, HTTP 404), WAL piled up on the primary and the
+former primary could not rejoin because it waits for its ready WAL to be archived before
+it demotes itself.
+
+CloudNativePG keeps `archive_mode` on with
+`archive_command = /controller/manager wal-archive ...`. Check the archive queue with:
 
 ```bash
 P=$(kubectl -n postgres-lab get cluster pg-ha-lab -o jsonpath='{.status.currentPrimary}')
@@ -31,10 +38,7 @@ kubectl -n postgres-lab exec "$P" -c postgres -- \
   sh -c 'ls /var/lib/postgresql/data/pgdata/pg_wal/archive_status | grep -c ready'
 ```
 
-`0` is the normal answer. On 2026-12-14, before the plugin was removed, archiving to the
-deleted bucket failed (`barman-cloud-wal-archive` exit status 4, HTTP 404), WAL piled up
-on the primary and the former primary could not rejoin because it waits for its ready WAL
-to be archived before it demotes itself.
+`0` is the normal answer; a growing count means the MinIO endpoint is unreachable.
 
 `spec.bootstrap` now reads `initdb` (database and owner `app`). It is only used when the
 cluster is created from scratch; the original recovery from GCS is history. New or rebuilt
