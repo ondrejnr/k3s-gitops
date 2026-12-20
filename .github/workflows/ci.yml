@@ -1,0 +1,46 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  manifests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate Kubernetes manifests
+        run: bash scripts/ci/validate-manifests.sh
+
+  terraform:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate Terraform
+        run: bash scripts/ci/validate-terraform.sh
+
+  test-telemetry:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Test telemetry
+        run: |
+          python -m pip install --no-cache-dir -r app/telemetry/requirements.txt
+          cd app/telemetry
+          python -m pytest tests -q
+          python -c "from telemetry.detect import SeriesStats; s=SeriesStats(); [s.update(x) for x in (1.0, 2.0, 3.0)]; assert s.count == 3"

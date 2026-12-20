@@ -1,0 +1,25 @@
+name: image-updates
+
+# Flux ImageUpdateAutomation pushes the rewritten image pins to the
+# flux/image-updates branch. This workflow opens (or reuses) the pull request,
+# waits for the pull request checks and squash-merges it when they pass.
+on:
+  push:
+    branches: [flux/image-updates]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  image-updates:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Open or reuse the update pull request and merge after checks
+        env:
+          AUTOMATION_TOKEN: ${{ secrets.AUTOMATION_TOKEN }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+        run: python3 scripts/ci/github_image_updates.py

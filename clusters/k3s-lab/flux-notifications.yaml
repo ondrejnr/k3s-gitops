@@ -1,29 +1,26 @@
-# Reports each main-repository Kustomization result as a GitLab commit status
-# on the applied commit. Uses the private project bot token with api scope and
-# the lab CA. Kustomizations fed by the separate private Stategraph repository
-# are intentionally excluded: their commit SHAs do not exist in this project.
+# Reports each main-repository Kustomization result as a GitHub commit status
+# on the applied commit. The github provider posts to the GitHub API using the
+# token in the flux-system-github Secret (ondrejnr account).
 apiVersion: notification.toolkit.fluxcd.io/v1
 kind: Provider
 metadata:
-  name: gitlab-status
+  name: github-status
   namespace: flux-system
 spec:
-  type: gitlab
-  address: https://192.168.93.10/ondrej-group/k3s-gitops
+  type: github
+  address: https://github.com/ondrejnr/k3s-gitops
   secretRef:
-    name: flux-system-gitlab
-  certSecretRef:
-    name: flux-system-gitlab
+    name: flux-system-github
   timeout: 60s
 ---
 apiVersion: notification.toolkit.fluxcd.io/v1
 kind: Alert
 metadata:
-  name: gitlab-status
+  name: github-status
   namespace: flux-system
 spec:
   providerRef:
-    name: gitlab-status
+    name: github-status
   eventSeverity: info
   eventSources:
     - kind: Kustomization

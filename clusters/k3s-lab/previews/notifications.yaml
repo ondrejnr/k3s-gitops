@@ -1,26 +1,24 @@
-# Preview results go back to the merge request: one note that Flux keeps
-# updated, plus a commit status on the MR head commit.
+# Preview results go back to the pull request: one comment that Flux keeps
+# updated, plus a commit status on the PR head commit.
 apiVersion: notification.toolkit.fluxcd.io/v1
 kind: Provider
 metadata:
-  name: gitlab-mr-comment
+  name: github-pr-comment
   namespace: preview
 spec:
-  type: gitlabmergerequestcomment
-  address: https://192.168.93.10/ondrej-group/k3s-gitops
+  type: githubpullrequestcomment
+  address: https://github.com/ondrejnr/k3s-gitops
   secretRef:
-    name: gitlab-token
-  certSecretRef:
-    name: lab-ca
+    name: github-token
 ---
 apiVersion: notification.toolkit.fluxcd.io/v1
 kind: Alert
 metadata:
-  name: gitlab-mr-comment
+  name: github-pr-comment
   namespace: preview
 spec:
   providerRef:
-    name: gitlab-mr-comment
+    name: github-pr-comment
   eventSeverity: info
   eventSources:
     - kind: Kustomization
@@ -29,24 +27,22 @@ spec:
 apiVersion: notification.toolkit.fluxcd.io/v1
 kind: Provider
 metadata:
-  name: gitlab-status
+  name: github-status
   namespace: preview
 spec:
-  type: gitlab
-  address: https://192.168.93.10/ondrej-group/k3s-gitops
+  type: github
+  address: https://github.com/ondrejnr/k3s-gitops
   secretRef:
-    name: gitlab-token
-  certSecretRef:
-    name: lab-ca
+    name: github-token
 ---
 apiVersion: notification.toolkit.fluxcd.io/v1
 kind: Alert
 metadata:
-  name: gitlab-status
+  name: github-status
   namespace: preview
 spec:
   providerRef:
-    name: gitlab-status
+    name: github-status
   eventSeverity: info
   eventSources:
     - kind: Kustomization
