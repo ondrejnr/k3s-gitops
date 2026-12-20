@@ -3,26 +3,41 @@
 `github.com/ondrejnr/k3s-gitops` (private) is the single source of truth. Flux applies everything in `clusters/k3s-lab` from it; image pins are updated automatically. Pull requests labelled `preview` get a temporary copy of the demo app. GitLab and Gitea are retired.
 
 ```text
-commit on main --> GitHub Actions build.yml --> in-cluster registry 192.168.93.10:30500
-                                                     (main-<UTC timestamp>-<short SHA> + <SHA> tags)
+commit on main / open PR --> lab-ci on cloud-worker (polls GitHub, every 45 s)
+                              |-- manifests, terraform, test-telemetry checks
+                              |-- podman build demo + telemetry (when app/** changed)
+                              `--> in-cluster registry 192.168.93.10:30500
+                                   (main-<UTC timestamp>-<short SHA> + <SHA> tags)
+                                   and commit statuses lab-ci/* on GitHub
                   Flux image-reflector scans the registry (every 3 min)
                   Flux image-automation pushes the rewritten pins to main
                   Flux applies main --> commit status on GitHub (flux-system/github-status)
 ```
 
-## Current status of GitHub Actions (important)
+## GitHub Actions is blocked, lab-ci replaces it
 
 GitHub Actions does not run for this account: every workflow on a private
-repository ends in `startup_failure` before any runner is assigned, and even a
-public repository job fails with no runner. This is an account/billing
-restriction on the GitHub side. The workflows in `.github/workflows` are kept
-ready for when the account can run Actions; until then:
+repository ends in `startup_failure` before any runner is assigned, even the
+trivial `echo` workflow, a self-hosted runner job, and a fresh repository.
+The run annotation reports the billing lock ("recent account payments have
+failed or your spending limit needs to be increased"); a billing lock also
+blocks self-hosted runners. The workflows in `.github/workflows` stay in the
+repository for when billing is fixed, but the active pipeline is **lab-ci**:
 
-- `main` is updated directly (pushes, or the Flux image-update commit).
-- Image builds are done manually on `cloud-worker` with podman and pushed to
-  the in-cluster registry (see below).
-- Flux image automation pushes to `main` directly (`ImageUpdateAutomation`
-  `push.branch: main`), so it works without any CI.
+- `lab-ci/lab_ci.py` runs as `lab-ci.service` on `cloud-worker` (rootful
+  podman is installed there). It polls GitHub every 45 seconds for new commits
+  on `main` and new heads of open pull requests.
+- For every new commit it posts `lab-ci/manifests`, `lab-ci/terraform` and
+  `lab-ci/test-telemetry` commit statuses, then runs the same commands as
+  `.github/workflows/ci.yml` (`scripts/ci/validate-manifests.sh`,
+  `scripts/ci/validate-terraform.sh`, telemetry pytest in `python:3.12-slim`).
+- When the commit changed `app/**` and all checks pass, it builds `demo` and
+  `telemetry` with podman and pushes `<SHA>` and `main-<UTC timestamp>-<short SHA>`
+  tags to the in-cluster registry, reported as `lab-ci/images`. On pull
+  requests only the `<SHA>` tags are pushed, which is what previews pull.
+- Flux image automation still pushes the rewritten pins to `main` directly
+  (`ImageUpdateAutomation` `push.branch: main`); lab-ci validates that commit
+  too and skips the image build because `app/**` did not change.
 
 ## Components
 
@@ -30,17 +45,46 @@ ready for when the account can run Actions; until then:
 | --- | --- | --- |
 | GitRepository `flux-system` | `clusters/k3s-lab/flux-system/gotk-sync.yaml` | `https://github.com/ondrejnr/k3s-gitops.git`, auth Secret `flux-system-github` (SOPS) |
 | Provider/Alert `github-status` | `clusters/k3s-lab/flux-notifications.yaml` | Commit status on the applied GitHub commit for main-repo Kustomizations |
-| `.github/workflows/ci.yml` | manifests / terraform / test-telemetry checks | Runs on push and pull request (when Actions is usable) |
-| `.github/workflows/build.yml` | demo and telemetry image builds with buildx to GHCR | Intended CI build (blocked until Actions works); tags `<sha>` and on main `main-<UTC timestamp>-<short SHA>` |
-| `.github/workflows/image-updates.yml` + `scripts/ci/github_image_updates.py` | opens/reuses the Flux update PR, waits for checks, squash-merges | Intended auto-merge path (blocked until Actions works) |
+| `lab-ci/` | `lab_ci.py`, `lab-ci.service`, `install.sh`, `lab-ci.env.example` | Active CI: polls GitHub, runs checks, builds and pushes images, reports `lab-ci/*` commit statuses |
+| `.github/workflows/ci.yml` | manifests / terraform / test-telemetry checks | Dormant while the billing lock blocks Actions; same checks run in lab-ci |
+| `.github/workflows/build.yml` | demo and telemetry image builds with buildx to GHCR | Dormant; lab-ci builds to the in-cluster registry instead |
+| `.github/workflows/image-updates.yml` + `scripts/ci/github_image_updates.py` | opens/reuses the Flux update PR, waits for checks, squash-merges | Dormant; ImageUpdateAutomation pushes to `main` directly |
 | In-cluster registry | `clusters/k3s-lab/lab-registry/` (kube-system) | `registry:2` on `k3s-cp`, NodePort `30500`, TLS from `headlamp-tls` (lab CA), anonymous in the lab network, data on a 10Gi local-path PVC |
 | ImageRepository / ImagePolicy / ImageUpdateAutomation | `clusters/k3s-lab/image-automation.yaml` | Scan `192.168.93.10:30500/ondrej-group/k3s-gitops/{demo,telemetry}`, push rewritten pins to `main` |
 | Previews | `clusters/k3s-lab/previews/`, `deploy/preview/demo/` | ResourceSetInputProvider `GitHubPullRequest` (label `preview`), GitHub PR comments and commit statuses |
 | Flux Operator Web UI | `clusters/k3s-lab/flux-operator/` | ResourceSets and the Flux Web UI at `https://192.168.93.10/` |
 
-## Image builds (manual until Actions works)
+## lab-ci installation and operation
 
-Build on `cloud-worker` (podman, git, skopeo and tar are installed there):
+Install or re-install from a checkout on the runner host (`cloud-worker`):
+
+```bash
+# fine-grained PAT: Contents read, Commit statuses write (same ondrejnr PAT as github.sops.yaml)
+GITHUB_TOKEN=github_pat_... bash lab-ci/install.sh
+```
+
+The installer copies `lab_ci.py` to `/opt/lab-ci`, the unit to
+`/etc/systemd/system/lab-ci.service`, the lab CA to
+`/etc/containers/certs.d/192.168.93.10:30500/ca.crt` and system trust, writes
+the environment (mode 0600) to `/etc/lab-ci/lab-ci.env`, installs `unzip` and
+enables the service. Useful commands on `cloud-worker`:
+
+```bash
+systemctl status lab-ci
+journalctl -u lab-ci -f
+cat /var/lib/lab-ci/state.json          # last processed main SHA and PR heads
+ls -l /var/lib/lab-ci/logs              # per-job logs, kept 14 days
+echo main > /var/lib/lab-ci/rerun       # re-run main (write a PR number to re-run that PR)
+```
+
+A rerun of `main` validates and rebuilds both images with a fresh release tag.
+Logs also identify the failing job in the commit status description
+(`exit 1; log 20261220T...-deadbeef-manifests.log`).
+
+## Manual image builds (fallback)
+
+If `cloud-worker` or lab-ci is unavailable, build manually (podman, git,
+skopeo and tar are installed there):
 
 ```bash
 # fetch the repo at a commit (PAT with contents:read)
@@ -91,15 +135,24 @@ from the in-cluster registry by commit SHA.
   GitRepository + notifications) and `preview/github-token` (previews). Both
   hold the `ondrejnr` fine-grained GitHub token (`username`, `password`,
   `token`).
-- GitHub Actions secrets: `AUTOMATION_TOKEN` (same token, for the
-  image-updates workflow).
-- Local git: remote `github` uses the SSH key `~/.ssh/id_ed25519_github`;
-  `origin` is kept only for reference and points at the retired self-hosted GitLab.
+- GitHub Actions secret: `AUTOMATION_TOKEN` (same token, for the dormant
+  image-updates workflow; unused while Actions is blocked).
+- lab-ci reads the same fine-grained PAT from `/etc/lab-ci/lab-ci.env` on
+  `cloud-worker` (root only, mode 0600). After rotating the PAT update
+  `/etc/lab-ci/lab-ci.env`, run `systemctl restart lab-ci`, and refresh
+  `github.sops.yaml` and `AUTOMATION_TOKEN` separately.
+- Local git: `origin` is `git@github.com:ondrejnr/k3s-gitops.git` using the
+  SSH key `~/.ssh/id_ed25519_github`; HTTPS pushes use the token stored in the
+  Windows Credential Manager.
 
 ## Risks and Recovery
 
 - The in-cluster registry is a single local-path volume on `k3s-cp`; it is image
   storage, not a backup. Images can be rebuilt from the source on GitHub.
+- lab-ci is a single poller on `cloud-worker`. If that host is down, commits
+  get no `lab-ci/*` statuses and images are not rebuilt until it is back (the
+  service polls and catches up on the latest `main` on start). Manual builds
+  remain the fallback; Flux keeps running from the last good registry tags.
 - If an image update breaks an app, revert the `chore(images)` commit on `main`
   and push a fixed image.
 - GitLab cloud-worker VMs (`lab-gitlab`, `lab-gitlab-ci`, `stategraph-smoke-vm`)

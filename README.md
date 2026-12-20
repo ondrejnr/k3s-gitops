@@ -3,7 +3,7 @@
 GitOps configuration for a K3s lab with a VMware control plane and a [private cloud worker link](docs/k3s-network-recovery.md). Flux CD applies everything under `clusters/k3s-lab` from this repository.
 
 - Source of truth: GitHub `github.com/ondrejnr/k3s-gitops` (private). Flux reads `main` with the SOPS-managed `flux-system-github` Secret; pushes go directly to `main` over SSH (`~/.ssh/id_ed25519_github`) or the stored GitHub token.
-- CI: `.github/workflows` holds `ci.yml` (manifest, Terraform and telemetry checks), `build.yml` (image builds to GHCR) and `image-updates.yml` (auto-merge of the Flux image-update PR). GitHub Actions currently fails before any job starts on this account (account/billing restriction), so images are built manually on `cloud-worker` with podman and pushed to the in-cluster registry `192.168.93.10:30500/ondrej-group/k3s-gitops/<image>`; Flux image automation commits pin updates directly to `main`.
+- CI: GitHub Actions is blocked on this account by a billing lock (`startup_failure`, zero jobs), so the active pipeline is **lab-ci** (`lab-ci/lab_ci.py`, systemd service on `cloud-worker`). It polls GitHub every 45 s, posts `lab-ci/manifests`, `lab-ci/terraform`, `lab-ci/test-telemetry` and `lab-ci/images` commit statuses, builds `demo` and `telemetry` with podman when `app/**` changes and pushes `<SHA>` plus `main-<UTC timestamp>-<short SHA>` tags to the in-cluster registry `192.168.93.10:30500/ondrej-group/k3s-gitops/<image>`. Flux image automation commits pin updates directly to `main`; the `.github/workflows` files stay dormant until billing is fixed. See [docs/gitops-delivery.md](docs/gitops-delivery.md).
 - GitLab (self-managed) and Gitea are retired; Gitea backups remain in `C:\Users\ondre\Documents\K3sLab\backups\`.
 
 ## Services
@@ -30,7 +30,8 @@ GitOps configuration for a K3s lab with a VMware control plane and a [private cl
 | `ansible/` | Playbooks run by Semaphore |
 | `scripts/` | Node builds, Flux bootstrap, CI helpers, VMware ephemeral test |
 | `infra/terraform/` | Archived Terraform definitions |
-| `.github/workflows/` | GitHub Actions pipelines (validation, GHCR builds, image-update auto-merge) |
+| `lab-ci/` | Active GitHub-polling CI runner (checks, podman builds to the in-cluster registry, commit statuses) |
+| `.github/workflows/` | Dormant GitHub Actions pipelines (validation, GHCR builds, image-update auto-merge) |
 
 ## Documentation
 

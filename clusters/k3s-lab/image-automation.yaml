@@ -2,8 +2,9 @@
 # tags into the in-cluster lab registry (192.168.93.10:30500), Flux picks the
 # newest one per app and pushes the updated {"$imagepolicy": ...} markers to
 # main directly (GitHub Actions is unusable on this account, so there is no
-# PR/checks step to wait for). ImagePolicies must share the automation's
-# namespace; ImageRepositories trust the lab CA for the registry TLS.
+# PR/checks step to wait for; lab-ci validates the resulting commit). The
+# ImagePolicies must share the automation's namespace; ImageRepositories trust
+# the lab CA for the registry TLS.
 apiVersion: image.toolkit.fluxcd.io/v1
 kind: ImageRepository
 metadata:

@@ -1,0 +1,17 @@
+[Unit]
+Description=lab-ci GitHub polling CI runner (cloud-worker)
+Documentation=https://github.com/ondrejnr/k3s-gitops/blob/main/docs/gitops-delivery.md
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+EnvironmentFile=/etc/lab-ci/lab-ci.env
+ExecStart=/usr/bin/python3 /opt/lab-ci/lab_ci.py
+Restart=always
+RestartSec=15
+TimeoutStopSec=30
+KillMode=control-group
+
+[Install]
+WantedBy=multi-user.target
