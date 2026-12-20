@@ -30,7 +30,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: whoami
-          image: 192.168.93.10:30500/ondrej-group/k3s-gitops/demo:main-20261220070413-36af77e6@sha256:06ea39a583288c079d63ae2305d2a01143deba506d6b8f2c306d7b511459901b # {"$imagepolicy": "flux-system:demo"}
+          image: 192.168.93.10:30500/ondrej-group/k3s-gitops/demo:main-20261220071402-9b37ac27@sha256:4df70d073900a0f5478575cdfd3402cb449192a3c6c0683480a28e0947b45ff1 # {"$imagepolicy": "flux-system:demo"}
           ports:
             - name: http
               containerPort: 8080
