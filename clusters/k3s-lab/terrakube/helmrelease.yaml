@@ -161,13 +161,12 @@ spec:
               - https://192.168.93.10:30443
               - http://localhost:10000/login
               - http://localhost:10001/login
-    # The worker has about 1Gi available and thrashes below about 700Mi, so the data services run on
-    # k3s-cp next to the JVMs on local-path volumes; the daily terrakube-backup CronJob is the copy
-    # of record.
+    # The database lives on cloud-worker next to the API and executor; the daily terrakube-backup
+    # CronJob on k3s-cp remains the copy of record.
     postgresql:
       primary:
         nodeSelector:
-          kubernetes.io/hostname: k3s-cp
+          kubernetes.io/hostname: cloud-worker
         persistence:
           storageClass: local-path
           size: 2Gi
