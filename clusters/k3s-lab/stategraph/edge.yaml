@@ -8,7 +8,8 @@
 # so the same routes are also served on 164-5-250-37.sslip.io (sslip.io DNS
 # resolves it to 164.5.250.37). That named site gets a publicly trusted
 # Let's Encrypt certificate from Caddy's automatic HTTPS; its ACME storage lives
-# in the caddy-data emptyDir volume at /data.
+# on the node at /var/lib/stategraph-edge/data (mounted at /data) so a pod
+# restart does not re-issue a certificate.
 #
 # The console site is addressed by the bare IP (https://164.5.250.37) with the
 # manual lab CA certificate. A host-less site (https://:443) would make that
@@ -24,6 +25,10 @@ data:
     {
       admin off
       persist_config off
+      # IP-literal clients (https://164.5.250.37) send no SNI. Treat them as the
+      # IP site so its lab CA certificate is selected instead of failing the
+      # handshake; the sslip.io SNI still selects its Let's Encrypt certificate.
+      default_sni 164.5.250.37
     }
 
     # Public trusted hostname for GitHub webhooks and runner callbacks.
@@ -115,7 +120,7 @@ spec:
   template:
     metadata:
       annotations:
-        stategraph.k3s-lab.local/config-version: "4"
+        stategraph.k3s-lab.local/config-version: "5"
       labels:
         app: stategraph-edge
     spec:
@@ -163,4 +168,6 @@ spec:
           secret:
             secretName: stategraph-edge-tls
         - name: data
-          emptyDir: {}
+          hostPath:
+            path: /var/lib/stategraph-edge/data
+            type: DirectoryOrCreate
