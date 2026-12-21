@@ -10,17 +10,3 @@ spec:
     requests:
       storage: 1Gi
   storageClassName: local-path
----
-# Cloud-worker copy of the Grafana data volume used during the 2026-12-21 move.
-apiVersion: v1
-kind: PersistentVolumeClaim
-metadata:
-  name: vmks-grafana-cloud
-  namespace: monitoring
-spec:
-  accessModes:
-    - ReadWriteOnce
-  resources:
-    requests:
-      storage: 1Gi
-  storageClassName: local-path
