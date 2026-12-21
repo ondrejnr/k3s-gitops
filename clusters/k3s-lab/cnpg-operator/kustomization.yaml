@@ -16,3 +16,12 @@ patches:
       - op: add
         path: /spec/template/spec/containers/0/args/-
         value: --leader-renew-deadline=40
+  # Prefer the roomy worker; the operator stays eligible for k3s-cp if
+  # cloud-worker or the tunnel is unavailable.
+  - target:
+      kind: Deployment
+      name: cnpg-controller-manager
+    patch: |-
+      - op: replace
+        path: /spec/template/spec/affinity/nodeAffinity/preferredDuringSchedulingIgnoredDuringExecution/0/preference/matchExpressions/0/values/0
+        value: cloud-worker

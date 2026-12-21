@@ -10,6 +10,8 @@ spec:
   targetNamespace: kube-system
   valuesContent: |-
     replicaCount: 1
+    nodeSelector:
+      kubernetes.io/hostname: cloud-worker
     serviceAccount:
       create: true
       name: headlamp

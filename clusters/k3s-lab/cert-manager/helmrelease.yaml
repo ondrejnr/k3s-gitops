@@ -34,3 +34,12 @@ spec:
   values:
     crds:
       enabled: true
+    # Keep the admission webhook on k3s-cp next to the API server; the
+    # controller and cainjector are stateless and move to cloud-worker.
+    nodeSelector:
+      kubernetes.io/os: linux
+      kubernetes.io/hostname: cloud-worker
+    cainjector:
+      nodeSelector:
+        kubernetes.io/os: linux
+        kubernetes.io/hostname: cloud-worker

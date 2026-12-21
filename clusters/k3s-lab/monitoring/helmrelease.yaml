@@ -39,10 +39,9 @@ spec:
             maxLines: 1000
 
     victoria-metrics-operator:
-      # The 3 GiB worker thrashed its page cache with the monitoring stack on it, so it stays
-      # on k3s-cp (docs/runbooks.md, Nodes).
+      # Stateless operator; run it on cloud-worker to spare the control plane.
       nodeSelector:
-        kubernetes.io/hostname: k3s-cp
+        kubernetes.io/hostname: cloud-worker
       resources:
         requests:
           cpu: 20m
@@ -165,9 +164,9 @@ spec:
     # and are visible in Grafana (Alerting, Alertmanager data source).
     alertmanager:
       spec:
-        # Stays on k3s-cp with vmsingle and Grafana; vmalert reaches it over the Service.
+        # vmalert and the operator run on cloud-worker; Alertmanager follows them.
         nodeSelector:
-          kubernetes.io/hostname: k3s-cp
+          kubernetes.io/hostname: cloud-worker
         resources:
           requests:
             cpu: 10m
@@ -320,10 +319,10 @@ spec:
           memory: 64Mi
 
     kube-state-metrics:
-      # Its liveness probe calls the API server; on the overloaded worker that timed out and crash-looped it.
+      # cloud-worker has plenty of headroom now; the old 3 GiB worker is gone.
       nodeSelector:
         kubernetes.io/os: linux
-        kubernetes.io/hostname: k3s-cp
+        kubernetes.io/hostname: cloud-worker
       resources:
         requests:
           cpu: 10m

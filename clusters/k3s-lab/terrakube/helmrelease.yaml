@@ -96,7 +96,7 @@ spec:
       enabled: false
     ui:
       nodeSelector:
-        kubernetes.io/hostname: k3s-cp
+        kubernetes.io/hostname: cloud-worker
       resources:
         requests:
           cpu: 10m
@@ -106,7 +106,7 @@ spec:
           memory: 128Mi
     dex:
       nodeSelector:
-        kubernetes.io/hostname: k3s-cp
+        kubernetes.io/hostname: cloud-worker
       envFrom:
         - secretRef:
             name: authentik-terrakube-client
@@ -193,7 +193,7 @@ spec:
           memory: 768Mi
     valkey:
       nodeSelector:
-        kubernetes.io/hostname: k3s-cp
+        kubernetes.io/hostname: cloud-worker
       resources:
         requests:
           cpu: 10m

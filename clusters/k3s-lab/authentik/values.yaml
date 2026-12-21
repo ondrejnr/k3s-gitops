@@ -87,9 +87,9 @@ server:
       readOnly: true
 worker:
   replicas: 1
-  # Background tasks only; run on k3s-cp now that the Terrakube executor owns the worker memory.
+  # Background tasks only; keep them off the loaded control plane on cloud-worker.
   nodeSelector:
-    kubernetes.io/hostname: k3s-cp
+    kubernetes.io/hostname: cloud-worker
   deploymentStrategy:
     type: RollingUpdate
     rollingUpdate:
