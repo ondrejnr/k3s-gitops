@@ -9,7 +9,7 @@ spec:
   chart:
     spec:
       chart: stategraph
-      version: 0.5.11
+      version: 0.5.14
       sourceRef:
         kind: HelmRepository
         name: stategraph
@@ -42,7 +42,7 @@ spec:
                 path: /spec/template/spec/initContainers
                 value:
                   - name: stategraph-ui-gitlab-links
-                    image: ghcr.io/stategraph/stategraph-server-oss:4.0.9
+                    image: ghcr.io/stategraph/stategraph-server-oss:4.0.12
                     imagePullPolicy: IfNotPresent
                     command: ["/bin/sh", "-ec"]
                     args:
