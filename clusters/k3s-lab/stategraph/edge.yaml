@@ -8,6 +8,12 @@
 # for a site addressed by a bare IP (it answers the ClientHello with a TLS
 # "internal error" alert), so the certificate is served on a host-less site and
 # matched by the IP SAN instead.
+#
+# GitHub webhooks and GitHub Actions runners cannot trust the private lab CA,
+# so the same routes are also served on 164-5-250-37.sslip.io (sslip.io DNS
+# resolves it to 164.5.250.37). That named site gets a publicly trusted
+# Let's Encrypt certificate from Caddy's automatic HTTPS; its ACME storage lives
+# in the caddy-data emptyDir volume at /data.
 apiVersion: v1
 kind: ConfigMap
 metadata:
@@ -17,8 +23,28 @@ data:
   Caddyfile: |
     {
       admin off
-      auto_https off
       persist_config off
+    }
+
+    # Public trusted hostname for GitHub webhooks and runner callbacks.
+    164-5-250-37.sslip.io {
+      encode zstd gzip
+
+      handle /auth/* {
+        reverse_proxy http://authentik-server.authentik.svc.cluster.local {
+          header_up X-Forwarded-Proto https
+        }
+      }
+
+      handle /outpost.goauthentik.io/* {
+        reverse_proxy http://authentik-server.authentik.svc.cluster.local {
+          header_up X-Forwarded-Proto https
+        }
+      }
+
+      handle {
+        reverse_proxy http://stategraph.stategraph.svc.cluster.local:80
+      }
     }
 
     http://:80 {
@@ -85,7 +111,7 @@ spec:
   template:
     metadata:
       annotations:
-        stategraph.k3s-lab.local/config-version: "2"
+        stategraph.k3s-lab.local/config-version: "3"
       labels:
         app: stategraph-edge
     spec:
@@ -123,6 +149,8 @@ spec:
             - name: tls
               mountPath: /etc/caddy/tls
               readOnly: true
+            - name: data
+              mountPath: /data
       volumes:
         - name: config
           configMap:
@@ -130,3 +158,5 @@ spec:
         - name: tls
           secret:
             secretName: stategraph-edge-tls
+        - name: data
+          emptyDir: {}

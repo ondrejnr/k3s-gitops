@@ -82,6 +82,11 @@ spec:
       # (https://164.5.250.37/auth/), whose certificate is signed by the
       # dedicated Stategraph Web CA; keep the system roots for everything else.
       extraEnv:
+        # GitHub webhooks and GitHub Actions runners verify TLS against public
+        # roots only, so the Orchestration API they call uses the sslip.io
+        # hostname with Caddy's Let's Encrypt certificate (see edge.yaml).
+        - name: TERRAT_API_BASE
+          value: https://164-5-250-37.sslip.io/api
         - name: SSL_CERT_FILE
           value: /etc/ssl/stategraph-ca/ca.crt
         - name: SSL_CERT_DIR
