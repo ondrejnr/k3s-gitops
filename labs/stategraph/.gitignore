@@ -1,0 +1,7 @@
+.oxid/
+.terraform/
+.terraform.lock.hcl
+*.tfstate
+*.tfstate.*
+plan.json
+terraform.tfvars

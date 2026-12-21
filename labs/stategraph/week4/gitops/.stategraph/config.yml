@@ -1,0 +1,25 @@
+# Stategraph GitOps configuration (Week 4).
+# The Oxid lab keeps these as ready-to-use templates: Oxid has no PR orchestrator.
+# Apply this in a test repository once a Stategraph Enterprise runner/licence is available.
+engine: stategraph
+
+workflows:
+  - tag_query: ''
+    plan:
+      - type: init
+      - type: plan
+      - type: conftest
+      - type: checkov
+
+drift:
+  enabled: true
+  schedules:
+    lab:
+      tag_query: 'dir:lab'
+      schedule: daily
+      reconcile: false
+
+hooks:
+  plan:
+    post:
+      - type: drift_create_issue

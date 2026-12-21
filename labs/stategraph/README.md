@@ -1,0 +1,182 @@
+# Stategraph IaDB lab (open-source Oxid + TerraViz track)
+
+This directory contains the complete four-week Infrastructure-as-a-Database
+curriculum from the Stategraph training plan, adapted to the open-source stack
+that runs without a Stategraph Enterprise licence:
+
+- **oxid 0.9.0** on `cloud-worker` (`/usr/local/bin/oxid`) executes HCL, plans,
+  applies, moves, removes, exports state, queries SQLite state and detects drift.
+- **TerraViz** (`https://terraviz.k3s-lab.local/`) shows the exported state
+  graphs and runs read-only SQL across all lab states.
+- **Stategraph OSS 4.0.12** still runs Orchestration only. Its `/api/v1/states`
+  and `/api/v1/tx/session` routes return 404, so the Enterprise IaDB commands
+  (`states create`, `import tf`, `tf plan/apply`, `refactor`, `mtx`, `sql`,
+  `blast-radius`, `gaps`, scheduled drift) cannot be used until a valid
+  `STATEGRAPH_LICENSE_KEY` is supplied.
+
+Remote lab root on `cloud-worker`: `/root/oxid-lab/`. Every directory has its
+own SQLite state in `.oxid/oxid.db`; the files in this repo are the source
+configuration and exclude state (`.oxid/`, `.terraform*`, `*.tfstate`,
+`plan.json`).
+
+## Week 1 — local state, plans and exit codes
+
+Directory: `/root/oxid-lab/week1` (`week1/main.tf`)
+
+- 5 `random_pet` resources plus 2 `terraform_data` resources, with a `moved`
+  block (`random_pet.db` -> `random_pet.database`) and a `core_id` output.
+- Exercises verified:
+  - `oxid plan --detailed-exitcode` returns `2` when `terraform_data.release`
+    changes `v1` -> `v2`; applying the saved plan returns to exit code `0`.
+  - `oxid plan --out plan.json`, `oxid show plan.json`,
+    `oxid apply plan.json`.
+  - `oxid plan --refresh=false` (Oxid equivalent of `--skip-refresh`); there is
+    no `--force` glob, use `-t ADDRESS` targets.
+  - `oxid state export --out backup.tfstate` produces a version-4 Terraform
+    state file (keep it out of Git).
+  - `oxid query` inventory and `oxid blast-radius random_pet.core` work.
+
+```bash
+cd /root/oxid-lab/week1
+oxid init
+oxid plan --detailed-exitcode
+oxid state list
+oxid state export --out backup.tfstate
+oxid blast-radius random_pet.core
+```
+
+## Week 2 — safe refactor, removed, replacements and two-state wiring
+
+### Safe rename and move (`week2/refactor`)
+
+- Initial state: `random_pet.old` (`id=legacy-boss-pug`) and
+  `terraform_data.release` (`input=v1`).
+- Final config moves both into `module.services` using two `moved` blocks and
+  also changes `release` to `v2`.
+- Verified plan/apply: `0 to add, 1 to change, 0 to destroy`; the pet kept the
+  same id and only the state address changed; a following plan exits `0`.
+- Oxid has no interactive `refactor start/step/abort` session. The declarative
+  `moved` block is the supported safe-mapping mechanism; `oxid state mv` can
+  also move an address imperatively.
+
+```bash
+cd /root/oxid-lab/week2/refactor
+oxid plan --detailed-exitcode --out plan.json
+oxid show plan.json
+oxid apply plan.json
+```
+
+### Declarative `removed` and replacement chain (`week2/lifecycle`)
+
+- `removed { from = terraform_data.temporary lifecycle { destroy = false } }`
+  was applied: plan showed `. forget` and state kept only `random_pet.trigger`,
+  `terraform_data.primary`, `terraform_data.dependent`.
+- Changing `random_pet.trigger.prefix` from `trigger` to `trigger2` produced a
+  three-resource replacement chain:
+  `random_pet.trigger` (attribute change) -> `terraform_data.primary`
+  (`triggers_replace = [random_pet.trigger.id]`) -> `terraform_data.dependent`
+  (`lifecycle { replace_triggered_by = [terraform_data.primary] }`).
+- Oxid has no `-replace`/`taint` command; the declarative lifecycle chain is
+  the supported route.
+
+### Linked states (`week2/mtx/network`, `week2/mtx/app`)
+
+- `network` creates `random_pet.network` and `terraform_data.network_config`
+  and exports `terraform.tfstate`.
+- `app` reads it with `data "terraform_remote_state" "network"` using the
+  local backend path `../network/terraform.tfstate`; its apply produced
+  `network_id_from_remote = "net-helpful-anemone"` and `random_pet.app`.
+- Oxid has no atomic multi-state `mtx` command. The connected states are
+  applied in dependency order (`network`, export state, `app`), and each is
+  independently observable in TerraViz.
+
+```bash
+cd /root/oxid-lab/week2/mtx/network && oxid apply -auto-approve && oxid state export --out terraform.tfstate
+cd /root/oxid-lab/week2/mtx/app && oxid apply -auto-approve
+```
+
+### Lock recovery
+
+`terraform force-unlock`/`stategraph tx abort` have no direct Oxid equivalent.
+Oxid uses per-resource SQLite locks; inspect them with
+`oxid query "SELECT * FROM resource_locks;"` and release a crashed run with
+`oxid state unlock` (or `oxid state unlock --run <id>`).
+
+## Week 3 — SQL inventory, dependencies and blast radius
+
+Directory: `/root/oxid-lab/week1` (run queries against any lab state dir).
+Queries: [`week3/queries.sql`](week3/queries.sql).
+
+- `oxid query --schema --format json` lists the SQLite tables and columns.
+- Verified queries:
+  - resource count by type: `random_pet=5`, `terraform_data=2` in week 1;
+  - working dependency proxy: `random_pet.core=2`, `random_pet.app=1`
+    (`resource_dependencies` is present but empty in oxid 0.9.0 for this lab;
+    use `oxid blast-radius` for authoritative structural impact);
+  - audit trail joining `resource_history` with `runs` shows action, timestamp,
+    operation, actor (`root`), OS user, hostname (`cloud-worker`) and reason;
+  - inventory with address/type/status/updated_at.
+- `oxid blast-radius random_pet.core` reports severity LOW and 3 direct
+  dependents: `core_id` output, `terraform_data.config`,
+  `terraform_data.release`.
+- Gap analysis (`tenant gaps analyze`) requires a cloud account (AWS/test
+  credentials), which this lab does not have. Oxid supports importing an
+  existing resource (`oxid import resource ADDRESS ID`), but providers without
+  import support (for example `local_file`) cannot be adopted; no AWS test
+  account was configured.
+
+## Week 4 — GitOps templates, policies and drift
+
+### Drift detection (`week4/drift`)
+
+A `local_file` resource is managed by Oxid. After the file was modified outside
+Oxid, `oxid drift` exited `2` and reported the out-of-band change; plan showed
+`1 to add` and `oxid apply -auto-approve` restored the managed file. The next
+`oxid drift` exited `0` (`No drift detected`). Oxid has no built-in scheduler or
+GitHub/GitLab issue hook; wire `oxid drift` into cron/systemd and your alerting
+if you want continuous detection.
+
+### GitOps, policies and PR simulation (`week4/gitops`)
+
+Ready-to-use Stategraph Enterprise templates:
+[`.stategraph/config.yml`](week4/gitops/.stategraph/config.yml) and
+[`policy/main.rego`](week4/gitops/policy/main.rego).
+
+- The config enables workflows (`init`, `plan`, `conftest`, `checkov`), a daily
+  drift schedule and `drift_create_issue` post-hook.
+- The Rego policy denies `random_pet` resources whose planned prefix does not
+  start with `lab-`; evaluate it against Terraform plan JSON with OPA or
+  conftest (`opa eval -d policy/main.rego -i plan.json data.main.violation`;
+  the policy also exposes `deny` for default conftest compatibility).
+- A real GitHub/GitLab repo loop, concurrent PR lock behaviour and automatic
+  drift issues need the Stategraph Enterprise GitOps runner; `conftest`,
+  `opa` and `checkov` are not installed on `cloud-worker` (use `podman` or
+  install them when activating that part). Oxid has no PR orchestrator.
+
+## TerraViz upload
+
+Exported states from all labs were ingested into TerraViz's SQLite database:
+
+| TerraViz state | Resources |
+| --- | --- |
+| `oxid-week1-current` | 7 |
+| `oxid-week2-refactor` | 2 |
+| `oxid-week2-mtx-network` | 2 |
+| `oxid-week2-mtx-app` | 2 |
+| `oxid-week2-lifecycle` | 3 |
+| `oxid-week4-drift` | 1 |
+
+Open `https://terraviz.k3s-lab.local/` and sign in through Authentik
+(`labops-sso-admins`). TerraViz is read-only for plans/applies; use `oxid` on
+`cloud-worker` to change infrastructure.
+
+## Stategraph Enterprise switch
+
+When a licence key is available, save it outside Git (for example
+`C:\Users\ondre\Documents\K3sLab\secrets\stategraph-license.key`), create the
+Kubernetes Secret `stategraph-license` with key `license-key`, set
+`stategraph.edition: enterprise` and
+`stategraph.license.existingSecret: stategraph-license` in
+`clusters/k3s-lab/stategraph/helmrelease.yaml`, and reconcile. The OSS server
+and this Oxid/TerraViz track can then be replaced by the native `stategraph`
+IaDB CLI.
