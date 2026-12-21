@@ -1,6 +1,6 @@
 # GitOps Delivery
 
-`github.com/ondrejnr/k3s-gitops` (private) is the single source of truth. Flux applies everything in `clusters/k3s-lab` from it; image pins are updated automatically. Pull requests labelled `preview` get a temporary copy of the demo app. GitLab and Gitea are retired.
+`github.com/ondrejnr/k3s-gitops` (public since 2026-12-21) is the single source of truth. Flux applies everything in `clusters/k3s-lab` from it; image pins are updated automatically. Pull requests labelled `preview` get a temporary copy of the demo app. GitLab and Gitea are retired. Every Secret in the repository is SOPS-encrypted; see [Repository visibility](#repository-visibility).
 
 ```text
 commit on main / open PR --> lab-ci on cloud-worker (polls GitHub, every 45 s)
@@ -16,13 +16,26 @@ commit on main / open PR --> lab-ci on cloud-worker (polls GitHub, every 45 s)
 
 ## GitHub Actions is blocked, lab-ci replaces it
 
-GitHub Actions does not run for this account: every workflow on a private
-repository ends in `startup_failure` before any runner is assigned, even the
-trivial `echo` workflow, a self-hosted runner job, and a fresh repository.
-The run annotation reports the billing lock ("recent account payments have
-failed or your spending limit needs to be increased"); a billing lock also
-blocks self-hosted runners. The workflows in `.github/workflows` stay in the
-repository for when billing is fixed, but the active pipeline is **lab-ci**:
+GitHub Actions does not run on this account because of a billing lock.
+
+- While the repository was private, every workflow ended in `startup_failure`
+  before any runner was assigned, even a trivial `echo` workflow, a
+  self-hosted runner job, and a fresh probe repository.
+- The repository was made public on 2026-12-21 to test whether the free
+  public-repository include would help. It does not: the dispatched `ci` run
+  ([run 50731260583](https://github.com/ondrejnr/k3s-gitops/actions/runs/50731260583))
+  created the `manifests`, `terraform` and `test-telemetry` jobs, but each one
+  completed `failure` with no runner and the run summary reported:
+  **"The job was not started because your account is locked due to a billing issue."**
+  The lock is account-level, so public visibility does not lift it.
+- The three workflows (`build`, `ci`, `image-updates`) are therefore disabled
+  on GitHub (`disabled_manually`) so pushes do not create failing runs. Their
+  files stay in `.github/workflows` for when billing is fixed; re-enable them
+  in the Actions tab or with `gh workflow enable <file>` after resolving the
+  lock in GitHub **Settings → Billing and plans** (payment method, spending
+  limit) or with GitHub Support ("Billing and payments").
+
+The active pipeline is **lab-ci**:
 
 - `lab-ci/lab_ci.py` runs as `lab-ci.service` on `cloud-worker` (rootful
   podman is installed there). It polls GitHub every 45 seconds for new commits
@@ -46,9 +59,9 @@ repository for when billing is fixed, but the active pipeline is **lab-ci**:
 | GitRepository `flux-system` | `clusters/k3s-lab/flux-system/gotk-sync.yaml` | `https://github.com/ondrejnr/k3s-gitops.git`, auth Secret `flux-system-github` (SOPS) |
 | Provider/Alert `github-status` | `clusters/k3s-lab/flux-notifications.yaml` | Commit status on the applied GitHub commit for main-repo Kustomizations |
 | `lab-ci/` | `lab_ci.py`, `lab-ci.service`, `install.sh`, `lab-ci.env.example` | Active CI: polls GitHub, runs checks, builds and pushes images, reports `lab-ci/*` commit statuses |
-| `.github/workflows/ci.yml` | manifests / terraform / test-telemetry checks | Dormant while the billing lock blocks Actions; same checks run in lab-ci |
-| `.github/workflows/build.yml` | demo and telemetry image builds with buildx to GHCR | Dormant; lab-ci builds to the in-cluster registry instead |
-| `.github/workflows/image-updates.yml` + `scripts/ci/github_image_updates.py` | opens/reuses the Flux update PR, waits for checks, squash-merges | Dormant; ImageUpdateAutomation pushes to `main` directly |
+| `.github/workflows/ci.yml` | manifests / terraform / test-telemetry checks | Disabled on GitHub (`disabled_manually`); the same checks run in lab-ci |
+| `.github/workflows/build.yml` | demo and telemetry image builds with buildx to GHCR | Disabled; lab-ci builds to the in-cluster registry instead |
+| `.github/workflows/image-updates.yml` + `scripts/ci/github_image_updates.py` | opens/reuses the Flux update PR, waits for checks, squash-merges | Disabled; ImageUpdateAutomation pushes to `main` directly |
 | In-cluster registry | `clusters/k3s-lab/lab-registry/` (kube-system) | `registry:2` on `k3s-cp`, NodePort `30500`, TLS from `headlamp-tls` (lab CA), anonymous in the lab network, data on a 10Gi local-path PVC |
 | ImageRepository / ImagePolicy / ImageUpdateAutomation | `clusters/k3s-lab/image-automation.yaml` | Scan `192.168.93.10:30500/ondrej-group/k3s-gitops/{demo,telemetry}`, push rewritten pins to `main` |
 | Previews | `clusters/k3s-lab/previews/`, `deploy/preview/demo/` | ResourceSetInputProvider `GitHubPullRequest` (label `preview`), GitHub PR comments and commit statuses |
@@ -144,6 +157,22 @@ from the in-cluster registry by commit SHA.
 - Local git: `origin` is `git@github.com:ondrejnr/k3s-gitops.git` using the
   SSH key `~/.ssh/id_ed25519_github`; HTTPS pushes use the token stored in the
   Windows Credential Manager.
+
+## Repository visibility
+
+The repository is public since 2026-12-21. This was tested as a way around the
+Actions billing lock (public repositories get free standard GitHub-hosted
+runners) and did not help, because the lock is on the account itself. What
+this means while it stays public:
+
+- Every Secret is stored as a SOPS/age encrypted `*.sops.yaml` file; the age
+  private key never enters the repository (it stays on the Windows lab host and
+  in the in-cluster `sops-age` Secret). Plaintext credentials, tokens and
+  private keys are not tracked and were not found in the git history.
+- GitHub secret scanning and push protection are enabled for the repository.
+- The manifests still expose internal topology (lab IPs, hostnames, service
+  URLs). If free public runners are no longer the goal, switch it back to
+  private once the billing lock is resolved.
 
 ## Risks and Recovery
 

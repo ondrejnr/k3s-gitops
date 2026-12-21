@@ -20,12 +20,12 @@ Operational notes for every service in the lab, grouped by component.
 ## Demo website
 
 - URL: `http://192.168.93.10/demo`
-- Images are built on `cloud-worker` with podman (see [gitops-delivery.md](gitops-delivery.md)) and pushed to the in-cluster registry at `192.168.93.10:30500/ondrej-group/k3s-gitops/demo`; Flux image automation picks the newest `main-*` tag and pushes the updated pin in `clusters/k3s-lab/demo.yaml` directly to `main`.
+- Images are built by lab-ci on `cloud-worker` with podman whenever `app/**` changes on `main` (status `lab-ci/images`; see [gitops-delivery.md](gitops-delivery.md)) and pushed to the in-cluster registry at `192.168.93.10:30500/ondrej-group/k3s-gitops/demo`; Flux image automation picks the newest `main-*` tag and pushes the updated pin in `clusters/k3s-lab/demo.yaml` directly to `main`.
 - Pull request previews: label the PR `preview`, then open `http://192.168.93.10/preview/mr-<number>/`.
 
 ## Stategraph (retired)
 
-- Retired on 2026-12-20 together with GitLab: the GitLab Orchestration integration, the `lab-validation` runner, the private repository and the `stategraph` namespace were removed. Terraform is validated by `scripts/ci/validate-terraform.sh` in the GitHub Actions `ci` workflow; see [terraform.md](terraform.md).
+- Retired on 2026-12-20 together with GitLab: the GitLab Orchestration integration, the `lab-validation` runner, the private repository and the `stategraph` namespace were removed. Terraform is validated by `scripts/ci/validate-terraform.sh` via lab-ci (`lab-ci/terraform` commit status); see [terraform.md](terraform.md).
 
 ## Flux
 

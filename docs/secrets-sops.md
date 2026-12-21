@@ -31,7 +31,9 @@ $env:SOPS_AGE_KEY_FILE = "$env:USERPROFILE\Documents\K3sLab\secrets\age.agekey"
 
 Values under `data` are base64-encoded, as in a normal Secret manifest. Commit the changed file through a pull request; Flux applies it after the merge. Pods read most of these values only at startup, so restart the affected workload when a credential changes.
 
-The old Gitea and GitLab token scripts are gone with those systems. The GitHub credentials live in `clusters/k3s-lab/secrets/github.sops.yaml`: `flux-system-github` (Flux GitRepository and notifications) and `preview/github-token` (previews). Both carry the `ondrejnr` fine-grained GitHub token under `username`, `password` and `token`; the same token is stored as the GitHub Actions secret `AUTOMATION_TOKEN`. To rotate, decrypt, edit, re-encrypt and push to `main`; restart `source-controller`, `notification-controller` and the preview controller afterwards.
+The old Gitea and GitLab token scripts are gone with those systems. The GitHub credentials live in `clusters/k3s-lab/secrets/github.sops.yaml`: `flux-system-github` (Flux GitRepository and notifications) and `preview/github-token` (previews). Both carry the `ondrejnr` fine-grained GitHub token under `username`, `password` and `token`. The same token is also in `/etc/lab-ci/lab-ci.env` on `cloud-worker` (root only, mode 0600) for lab-ci and in the GitHub Actions secret `AUTOMATION_TOKEN` (dormant while Actions is billing-locked). To rotate, decrypt, edit, re-encrypt and push to `main`; restart `source-controller`, `notification-controller` and the preview controller afterwards, update `/etc/lab-ci/lab-ci.env` and restart `lab-ci`, and refresh `AUTOMATION_TOKEN`.
+
+The repository is public since 2026-12-21, so every Secret must stay SOPS-encrypted: the age private key lives only on the Windows lab host (`secrets\age.agekey`) and in the in-cluster `sops-age` Secret. Never commit plaintext Secrets, tokens or keys; GitHub secret scanning and push protection are enabled to catch accidental commits.
 
 ## Install the Key in a Cluster
 
