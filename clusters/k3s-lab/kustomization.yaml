@@ -10,6 +10,16 @@ configMapGenerator:
     namespace: monitoring
     files:
       - ca.crt=authentik-ca.crt
+  # Stategraph's edge proxy validates the internal Traefik endpoint (Authentik)
+  # and its server validates the public edge plus the lab CA.
+  - name: lab-ca
+    namespace: stategraph
+    files:
+      - ca.crt=authentik-ca.crt
+  - name: stategraph-ca
+    namespace: stategraph
+    files:
+      - ca.crt=stategraph-ca.crt
 # Image reflector and pull checks use the lab CA for the in-cluster registry.
 secretGenerator:
   - name: lab-ca
@@ -51,3 +61,5 @@ resources:
   - logging.yaml
   - terrakube-namespace.yaml
   - terrakube.yaml
+  - stategraph-namespace.yaml
+  - stategraph.yaml

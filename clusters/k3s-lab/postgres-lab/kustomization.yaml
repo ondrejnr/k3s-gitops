@@ -7,5 +7,6 @@ resources:
   - semaphore-db.yaml
   - authentik-db.yaml
   - telemetry-db.yaml
+  - stategraph-db.yaml
   - netdata-role.yaml
   - switchback.yaml

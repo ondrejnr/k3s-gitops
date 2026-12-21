@@ -1,0 +1,62 @@
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: stategraph
+  namespace: stategraph
+spec:
+  interval: 30m
+  timeout: 10m
+  chart:
+    spec:
+      chart: stategraph
+      version: 0.5.11
+      sourceRef:
+        kind: HelmRepository
+        name: stategraph
+        namespace: stategraph
+  values:
+    stategraph:
+      edition: oss
+      ui:
+        base: https://164.5.250.37
+      oauth:
+        enabled: true
+        type: oidc
+        existingSecret: stategraph-oidc
+        existingSecretKeys:
+          clientId: oauth-client-id
+          clientSecret: oauth-client-secret
+          cookieSecret: oauth-cookie-secret
+        displayName: Authentik SSO
+        emailDomain: "*"
+        oidc:
+          issuerUrl: https://164.5.250.37/auth/application/o/stategraph/
+      orchestration:
+        telemetryLevel: disabled
+      # The server reaches Authentik only through the public edge
+      # (https://164.5.250.37/auth/), whose certificate is signed by the
+      # dedicated Stategraph Web CA; keep the system roots for everything else.
+      extraEnv:
+        - name: SSL_CERT_FILE
+          value: /etc/ssl/stategraph-ca/ca.crt
+        - name: SSL_CERT_DIR
+          value: /etc/ssl/certs
+      extraVolumes:
+        - name: stategraph-ca
+          configMap:
+            name: stategraph-ca
+      extraVolumeMounts:
+        - name: stategraph-ca
+          mountPath: /etc/ssl/stategraph-ca
+          readOnly: true
+    nodeSelector:
+      k3s-lab/location: cloud
+    postgresql:
+      enabled: false
+      host: pg-ha-lab-rw.postgres-lab.svc.cluster.local
+      auth:
+        username: stategraph
+        database: stategraph
+        existingSecret: stategraph-db-auth
+    ingress:
+      enabled: false

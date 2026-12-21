@@ -1,0 +1,135 @@
+# Public edge for Stategraph on cloud-worker: terminates TLS on the public IP,
+# routes Authentik OIDC routes (/auth/) through the internal Traefik ingress and
+# everything else to the Stategraph service. The certificate is issued by a CA
+# dedicated to Stategraph; trust it in the current user's root store (see
+# docs/runbooks.md).
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: stategraph-edge
+  namespace: stategraph
+data:
+  Caddyfile: |
+    {
+      admin off
+      auto_https off
+      persist_config off
+    }
+
+    http://164.5.250.37 {
+      redir https://164.5.250.37{uri} permanent
+    }
+
+    https://164.5.250.37 {
+      tls /etc/caddy/tls/tls.crt /etc/caddy/tls/tls.key
+      encode zstd gzip
+
+      handle /auth/* {
+        reverse_proxy https://192.168.93.10 {
+          transport http {
+            tls_server_name 192.168.93.10
+            tls_trusted_ca_certs /etc/caddy/ca/ca.crt
+          }
+        }
+      }
+
+      handle /outpost.goauthentik.io/* {
+        reverse_proxy https://192.168.93.10 {
+          transport http {
+            tls_server_name 192.168.93.10
+            tls_trusted_ca_certs /etc/caddy/ca/ca.crt
+          }
+        }
+      }
+
+      handle {
+        reverse_proxy http://stategraph.stategraph.svc.cluster.local:80
+      }
+    }
+---
+apiVersion: cert-manager.io/v1
+kind: Issuer
+metadata:
+  name: stategraph-web-ca
+  namespace: stategraph
+spec:
+  ca:
+    secretName: stategraph-web-ca
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: stategraph-edge
+  namespace: stategraph
+spec:
+  secretName: stategraph-edge-tls
+  ipAddresses:
+    - 164.5.250.37
+  issuerRef:
+    name: stategraph-web-ca
+    kind: Issuer
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: stategraph-edge
+  namespace: stategraph
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: stategraph-edge
+  template:
+    metadata:
+      annotations:
+        stategraph.k3s-lab.local/config-version: "1"
+      labels:
+        app: stategraph-edge
+    spec:
+      automountServiceAccountToken: false
+      nodeSelector:
+        kubernetes.io/hostname: cloud-worker
+      containers:
+        - name: caddy
+          image: caddy:2.11.9-alpine
+          ports:
+            - name: http
+              containerPort: 80
+              hostPort: 80
+            - name: https
+              containerPort: 443
+              hostPort: 443
+          resources:
+            requests:
+              cpu: 10m
+              memory: 32Mi
+            limits:
+              cpu: 200m
+              memory: 128Mi
+          readinessProbe:
+            tcpSocket:
+              port: https
+          livenessProbe:
+            tcpSocket:
+              port: https
+          volumeMounts:
+            - name: config
+              mountPath: /etc/caddy/Caddyfile
+              subPath: Caddyfile
+              readOnly: true
+            - name: tls
+              mountPath: /etc/caddy/tls
+              readOnly: true
+            - name: lab-ca
+              mountPath: /etc/caddy/ca
+              readOnly: true
+      volumes:
+        - name: config
+          configMap:
+            name: stategraph-edge
+        - name: tls
+          secret:
+            secretName: stategraph-edge-tls
+        - name: lab-ca
+          configMap:
+            name: lab-ca

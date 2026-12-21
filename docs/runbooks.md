@@ -23,9 +23,25 @@ Operational notes for every service in the lab, grouped by component.
 - Images are built by lab-ci on `cloud-worker` with podman whenever `app/**` changes on `main` (status `lab-ci/images`; see [gitops-delivery.md](gitops-delivery.md)) and pushed to the in-cluster registry at `192.168.93.10:30500/ondrej-group/k3s-gitops/demo`; Flux image automation picks the newest `main-*` tag and pushes the updated pin in `clusters/k3s-lab/demo.yaml` directly to `main`.
 - Pull request previews: label the PR `preview`, then open `http://192.168.93.10/preview/mr-<number>/`.
 
-## Stategraph (retired)
+## Stategraph
 
-- Retired on 2026-12-20 together with GitLab: the GitLab Orchestration integration, the `lab-validation` runner, the private repository and the `stategraph` namespace were removed. Terraform is validated by `scripts/ci/validate-terraform.sh` via lab-ci (`lab-ci/terraform` commit status); see [terraform.md](terraform.md).
+- Console: `https://164.5.250.37/` with Authentik OIDC sign-in (`https://164.5.250.37/auth/application/o/stategraph/`, Authentik application `Stategraph`, group `labops-sso-admins`).
+- The standalone OSS server runs from `clusters/k3s-lab/stategraph` (namespace `stategraph`, HelmRelease chart `stategraph` 0.5.11, image `ghcr.io/stategraph/stategraph-server-oss:4.0.9`) on `cloud-worker`; the `stategraph` database and role live in `pg-ha-lab` (`clusters/k3s-lab/postgres-lab/stategraph-db.yaml`).
+- GitLab Orchestration was retired with GitLab on 2026-12-20 and is not configured; the console runs without a VCS integration. Terraform is validated by `scripts/ci/validate-terraform.sh` via lab-ci (`lab-ci/terraform` commit status); see [terraform.md](terraform.md).
+- Check: `kubectl -n stategraph get helmrelease,pods,deploy`; health endpoints are `/health/live` and `/health/ready`.
+- Edge and TLS: the `stategraph-edge` Deployment (Caddy, hostPorts 80/443 on the public node) terminates TLS for `164.5.250.37` with the `stategraph-edge-tls` Secret issued by cert-manager from the dedicated `stategraph-web-ca` CA, proxies `/auth/` and `/outpost.goauthentik.io/` to Authentik through `https://192.168.93.10`, and sends everything else to `stategraph.stategraph.svc.cluster.local`. `lab-edge-firewall.service` on `cloud-worker` opens TCP 80/443 only.
+- Trust the Stategraph CA in the current user's root store on each Windows client (it is dedicated to `164.5.250.37`; do not bypass Chrome's certificate warning):
+
+```powershell
+$caPath = Join-Path $env:TEMP 'stategraph-web-ca.crt'
+$ca = kubectl -n stategraph get secret stategraph-web-ca -o jsonpath='{.data.tls\.crt}'
+[IO.File]::WriteAllBytes($caPath, [Convert]::FromBase64String($ca))
+Import-Certificate -FilePath $caPath -CertStoreLocation Cert:\CurrentUser\Root
+Remove-Item -LiteralPath $caPath
+```
+
+- The server validates the edge and lab CA through the `stategraph-ca` ConfigMap generated from `clusters/k3s-lab/stategraph-ca.crt`; rebuild that bundle if the Stategraph CA is rotated.
+- Credentials are SOPS-encrypted in `clusters/k3s-lab/secrets/`: `stategraph-db-auth` (chart DB password in namespace `stategraph`), `postgres-lab-stategraph-db-auth` (CloudNativePG role), `stategraph-oidc` (Authentik OIDC client) and `stategraph-web-ca` (edge CA).
 
 ## Flux
 
@@ -39,7 +55,7 @@ Operational notes for every service in the lab, grouped by component.
 ## Gitea and GitLab (retired)
 
 - Gitea was retired in December 2026; the self-managed GitLab replaced it and was itself retired on 2026-12-20. GitHub `ondrejnr/k3s-gitops` is now the single source of truth (see [gitops-delivery.md](gitops-delivery.md)).
-- The GitLab, GitLab runner and Stategraph smoke VMs on `cloud-worker` were shut down and undefined (qcow2 disks kept in `/var/lib/libvirt/images`). The `lab-gitlab` cluster routing, the registry proxy and Stategraph were removed from `clusters/k3s-lab`.
+- The GitLab, GitLab runner and Stategraph smoke VMs on `cloud-worker` were shut down and undefined (qcow2 disks kept in `/var/lib/libvirt/images`). The `lab-gitlab` cluster routing and the registry proxy were removed from `clusters/k3s-lab`; the Stategraph console was restored on 2026-12-21 as a standalone OSS deployment without GitLab Orchestration (see [Stategraph](#stategraph)).
 - Gitea final archives: [gitea.md](gitea.md).
 
 ## Headlamp
