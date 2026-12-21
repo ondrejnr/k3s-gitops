@@ -56,13 +56,20 @@ spec:
           ports:
             - name: https
               containerPort: 5000
+          # The registry serves HTTPS only. A tcpSocket probe opens and closes a
+          # plain TCP connection, which the Go TLS listener logs as a handshake
+          # EOF error every probe; probe /v2/ over HTTPS instead.
           readinessProbe:
-            tcpSocket:
+            httpGet:
+              path: /v2/
               port: https
+              scheme: HTTPS
             periodSeconds: 10
           livenessProbe:
-            tcpSocket:
+            httpGet:
+              path: /v2/
               port: https
+              scheme: HTTPS
             periodSeconds: 20
           resources:
             requests:
