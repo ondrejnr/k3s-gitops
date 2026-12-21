@@ -1,0 +1,70 @@
+# Web UI for TerraViz on its own host behind Authentik SSO. The CA secret
+# terraviz-web-ca is managed in clusters/k3s-lab/secrets/terraviz-web-ca.sops.yaml.
+apiVersion: cert-manager.io/v1
+kind: Issuer
+metadata:
+  name: terraviz-web-ca
+  namespace: terraviz
+spec:
+  ca:
+    secretName: terraviz-web-ca
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: terraviz-web
+  namespace: terraviz
+spec:
+  secretName: terraviz-tls
+  dnsNames:
+    - terraviz.k3s-lab.local
+  issuerRef:
+    name: terraviz-web-ca
+    kind: Issuer
+---
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: terraviz-https
+  namespace: terraviz
+spec:
+  redirectScheme:
+    scheme: https
+    permanent: true
+---
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: terraviz-authentik
+  namespace: terraviz
+spec:
+  forwardAuth:
+    address: http://authentik-server.authentik.svc.cluster.local/outpost.goauthentik.io/auth/traefik
+    trustForwardHeader: true
+    maxResponseBodySize: 4194304
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: terraviz
+  namespace: terraviz
+  annotations:
+    traefik.ingress.kubernetes.io/router.entrypoints: web,websecure
+    traefik.ingress.kubernetes.io/router.middlewares: terraviz-terraviz-https@kubernetescrd,terraviz-terraviz-authentik@kubernetescrd
+spec:
+  ingressClassName: traefik
+  tls:
+    - hosts:
+        - terraviz.k3s-lab.local
+      secretName: terraviz-tls
+  rules:
+    - host: terraviz.k3s-lab.local
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: terraviz
+                port:
+                  number: 80
