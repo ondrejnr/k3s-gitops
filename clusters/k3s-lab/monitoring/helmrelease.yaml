@@ -178,9 +178,9 @@ spec:
     grafana:
       testFramework:
         enabled: false
-      # Keep the interactive UI next to Traefik and Authentik and its local-path volume.
+      # The data volume moved to cloud-worker with the Grafana UI.
       nodeSelector:
-        kubernetes.io/hostname: k3s-cp
+        kubernetes.io/hostname: cloud-worker
       # The chart's pin (13.3.1) lags behind the current 13.3 patch release.
       image:
         tag: 13.3.2-distroless
@@ -201,7 +201,7 @@ spec:
       persistence:
         enabled: true
         type: pvc
-        existingClaim: vmks-grafana-local
+        existingClaim: vmks-grafana-cloud
         storageClassName: local-path
         size: 1Gi
       # The data volume is ReadWriteOnce, so the old pod must stop before the new one starts.
