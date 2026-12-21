@@ -1,8 +1,13 @@
 # Public edge for Stategraph on cloud-worker: terminates TLS on the public IP,
-# routes Authentik OIDC routes (/auth/) through the internal Traefik ingress and
+# routes Authentik OIDC routes (/auth/) to the in-cluster Authentik server and
 # everything else to the Stategraph service. The certificate is issued by a CA
 # dedicated to Stategraph; trust it in the current user's root store (see
 # docs/runbooks.md).
+#
+# The site address is the port-only form (https://:443): Caddy cannot serve TLS
+# for a site addressed by a bare IP (it answers the ClientHello with a TLS
+# "internal error" alert), so the certificate is served on a host-less site and
+# matched by the IP SAN instead.
 apiVersion: v1
 kind: ConfigMap
 metadata:
@@ -16,29 +21,23 @@ data:
       persist_config off
     }
 
-    http://164.5.250.37 {
+    http://:80 {
       redir https://164.5.250.37{uri} permanent
     }
 
-    https://164.5.250.37 {
+    https://:443 {
       tls /etc/caddy/tls/tls.crt /etc/caddy/tls/tls.key
       encode zstd gzip
 
       handle /auth/* {
-        reverse_proxy https://192.168.93.10 {
-          transport http {
-            tls_server_name 192.168.93.10
-            tls_trusted_ca_certs /etc/caddy/ca/ca.crt
-          }
+        reverse_proxy http://authentik-server.authentik.svc.cluster.local {
+          header_up X-Forwarded-Proto https
         }
       }
 
       handle /outpost.goauthentik.io/* {
-        reverse_proxy https://192.168.93.10 {
-          transport http {
-            tls_server_name 192.168.93.10
-            tls_trusted_ca_certs /etc/caddy/ca/ca.crt
-          }
+        reverse_proxy http://authentik-server.authentik.svc.cluster.local {
+          header_up X-Forwarded-Proto https
         }
       }
 
@@ -82,7 +81,7 @@ spec:
   template:
     metadata:
       annotations:
-        stategraph.k3s-lab.local/config-version: "1"
+        stategraph.k3s-lab.local/config-version: "2"
       labels:
         app: stategraph-edge
     spec:
@@ -120,9 +119,6 @@ spec:
             - name: tls
               mountPath: /etc/caddy/tls
               readOnly: true
-            - name: lab-ca
-              mountPath: /etc/caddy/ca
-              readOnly: true
       volumes:
         - name: config
           configMap:
@@ -130,6 +126,3 @@ spec:
         - name: tls
           secret:
             secretName: stategraph-edge-tls
-        - name: lab-ca
-          configMap:
-            name: lab-ca

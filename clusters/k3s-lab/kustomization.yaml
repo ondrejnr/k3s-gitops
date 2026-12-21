@@ -10,12 +10,9 @@ configMapGenerator:
     namespace: monitoring
     files:
       - ca.crt=authentik-ca.crt
-  # Stategraph's edge proxy validates the internal Traefik endpoint (Authentik)
-  # and its server validates the public edge plus the lab CA.
-  - name: lab-ca
-    namespace: stategraph
-    files:
-      - ca.crt=authentik-ca.crt
+  # The Stategraph server reaches Authentik through the public edge
+  # (https://164.5.250.37), whose certificate comes from the dedicated
+  # Stategraph Web CA; this bundle is its SSL_CERT_FILE.
   - name: stategraph-ca
     namespace: stategraph
     files:
