@@ -41,13 +41,15 @@ spec:
       isolationCheck:
         connectionTimeout: 10000
         requestTimeout: 10000
+  # The primary's working set reaches ~465MiB (shared buffers, WAL and page cache), so the old
+  # 256Mi request tripped the dashboard's memory warning and the 512Mi limit left little headroom.
   resources:
     limits:
       cpu: 500m
-      memory: 512Mi
+      memory: 1Gi
     requests:
       cpu: 100m
-      memory: 256Mi
+      memory: 512Mi
   storage:
     size: 2Gi
     storageClass: local-path
