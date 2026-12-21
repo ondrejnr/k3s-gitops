@@ -31,8 +31,11 @@ spec:
         emailDomain: "*"
         oidc:
           issuerUrl: https://164.5.250.37/auth/application/o/stategraph/
+      # GitLab Orchestration was retired with GitLab, so keep the orchestrator
+      # off. The OSS image enables it by default, which would surface the old
+      # GitLab repository and link it to the removed lab GitLab instance.
       orchestration:
-        telemetryLevel: disabled
+        enabled: false
       # The server reaches Authentik only through the public edge
       # (https://164.5.250.37/auth/), whose certificate is signed by the
       # dedicated Stategraph Web CA; keep the system roots for everything else.
