@@ -1,0 +1,114 @@
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: alloy-journal
+  namespace: logging
+spec:
+  interval: 10m0s
+  timeout: 10m0s
+  dependsOn:
+    - name: loki
+  chart:
+    spec:
+      chart: alloy
+      version: 1.16.0
+      interval: 12h
+      sourceRef:
+        kind: HelmRepository
+        name: grafana
+        namespace: logging
+  install:
+    remediation:
+      retries: 3
+  upgrade:
+    remediation:
+      retries: 3
+  values:
+    # One pod on every node reads that node's systemd journal, so the k3s agent and kernel logs of
+    # cloud-worker reach Loki as well as the control plane messages of k3s-cp. Pod logs are collected by
+    # the separate alloy Deployment through the Kubernetes API.
+    controller:
+      type: daemonset
+      nodeSelector:
+        kubernetes.io/os: linux
+      volumes:
+        extra:
+          # Journald stores data persistently on both nodes under /var/log/journal.
+          - name: journal
+            hostPath:
+              path: /var/log/journal
+              type: Directory
+    crds:
+      create: false
+    service:
+      enabled: false
+    serviceMonitor:
+      enabled: false
+    configReloader:
+      # The config only changes with a Helm release.
+      enabled: false
+    alloy:
+      timeoutSeconds: 10
+      # Reading the node journal needs uid 0: the journal files are root:systemd-journal with mode 0640 and
+      # SELinux confining them against container_t. spc_t lifts only that confinement; the container keeps its
+      # dropped capabilities and read-only root file system.
+      securityContext:
+        runAsUser: 0
+        runAsGroup: 0
+        runAsNonRoot: false
+        seLinuxOptions:
+          type: spc_t
+      mounts:
+        extra:
+          - name: journal
+            mountPath: /journal
+            readOnly: true
+      resources:
+        requests:
+          cpu: 20m
+          memory: 64Mi
+        limits:
+          cpu: 200m
+          memory: 192Mi
+      configMap:
+        content: |-
+          // The systemd journal of the node: the k3s log, kubelet messages, the kernel (OOM killer, AVC,
+          // I/O errors) and every other unit. The Kubernetes API only exposes pod logs, so without this the
+          // control plane, the agents and the kernel are invisible in pod logs. Journald persists locally
+          // under /var/log/journal; this is not a remote backup.
+          loki.relabel "journal" {
+            forward_to = []
+
+            rule {
+              source_labels = ["__journal__systemd_unit"]
+              target_label  = "unit"
+            }
+
+            // Every SSH login and kubectl exec creates a new session-N.scope unit, so the raw label would
+            // grow without limit. Collapse them into one value; the identifier label still tells sudo from sshd.
+            rule {
+              source_labels = ["__journal__systemd_unit"]
+              regex         = "session-[0-9]+\\.scope"
+              target_label  = "unit"
+              replacement   = "session.scope"
+            }
+
+            rule {
+              source_labels = ["__journal_syslog_identifier"]
+              target_label  = "identifier"
+            }
+          }
+
+          // The chart sets HOSTNAME to spec.nodeName, so each DaemonSet pod labels its streams with its node.
+          loki.source.journal "host" {
+            path          = "/journal"
+            labels        = { job = "journal", node = sys.env("HOSTNAME") }
+            relabel_rules = loki.relabel.journal.rules
+            forward_to    = [loki.write.loki.receiver]
+          }
+
+          loki.write "loki" {
+            endpoint {
+              url = "http://loki.logging.svc.cluster.local:3100/loki/api/v1/push"
+            }
+          }

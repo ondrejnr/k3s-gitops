@@ -14,7 +14,7 @@ data by mistake or losing the lab PC:
 | PostgreSQL `pg-ha-lab` | Two CloudNativePG instances with streaming replication, each on a separate node's `local-path` volume; nightly base backups plus WAL archiving to the lab MinIO on `k3s-cp`, 7-day retention since 2026-12-19 | The backups share the `k3s-cp` disk with the cluster; a bad write reaches the replica and the backups within the retention window. A volume cannot move to another node. |
 | Gitea (retired 2026-12) | Nothing runs; the final `gitea dump` archives remain in `%USERPROFILE%\Documents\K3sLab\backups\gitea\` ([gitea.md](gitea.md#final-backups)) | The archives live on the same PC as the VMs |
 | Terrakube | `terrakube-backup` CronJob writes a verified PostgreSQL dump plus every MinIO object to a retained local volume on `k3s-cp` daily at 02:35 UTC, 14 days ([terrakube.md](terrakube.md#backups)) | The copies live on the same PC as the VMs |
-| VictoriaMetrics, Grafana, VictoriaLogs | Single `local-path` volumes on `k3s-cp`, no copy | Loss of the `k3s-cp` disk |
+| VictoriaMetrics, Grafana, Loki | Single `local-path` volumes on `k3s-cp`, no copy | Loss of the `k3s-cp` disk |
 
 ## CloudNativePG backups
 

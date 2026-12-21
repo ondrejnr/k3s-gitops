@@ -129,7 +129,7 @@ The chart's sync job (a Helm post-install and post-upgrade hook) downloads the d
 
 Grafana's dashboard sidecar loads every ConfigMap labelled `grafana_dashboard: "1"` in any namespace. Dashboards edited in the Grafana UI are stored in its volume only; export them to a ConfigMap in Git to keep them. The sidecar reopens its watches hourly (`watchServerTimeout: 3600`, `watchClientTimeout: 3660`); every reopen receives all dashboard ConfigMaps again, which with the default 60 s kept the sidecar CPU-throttled. New dashboards still appear immediately through the open watch.
 
-The data sources (VictoriaMetrics, Alertmanager and VictoriaLogs) are written once at Grafana start by an init container (`sidecar.datasources.initDatasources: true`, `skipReload: true`). A one-shot `LIST` method must not run as a regular container: it exits successfully and Kubernetes restarts it, removing the pod from Service endpoints during backoff. Using an init container also avoids a health-port collision with the dashboard sidecar. After changing data sources, bump `grafana.podAnnotations.lab/datasources-rev` in Git.
+The data sources (VictoriaMetrics, Alertmanager and Loki) are written once at Grafana start by an init container (`sidecar.datasources.initDatasources: true`, `skipReload: true`). A one-shot `LIST` method must not run as a regular container: it exits successfully and Kubernetes restarts it, removing the pod from Service endpoints during backoff. Using an init container also avoids a health-port collision with the dashboard sidecar. After changing data sources, bump `grafana.podAnnotations.lab/datasources-rev` in Git.
 
 ## Netdata PostgreSQL view
 

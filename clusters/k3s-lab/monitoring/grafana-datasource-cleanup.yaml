@@ -9,8 +9,7 @@ data:
   delete-datasources.yaml: |
     apiVersion: 1
     deleteDatasources:
-      - name: Loki
+      - name: VictoriaLogs
         orgId: 1
-    # Odstráni zastaraný Loki datasource z databázy Grafany (zostal po staršej
-    # konfigurácii, provisioning už obsahuje iba VictoriaLogs). Grafana ho vymaže
-    # pri štarte, pretože je označený ako deleteDatasources.
+    # Remove the stale VictoriaLogs data source from Grafana's database after the
+    # return to Loki; provisioning now contains only the Loki data source.

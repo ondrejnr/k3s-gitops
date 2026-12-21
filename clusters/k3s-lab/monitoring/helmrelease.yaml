@@ -27,14 +27,16 @@ spec:
   values:
     fullnameOverride: vmks
 
-    # VictoriaLogs in the logging namespace (see clusters/k3s-lab/logging and docs/logging.md).
+    # Loki in the logging namespace (see clusters/k3s-lab/logging and docs/logging.md).
     defaultDatasources:
       extra:
-        - name: VictoriaLogs
-          type: victoriametrics-logs-datasource
+        - name: Loki
+          type: loki
           access: proxy
-          uid: VictoriaLogs
-          url: http://victoria-logs-victoria-logs-single-server.logging.svc.cluster.local:9428
+          uid: Loki
+          url: http://loki.logging.svc.cluster.local:3100
+          jsonData:
+            maxLines: 1000
 
     victoria-metrics-operator:
       # The 3 GiB worker thrashed its page cache with the monitoring stack on it, so it stays
@@ -175,8 +177,6 @@ spec:
             memory: 96Mi
 
     grafana:
-      plugins:
-        - victoriametrics-logs-datasource
       testFramework:
         enabled: false
       # Keep the interactive UI next to Traefik and Authentik and its local-path volume.
@@ -193,7 +193,7 @@ spec:
               path: /grafana/metrics
       # Datasources are provisioned by an init container; bump after datasource changes.
       podAnnotations:
-        lab/datasources-rev: "4"
+        lab/datasources-rev: "5"
       admin:
         existingSecret: grafana-admin
       # GF_AUTH_GENERIC_OAUTH_CLIENT_ID and GF_AUTH_GENERIC_OAUTH_CLIENT_SECRET for the Authentik login.
@@ -274,8 +274,9 @@ spec:
           check_for_updates: false
           reporting_enabled: false
         plugins:
-          # Keep pre-install enabled so the VictoriaLogs plugin from grafana.plugins is installed.
-          preinstall_disabled: false
+          # Do not download the bundled apps (advisor, metrics drilldown, ...) on start: the lab has no
+          # reachable plugin catalog and the downloads added several minutes to the first start.
+          preinstall_disabled: true
         auth:
           signout_redirect_url: https://192.168.93.10/auth/application/o/grafana/end-session/
         auth.generic_oauth:

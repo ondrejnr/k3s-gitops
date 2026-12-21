@@ -7,7 +7,7 @@ spec:
   interval: 10m0s
   timeout: 10m0s
   dependsOn:
-    - name: victoria-logs
+    - name: loki
   chart:
     spec:
       chart: alloy
@@ -24,19 +24,12 @@ spec:
     remediation:
       retries: 3
   values:
-    # One Alloy Deployment tails the logs of every pod through the Kubernetes API. Reading /var/log/pods from a
-    # DaemonSet would avoid the API traffic, but the container cannot read the host directory: the lab nodes run
-    # SELinux in enforcing mode and the pod does not run as root.
+    # One Alloy Deployment tails the logs of every pod in every namespace through the Kubernetes API. Reading
+    # /var/log/pods from a DaemonSet would avoid the API traffic, but the container cannot read the host
+    # directory: the lab nodes run SELinux in enforcing mode and the pod does not run as root.
     controller:
       type: deployment
       replicas: 1
-      volumes:
-        extra:
-          # Journald stores data persistently on this VM under /var/log/journal.
-          - name: journal
-            hostPath:
-              path: /var/log/journal
-              type: Directory
       affinity:
         nodeAffinity:
           preferredDuringSchedulingIgnoredDuringExecution:
@@ -57,20 +50,6 @@ spec:
       enabled: false
     alloy:
       timeoutSeconds: 10
-      # Reading the node journal needs uid 0: the journal files are root:systemd-journal with mode 0640 and
-      # SELinux confining them against container_t. spc_t lifts only that confinement; the container keeps its
-      # dropped capabilities and read-only root file system.
-      securityContext:
-        runAsUser: 0
-        runAsGroup: 0
-        runAsNonRoot: false
-        seLinuxOptions:
-          type: spc_t
-      mounts:
-        extra:
-          - name: journal
-            mountPath: /journal
-            readOnly: true
       resources:
         requests:
           cpu: 50m
@@ -117,45 +96,11 @@ spec:
 
           loki.source.kubernetes "pods" {
             targets    = discovery.relabel.pods.output
-            forward_to = [loki.write.victorialogs.receiver]
+            forward_to = [loki.write.loki.receiver]
           }
 
-          // The systemd journal of the node: the k3s log, kubelet messages, the kernel (OOM killer, AVC,
-          // I/O errors) and every other unit. The Kubernetes API only exposes pod logs, so without this the
-          // control plane and the kernel are invisible in pod logs. Journald persists locally under /var/log/journal;
-          // this is not a remote backup.
-          loki.relabel "journal" {
-            forward_to = []
-
-            rule {
-              source_labels = ["__journal__systemd_unit"]
-              target_label  = "unit"
-            }
-
-            // Every SSH login and kubectl exec creates a new session-N.scope unit, so the raw label would
-            // grow without limit. Collapse them into one value; the identifier label still tells sudo from sshd.
-            rule {
-              source_labels = ["__journal__systemd_unit"]
-              regex         = "session-[0-9]+\\.scope"
-              target_label  = "unit"
-              replacement   = "session.scope"
-            }
-
-            rule {
-              source_labels = ["__journal_syslog_identifier"]
-              target_label  = "identifier"
-            }
-          }
-
-          loki.source.journal "host" {
-            path          = "/journal"
-            labels        = { job = "journal", node = "k3s-cp" }
-            relabel_rules = loki.relabel.journal.rules
-            forward_to    = [loki.write.victorialogs.receiver]
-          }
-
-          loki.write "victorialogs" {
+          loki.write "loki" {
             endpoint {
-              url = "http://victoria-logs-victoria-logs-single-server.logging.svc.cluster.local:9428/insert/loki/api/v1/push"
+              url = "http://loki.logging.svc.cluster.local:3100/loki/api/v1/push"
             }
           }
