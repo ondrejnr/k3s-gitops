@@ -54,10 +54,12 @@ messages) to Loki. Both nodes persist their journal: `k3s-cp` and
 
 This is the layer to inspect for control-plane and node problems: restarts of
 `k3s.service` and its Go runtime messages appear on `k3s-cp`, while
-`k3s-agent.service` messages appear on `cloud-worker`. In Grafana Explore, LogQL
-queries such as these can be used:
+`k3s-agent.service` messages appear on `cloud-worker`. In Grafana Explore, switch
+the Loki query editor to **Code** and enter `{job=~".+"}` to see all pod and
+journal logs together, newest first. LogQL queries such as these can be used:
 
 ```logql
+{job=~".+"}
 {job="journal"}
 {namespace="kube-system"}
 {job="journal", node="cloud-worker"}
