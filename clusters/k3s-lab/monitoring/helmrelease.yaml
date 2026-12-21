@@ -91,9 +91,9 @@ spec:
     vmsingle:
       spec:
         retentionPeriod: 3d
-        # Keep the database on k3s-cp, where its local-path volume lives.
+        # The database volume moved to cloud-worker together with the Grafana UI.
         nodeSelector:
-          kubernetes.io/hostname: k3s-cp
+          kubernetes.io/hostname: cloud-worker
         # Keep the cache budget bounded while reserving room for queries and the file cache.
         extraArgs:
           memory.allowedBytes: 230MiB
@@ -150,7 +150,7 @@ spec:
                       operator: In
                       values:
                         - cloud-worker
-        # Alerts here wait minutes (for:) anyway; 60s halves rule queries against vmsingle on k3s-cp.
+        # Alerts here wait minutes (for:) anyway; 60s halves rule queries against vmsingle.
         evaluationInterval: 60s
         resources:
           requests:

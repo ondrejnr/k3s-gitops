@@ -1,17 +1,4 @@
-apiVersion: v1
-kind: PersistentVolumeClaim
-metadata:
-  name: vmks-grafana-local
-  namespace: monitoring
-spec:
-  accessModes:
-    - ReadWriteOnce
-  resources:
-    requests:
-      storage: 1Gi
-  storageClassName: local-path
----
-# Grafana's data volume on cloud-worker since the 2026-12-21 move.
+# Grafana's data volume on cloud-worker. The old vmks-grafana-local claim on k3s-cp is retired.
 apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:
