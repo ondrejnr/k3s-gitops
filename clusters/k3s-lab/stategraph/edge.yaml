@@ -75,6 +75,10 @@ metadata:
   namespace: stategraph
 spec:
   replicas: 1
+  # hostPort 80/443 is held by the running pod, so a rolling update would
+  # dead-lock (the new pod cannot bind the ports until the old one is gone).
+  strategy:
+    type: Recreate
   selector:
     matchLabels:
       app: stategraph-edge
