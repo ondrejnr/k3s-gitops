@@ -60,3 +60,5 @@ resources:
   - terrakube.yaml
   - stategraph-namespace.yaml
   - stategraph.yaml
+  - terraviz-namespace.yaml
+  - terraviz.yaml
