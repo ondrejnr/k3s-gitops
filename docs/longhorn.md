@@ -43,20 +43,26 @@ Every Longhorn engine ran on `k3s-cp`, so the volumes added iSCSI, replica
 traffic and instance-manager CPU to the busiest node. Gitea
 (`gitea-shared-storage-local`), Grafana (`vmks-grafana-local`), VMSingle
 (`vmsingle-vmks`, recreated with the same name and owner reference) and
-Terrakube now use `local-path` volumes on `k3s-cp`. The data was copied while
+Terrakube then moved to `local-path` volumes on `k3s-cp`. The data was copied while
 each workload was scaled to zero: Gitea 4491 files, Grafana 700 files, VMSingle
 1.1 GB (VictoriaMetrics reopened all 445 million rows). For VMSingle the
 VictoriaMetrics operator was scaled to zero during the copy so it would not
 recreate the claim. When you replace a disk or move a volume to another node,
 update the workload's node pin in the same change, otherwise the pod stays
-`Pending`.
+`Pending`. On 2026-12-21 the Grafana, VMSingle and Terrakube volumes were
+copied again from `k3s-cp` to `cloud-worker` when those workloads moved off the
+control plane; the local-path rules are the same.
 
 ## Preferred primary
 
-`k3s-cp` is the main side of the lab: Traefik, Authentik, Headlamp, Flux and
-the Git server run there. CloudNativePG has no automatic failback, so after a
-failover the primary stays on `cloud-worker` and queries from those
-applications cross the WireGuard tunnel.
+`k3s-cp` remains the control-plane side of the lab: Traefik, the Authentik
+server, `lab-registry`, the Terraform proxy and the CNPG primary run there,
+while most other workloads (including the Flux controllers, Headlamp, Grafana
+and Terrakube) now run on `cloud-worker`; see the layout in
+[runbooks.md](runbooks.md#nodes). CloudNativePG has no automatic failback, so
+after a failover the primary stays on `cloud-worker` and queries from
+applications there stay local until `pg-switchback` returns it to `k3s-cp`,
+when they cross the WireGuard tunnel.
 
 The `pg-switchback` CronJob in `postgres-lab` moves the primary back to
 `pg-ha-lab-1` every 15 minutes when all of these hold:

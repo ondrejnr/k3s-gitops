@@ -14,29 +14,35 @@ Metrics, dashboards and alerts for the lab run in the `monitoring` namespace. Fl
 
 | Component | Role | Placement |
 | --- | --- | --- |
-| VictoriaMetrics operator | Turns the `VM*` custom resources into deployments and scrape configuration | Pinned to `k3s-cp` |
+| VictoriaMetrics operator | Turns the `VM*` custom resources into deployments and scrape configuration | `cloud-worker` |
 | vmagent | Scrapes all targets every 60 s and adds the label `cluster="k3s-lab"` | Prefers `cloud-worker`, falls back to `k3s-cp` |
-| vmsingle | Time series database, 3 days retention, 5Gi `local-path` volume | Pinned to `k3s-cp` |
+| vmsingle | Time series database, 3 days retention, 5Gi `local-path` volume | `cloud-worker` |
 | vmalert | Evaluates the alert and recording rules every 60 s | Prefers `cloud-worker`, falls back to `k3s-cp` |
-| Alertmanager | Groups and routes alerts | Pinned to `k3s-cp` |
-| Grafana | Dashboards, Explore, alert view; 1Gi `local-path` volume | `k3s-cp` |
-| kube-state-metrics | Kubernetes object state (pods, deployments, PVCs) | Pinned to `k3s-cp` |
+| Alertmanager | Groups and routes alerts | `cloud-worker` |
+| Grafana | Dashboards, Explore, alert view; 1Gi `local-path` volume | `cloud-worker` |
+| kube-state-metrics | Kubernetes object state (pods, deployments, PVCs) | `cloud-worker` |
 | node-exporter | Node CPU, memory, disk and network (DaemonSet, host port 9100) | Both nodes |
 
-Logs are collected separately: see [logging.md](logging.md).
+Logs are collected separately: see [logging.md](logging.md). Loki and the
+pod-log Alloy Deployment stay on `k3s-cp`.
 
-The storage components stay on `k3s-cp`. The 3 GB
-`vmware-worker` thrashed with the collecting side on it, and kube-state-metrics
-failed its `/livez` probe (which calls the API server) in a loop; see
+On 2026-12-21 the monitoring stack moved from `k3s-cp` to `cloud-worker` to
+relieve the laptop-hosted control plane: the VictoriaMetrics operator,
+Alertmanager, vmsingle, Grafana and kube-state-metrics now run there, together
+with their local-path data volumes. The earlier 3 GB `vmware-worker` thrashed
+with the collecting side on it, and kube-state-metrics failed its `/livez`
+probe (which calls the API server) in a loop; see
 [runbooks.md](runbooks.md), Nodes. Until 2026-12 the collecting side ran on
 the GCP node `gcp-longhorn-test` to keep CPU on `k3s-cp` free.
-The k3s process alone grows to about 1 GB, and Grafana needs about 480Mi;
-check both VM and Windows host memory before adding components.
+The k3s process alone grows to about 1 GB; check both VM and Windows host
+memory before adding components.
 
-VictoriaMetrics and Grafana keep their data on `local-path` volumes on `k3s-cp`
-(moved from Longhorn on 2026-12-15) and have no backup. The one-time
-snapshot uploaded to the GCS backup bucket on 2026-12-10 was deleted with GCP on
-2026-12-14.
+VictoriaMetrics and Grafana keep their data on `local-path` volumes on
+`cloud-worker`: both volumes were copied from `k3s-cp` on 2026-12-21 with
+matching per-file checksums before the pods switched nodes (they were moved
+from Longhorn to `k3s-cp` on 2026-12-15). They still have no backup. The
+one-time snapshot uploaded to the GCS backup bucket on 2026-12-10 was deleted
+with GCP on 2026-12-14.
 
 Scrapes run every 60 s instead of the chart default 30 s to halve the load on the kubelets, which are part of the k3s process. The kubelet chart has a separate interval override: `kubelet.vmScrape.spec.interval` explicitly sets 60 s for `/metrics`, `/metrics/cadvisor` and `/metrics/probes`; vmagent's global interval alone does not override its 30 s default. Alert rules evaluate every 60 s, so the reaction time to a firing condition grows by up to two minutes; every alert waits several minutes (`for:`) anyway. The CNPG exporter (`cnpg-instances`) runs SQL per scrape and is scraped every 120 s with a 30 s timeout.
 

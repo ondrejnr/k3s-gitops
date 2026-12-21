@@ -179,7 +179,7 @@ spec:
             memory: 512Mi
     minio:
       nodeSelector:
-        kubernetes.io/hostname: k3s-cp
+        kubernetes.io/hostname: cloud-worker
       persistence:
         storageClass: local-path
         size: 5Gi

@@ -23,21 +23,25 @@ restoring that binary from MinIO. The executor therefore uses 768m and a 1536Mi
 container limit so cold runs have room for the restore, JVM and Terraform. The private module registry (a third
 JVM, about 250 MiB) is disabled because no lab workspace uses it; set
 `registry.enabled: true` and add port 8445/30445 back to `proxy.yaml` to restore
-it. The API and data services run on `k3s-cp`; the stateless executor runs on
-`cloud-worker` to keep the JVM and Terraform CPU off the control plane. Verify
-a cold plan, including the MinIO restore and log access, after moving it.
+it. The API and executor run on `cloud-worker`; on 2026-12-21 the UI, Dex,
+Valkey, PostgreSQL and MinIO moved there too, leaving only the HTTPS proxy and
+the backup CronJob on `k3s-cp`. The PostgreSQL and MinIO data volumes were
+copied to `cloud-worker` with matching per-file checksums before the pods
+restarted. Verify a cold plan, including the MinIO restore and log access,
+after moving it.
 
 ## Overview
 Terrakube provides a separate Terraform UI at `https://192.168.93.10:30443`.
 Its API (and Dex under `/dex`) uses port 30444; `https://192.168.93.10/terraform`
 redirects to the UI. The workstation must trust the
-existing K3s Lab Local Root CA. The HTTPS proxy runs on `k3s-cp` and restricts
-access to the lab LAN and cluster pod network. The API and executor run on
-`cloud-worker`; the UI, Dex, PostgreSQL, MinIO, Valkey and proxy stay on
-`k3s-cp`. The API is stateless and connects to the database over the
-WireGuard-backed cluster network. PostgreSQL and
-MinIO use `local-path` volumes on that node (until 2026-12-15 they used
-single-replica `longhorn-local` volumes on `vmware-worker`). The proxy
+existing K3s Lab Local Root CA. The HTTPS proxy and the backup CronJob stay on
+`k3s-cp`; the proxy restricts access to the lab LAN and cluster pod network.
+The API, executor, UI, Dex, Valkey, PostgreSQL and MinIO run on `cloud-worker`
+(they moved there on 2026-12-21). The API is stateless and connects to the
+database over the WireGuard-backed cluster network. PostgreSQL and MinIO use
+`local-path` volumes on `cloud-worker` (copied from `k3s-cp` on 2026-12-21;
+until 2026-12-15 they used single-replica `longhorn-local` volumes on
+`vmware-worker`). The proxy
 allows the lab LAN (`192.168.93.0/24`), the pod network (`10.42.0.0/16`) and
 the `wg-cloud` tunnel (`10.88.0.0/24`). The executor calls the API through the
 NodePort `https://192.168.93.10:30444`; the Service uses
@@ -120,8 +124,10 @@ API and executor back to 1.
 
 `terrakube-backup` runs daily at 02:35 UTC and stores a PostgreSQL dump and
 all MinIO objects in one archive on a retained `local-path` volume on
-`k3s-cp`. Since 2026-12-15 the PostgreSQL and MinIO volumes are on `k3s-cp`
-too, so the backup protects against mistakes, not against losing that VM disk. It verifies checksums before publishing
+`k3s-cp`. Since 2026-12-21 the PostgreSQL and MinIO volumes live on
+`cloud-worker`, so the archive sits on a different disk than the data; it is
+still a single copy on the same lab PC and protects against mistakes, not
+against losing that host. It verifies checksums before publishing
 the archive and retains 14 days of successful snapshots. The manifest inside
 the archive maps the hashed object filenames back to their original MinIO keys.
 The archive can contain credentials and Terraform state; restrict access to

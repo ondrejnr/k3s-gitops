@@ -11,10 +11,11 @@ data by mistake or losing the lab PC:
 
 | Data | Protection | Not covered |
 | --- | --- | --- |
-| PostgreSQL `pg-ha-lab` | Two CloudNativePG instances with streaming replication, each on a separate node's `local-path` volume; nightly base backups plus WAL archiving to the lab MinIO on `k3s-cp`, 7-day retention since 2026-12-19 | The backups share the `k3s-cp` disk with the cluster; a bad write reaches the replica and the backups within the retention window. A volume cannot move to another node. |
+| PostgreSQL `pg-ha-lab` | Two CloudNativePG instances with streaming replication, each on a separate node's `local-path` volume; nightly base backups plus WAL archiving to the lab MinIO on `cloud-worker` (moved there 2026-12-21), 7-day retention since 2026-12-19 | MinIO shares the `cloud-worker` disk with the standby; a bad write reaches the replica and the backups within the retention window. A volume cannot move to another node. |
 | Gitea (retired 2026-12) | Nothing runs; the final `gitea dump` archives remain in `%USERPROFILE%\Documents\K3sLab\backups\gitea\` ([gitea.md](gitea.md#final-backups)) | The archives live on the same PC as the VMs |
 | Terrakube | `terrakube-backup` CronJob writes a verified PostgreSQL dump plus every MinIO object to a retained local volume on `k3s-cp` daily at 02:35 UTC, 14 days ([terrakube.md](terrakube.md#backups)) | The copies live on the same PC as the VMs |
-| VictoriaMetrics, Grafana, Loki | Single `local-path` volumes on `k3s-cp`, no copy | Loss of the `k3s-cp` disk |
+| VictoriaMetrics, Grafana | Single `local-path` volumes on `cloud-worker`, no copy | Loss of the `cloud-worker` disk |
+| Loki | Single `local-path` volume on `k3s-cp`, no copy | Loss of the `k3s-cp` disk |
 
 ## CloudNativePG backups
 
@@ -22,8 +23,8 @@ Since 2026-12-19 `Cluster/pg-ha-lab` runs nightly base backups (03:00 UTC, `Sche
 in `clusters/k3s-lab/postgres-lab/scheduledbackup.yaml`) and WAL archiving into the lab
 MinIO (`s3://pg-ha-lab/`, 7-day retention) via `spec.backup.barmanObjectStore`; S3
 credentials come from the `pg-ha-lab-backup-s3` Secret. The MinIO data itself lives on
-`k3s-cp`, so this protects against mistakes and single-volume loss, not against losing
-the host. Before that date the Barman Cloud Plugin and its GCS `ObjectStore` were removed
+`cloud-worker`, so this protects against mistakes and single-volume loss, not against
+losing the host. Before that date the Barman Cloud Plugin and its GCS `ObjectStore` were removed
 with the GCP retirement (2026-12-14): archiving to the deleted bucket failed
 (`barman-cloud-wal-archive` exit status 4, HTTP 404), WAL piled up on the primary and the
 former primary could not rejoin because it waits for its ready WAL to be archived before
