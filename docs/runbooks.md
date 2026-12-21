@@ -43,6 +43,7 @@ Remove-Item -LiteralPath $caPath
 
 - The server validates the edge and lab CA through the `stategraph-ca` ConfigMap generated from `clusters/k3s-lab/stategraph-ca.crt`; rebuild that bundle if the Stategraph CA is rotated.
 - Credentials are SOPS-encrypted in `clusters/k3s-lab/secrets/`: `stategraph-db-auth` (chart DB password in namespace `stategraph`), `postgres-lab-stategraph-db-auth` (CloudNativePG role), `stategraph-oidc` (Authentik OIDC client) and `stategraph-web-ca` (edge CA).
+- Infrastructure as a Database (states, `stategraph tf plan/apply`, transactions, `mtx`, `refactor`, SQL, blast radius, gap analysis) is sold separately as Stategraph Enterprise. To switch this install: obtain a `STATEGRAPH_LICENSE_KEY`, create a Secret `stategraph-license` in namespace `stategraph` with key `license-key`, set `stategraph.edition: enterprise` and `stategraph.license.existingSecret: stategraph-license` in the HelmRelease, and reconcile. The Enterprise image is `ghcr.io/stategraph/stategraph-server`; the OSS image registers no `/api/v1/states` or `/api/v1/tx` routes and the Enterprise image exits at start with `LICENSE_REQUIRED` when human users exist and the key is missing or invalid. The CLI (`stategraph`, release 4.0.12) has Linux and macOS builds only; there is no native Windows binary, so run it on `cloud-worker` or in a Linux environment.
 
 ## Flux
 
