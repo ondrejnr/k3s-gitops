@@ -1,0 +1,17 @@
+{
+  "format_version": "1.2",
+  "resource_changes": [
+    {
+      "address": "random_pet.core",
+      "type": "random_pet",
+      "name": "core",
+      "change": {
+        "actions": ["create"],
+        "after": {
+          "prefix": "core",
+          "length": 2
+        }
+      }
+    }
+  ]
+}

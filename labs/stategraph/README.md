@@ -138,20 +138,44 @@ if you want continuous detection.
 
 ### GitOps, policies and PR simulation (`week4/gitops`)
 
-Ready-to-use Stategraph Enterprise templates:
-[`.stategraph/config.yml`](week4/gitops/.stategraph/config.yml) and
-[`policy/main.rego`](week4/gitops/policy/main.rego).
+Ready-to-use Stategraph Orchestration repository files:
 
-- The config enables workflows (`init`, `plan`, `conftest`, `checkov`), a daily
-  drift schedule and `drift_create_issue` post-hook.
-- The Rego policy denies `random_pet` resources whose planned prefix does not
-  start with `lab-`; evaluate it against Terraform plan JSON with OPA or
-  conftest (`opa eval -d policy/main.rego -i plan.json data.main.violation`;
-  the policy also exposes `deny` for default conftest compatibility).
-- A real GitHub/GitLab repo loop, concurrent PR lock behaviour and automatic
-  drift issues need the Stategraph Enterprise GitOps runner; `conftest`,
-  `opa` and `checkov` are not installed on `cloud-worker` (use `podman` or
-  install them when activating that part). Oxid has no PR orchestrator.
+- [`.stategraph/config.yml`](week4/gitops/.stategraph/config.yml) — Enterprise
+  variant with `engine: stategraph` (IaDB), a workflow using `init`, `plan`,
+  `env` (`CONFTEST_POLICY`), `conftest` and `checkov`, one daily drift schedule
+  `lab` (`tag_query: dir:lab`, `reconcile: false`) and the
+  `drift_create_issue` post-hook.
+- [`.stategraph/config.oss.yml`](week4/gitops/.stategraph/config.oss.yml) —
+  the same workflow with `engine: terraform` for the open-source server
+  (Orchestration, one drift schedule and policy steps are included in OSS).
+- [`.github/workflows/stategraph.yml`](week4/gitops/.github/workflows/stategraph.yml)
+  — the workflow file Stategraph Orchestration requires on the default branch
+  of a GitHub repository.
+- [`lab/main.tf`](week4/gitops/lab/main.tf) — sample root directory with a
+  `random_pet` resource using the allowed `lab` prefix.
+- [`policy/main.rego`](week4/gitops/policy/main.rego) — Rego policy rejecting
+  `random_pet` resources whose planned prefix does not start with `lab-`.
+  Evaluate against Terraform plan JSON with OPA or conftest:
+  `opa eval -d policy/main.rego -i testdata/plan-bad.json data.main.violation`
+  returns one violation, `testdata/plan-good.json` returns `[]`;
+  `conftest test --policy policy testdata/plan-bad.json` exits 1 and
+  `plan-good.json` exits 0. OPA 1.23.3, conftest 0.71.1 and Checkov 3.4.3
+  are installed on `cloud-worker` (`/usr/local/bin/opa`,
+  `/usr/local/bin/conftest`, `/usr/local/bin/checkov`).
+- `gaps analyze` and native `stategraph` IaDB commands remain blocked: they
+  need a Stategraph Enterprise licence and, for AWS gap analysis, an AWS test
+  account/credentials. `oxid import resource` is the Oxid fallback for
+  adopting an existing resource, but the `local_file` provider does not
+  implement import; providers with import support (for example AWS) can use it.
+- A real GitHub/GitLab PR loop, concurrent PR lock simulation and automatic
+  drift issues still need a configured Stategraph Orchestration connection:
+  a GitHub App created and installed by a GitHub admin from the Stategraph
+  console (`Get Started -> Connect GitHub`) or a GitLab group/token/webhook.
+  The lab server currently only has the historical GitLab installation row; no
+  GitHub App or GitLab credentials are installed. Once connected, fork/use a
+  test repository containing this `week4/gitops` tree, enable Actions, open
+  two PRs against the same state and use `stategraph repo-config`, `plan`,
+  `apply` and `drift_create_issue`. Oxid itself has no PR orchestrator.
 
 ## TerraViz upload
 

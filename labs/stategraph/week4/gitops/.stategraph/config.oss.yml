@@ -1,0 +1,29 @@
+# Open Source (no licence key) variant of the Week 4 GitOps lab.
+# Copy this over .stategraph/config.yml when connecting a GitHub repo to the
+# self-hosted Stategraph OSS server. `engine: stategraph` (IaDB) needs Enterprise.
+version: "1"
+engine: terraform
+
+workflows:
+  - tag_query: ''
+    plan:
+      - type: init
+      - type: plan
+      - type: env
+        name: CONFTEST_POLICY
+        cmd: ['echo', '$TERRATEAM_ROOT/policy/']
+      - type: conftest
+      - type: checkov
+
+drift:
+  enabled: true
+  schedules:
+    lab:
+      tag_query: 'dir:lab'
+      schedule: daily
+      reconcile: false
+
+hooks:
+  plan:
+    post:
+      - type: drift_create_issue

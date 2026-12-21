@@ -1,6 +1,7 @@
 # Stategraph GitOps configuration (Week 4).
 # The Oxid lab keeps these as ready-to-use templates: Oxid has no PR orchestrator.
 # Apply this in a test repository once a Stategraph Enterprise runner/licence is available.
+version: "1"
 engine: stategraph
 
 workflows:
@@ -8,6 +9,9 @@ workflows:
     plan:
       - type: init
       - type: plan
+      - type: env
+        name: CONFTEST_POLICY
+        cmd: ['echo', '$TERRATEAM_ROOT/policy/']
       - type: conftest
       - type: checkov
 
