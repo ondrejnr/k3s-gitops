@@ -4,16 +4,16 @@
 # dedicated to Stategraph; trust it in the current user's root store (see
 # docs/runbooks.md).
 #
-# The site address is the port-only form (https://:443): Caddy cannot serve TLS
-# for a site addressed by a bare IP (it answers the ClientHello with a TLS
-# "internal error" alert), so the certificate is served on a host-less site and
-# matched by the IP SAN instead.
-#
 # GitHub webhooks and GitHub Actions runners cannot trust the private lab CA,
 # so the same routes are also served on 164-5-250-37.sslip.io (sslip.io DNS
 # resolves it to 164.5.250.37). That named site gets a publicly trusted
 # Let's Encrypt certificate from Caddy's automatic HTTPS; its ACME storage lives
 # in the caddy-data emptyDir volume at /data.
+#
+# The console site is addressed by the bare IP (https://164.5.250.37) with the
+# manual lab CA certificate. A host-less site (https://:443) would make that
+# manual certificate a catch-all TLS policy and shadow the Let's Encrypt
+# certificate for the sslip.io name.
 apiVersion: v1
 kind: ConfigMap
 metadata:
@@ -51,7 +51,11 @@ data:
       redir https://164.5.250.37{uri} permanent
     }
 
-    https://:443 {
+    # The console on the public IP uses the lab CA certificate. The site is
+    # addressed by IP (not host-less https://:443): a host-less site's manual
+    # certificate becomes a catch-all TLS policy that shadows the Let's
+    # Encrypt certificate for the sslip.io hostname.
+    https://164.5.250.37 {
       tls /etc/caddy/tls/tls.crt /etc/caddy/tls/tls.key
       encode zstd gzip
 
@@ -111,7 +115,7 @@ spec:
   template:
     metadata:
       annotations:
-        stategraph.k3s-lab.local/config-version: "3"
+        stategraph.k3s-lab.local/config-version: "4"
       labels:
         app: stategraph-edge
     spec:
