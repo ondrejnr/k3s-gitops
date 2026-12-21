@@ -132,9 +132,30 @@ Queries: [`week3/queries.sql`](week3/queries.sql).
 A `local_file` resource is managed by Oxid. After the file was modified outside
 Oxid, `oxid drift` exited `2` and reported the out-of-band change; plan showed
 `1 to add` and `oxid apply -auto-approve` restored the managed file. The next
-`oxid drift` exited `0` (`No drift detected`). Oxid has no built-in scheduler or
-GitHub/GitLab issue hook; wire `oxid drift` into cron/systemd and your alerting
-if you want continuous detection.
+`oxid drift` exited `0` (`No drift detected`).
+
+Oxid has no built-in scheduler or GitHub/GitLab issue hook. A systemd timer on
+`cloud-worker` runs the check across all lab workspaces instead:
+
+- Script `oxid-lab-drift` (`/usr/local/bin/oxid-lab-drift`, source in
+  [`scripts/oxid-lab-drift.sh`](scripts/oxid-lab-drift.sh)) runs `oxid drift`
+  in every `/root/oxid-lab/*` workspace and logs `clean`, `DRIFT (exit 2)` or
+  `error`.
+- Units `oxid-lab-drift.service` and `oxid-lab-drift.timer` (source in
+  [`scripts/`](scripts/)) run every 15 minutes (`OnCalendar=*:0/15`,
+  `Persistent=true`).
+- Output goes to the journal and to `/var/log/oxid-lab-drift.log`.
+
+```bash
+systemctl list-timers oxid-lab-drift.timer
+systemctl start oxid-lab-drift.service   # run now
+tail -20 /var/log/oxid-lab-drift.log
+journalctl -u oxid-lab-drift.service -n 40
+```
+
+The service exits `0` even when drift is found (a `SUMMARY: drift detected`
+line is logged) and non-zero only when a workspace check fails to run. Reconcile
+a drifted workspace with `oxid apply -auto-approve`.
 
 ### GitOps, policies and PR simulation (`week4/gitops`)
 

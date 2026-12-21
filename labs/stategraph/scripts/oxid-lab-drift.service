@@ -1,0 +1,9 @@
+[Unit]
+Description=Oxid lab drift detection (Week 4)
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/oxid-lab-drift
+StandardOutput=append:/var/log/oxid-lab-drift.log
+StandardError=append:/var/log/oxid-lab-drift.log
