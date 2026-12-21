@@ -4,5 +4,6 @@ resources:
   - ocirepository.yaml
   - helmrelease.yaml
   - ingress.yaml
+  - legacy-gitlab-redirect.yaml
   - rbac.yaml
   - ca.yaml

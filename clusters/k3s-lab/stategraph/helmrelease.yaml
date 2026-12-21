@@ -14,6 +14,47 @@ spec:
         kind: HelmRepository
         name: stategraph
         namespace: stategraph
+  # The console builds its "View on GitLab" links from the hardcoded
+  # https://gitlab.com default and ignores the configured webBaseUrl, so the
+  # historical GitLab Orchestration records in the restored database link to a
+  # repository gitlab.com has never hosted. Serve the console from a copy whose
+  # GitLab root is the lab's legacy /gitlab path; the legacy-gitlab-redirect
+  # Ingress sends that path to the GitHub source of truth. The init container
+  # re-copies the UI from the image on each pod start, so a server upgrade only
+  # needs the image tag below to match the chart's image. Remove this block once
+  # upstream passes the configured provider base to the console links.
+  postRenderers:
+    - kustomize:
+        patches:
+          # The chart renders the Deployment without metadata.namespace, so
+          # the target must not select on namespace or the patch is skipped.
+          - target:
+              group: apps
+              version: v1
+              kind: Deployment
+              name: stategraph
+            patch: |
+              - op: add
+                path: /spec/template/spec/securityContext
+                value:
+                  fsGroup: 1000
+              - op: add
+                path: /spec/template/spec/initContainers
+                value:
+                  - name: stategraph-ui-gitlab-links
+                    image: ghcr.io/stategraph/stategraph-server-oss:4.0.9
+                    imagePullPolicy: IfNotPresent
+                    command: ["/bin/sh", "-ec"]
+                    args:
+                      - |
+                        cp -R /usr/local/share/stategraph/ui/. /ui-patched/
+                        chmod -R u+w /ui-patched/_next/static
+                        if grep -rqE 'gitlab:"https://gitlab\.com"' /ui-patched/_next/static; then
+                          grep -rlE 'gitlab:"https://gitlab\.com"' /ui-patched/_next/static | xargs -r sed -i 's#gitlab:"https://gitlab\.com"#gitlab:"https://192.168.93.10/gitlab"#g'
+                        fi
+                    volumeMounts:
+                      - name: stategraph-ui-patched
+                        mountPath: /ui-patched
   values:
     stategraph:
       edition: oss
@@ -31,11 +72,12 @@ spec:
         emailDomain: "*"
         oidc:
           issuerUrl: https://164.5.250.37/auth/application/o/stategraph/
-      # GitLab Orchestration was retired with GitLab, so keep the orchestrator
-      # off. The OSS image enables it by default, which would surface the old
-      # GitLab repository and link it to the removed lab GitLab instance.
+      # The restored database still holds the historical GitLab Orchestration
+      # runs and pull requests, so keep Orchestration on. GitLab itself is
+      # retired; the legacy GitLab links are redirected to GitHub instead.
       orchestration:
-        enabled: false
+        enabled: true
+        telemetryLevel: disabled
       # The server reaches Authentik only through the public edge
       # (https://164.5.250.37/auth/), whose certificate is signed by the
       # dedicated Stategraph Web CA; keep the system roots for everything else.
@@ -48,9 +90,14 @@ spec:
         - name: stategraph-ca
           configMap:
             name: stategraph-ca
+        - name: stategraph-ui-patched
+          emptyDir: {}
       extraVolumeMounts:
         - name: stategraph-ca
           mountPath: /etc/ssl/stategraph-ca
+          readOnly: true
+        - name: stategraph-ui-patched
+          mountPath: /usr/local/share/stategraph/ui
           readOnly: true
     nodeSelector:
       k3s-lab/location: cloud
