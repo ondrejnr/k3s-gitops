@@ -9,7 +9,7 @@ terraform {
 
 resource "random_pet" "demo" {
   prefix = "lab-demo"
-  length = 2
+  length = 3
 }
 
 output "demo_pet" {
