@@ -152,5 +152,10 @@ EndpointConnectionError`).
 
 The chart uses the vendor's legacy Bitnami images for its bundled database,
 object storage and LDAP. This setup is for a trusted lab, not a production
-deployment. The executor can execute Terraform provider code with any
-credentials supplied to its workspace; grant access only to trusted users.
+deployment. The Bitnami MinIO subchart only renders `replicas` in distributed
+mode; in standalone mode the field is absent, so a post-render patch in
+[helmrelease.yaml](../clusters/k3s-lab/terrakube/helmrelease.yaml) pins
+`spec.replicas` to 1 — do not scale the MinIO Deployment to zero and leave it,
+Helm will not restore it on upgrade. The executor can execute Terraform
+provider code with any credentials supplied to its workspace; grant access
+only to trusted users.

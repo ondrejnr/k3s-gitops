@@ -211,6 +211,11 @@ spec:
                 path: /spec/strategy
                 value:
                   type: Recreate
+              # The Bitnami MinIO subchart only renders `replicas` in distributed mode; in standalone
+              # mode the field is absent and Helm never restores it after a manual scale-to-zero.
+              - op: add
+                path: /spec/replicas
+                value: 1
           - target:
               kind: ConfigMap
               name: terrakube-api-config
