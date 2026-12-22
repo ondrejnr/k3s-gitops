@@ -15,6 +15,7 @@ lab-run/
 scripts/oxid-debug*.yaml
 scripts/oxid-drift-test-pod.yaml
 scripts/oxid-drift-sim-pod.yaml
+scripts/oxid-plan-test-pod.yaml
 scripts/oxid-lab-init-pod.yaml
 scripts/install-oxid-scripts-job.yaml
 

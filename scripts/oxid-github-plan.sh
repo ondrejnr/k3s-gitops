@@ -15,8 +15,11 @@ API_BASE="${GITHUB_API_BASE:-api.github.com}"
 
 cd "$DIR" || exit 1
 
-PLAN_OUTPUT=$(oxid plan -detailed-exitcode 2>&1) || true
+# Zachytil exit kod bez toho, aby set -e skript ukoncil pri neúspechu.
+set +e
+PLAN_OUTPUT=$(oxid plan -detailed-exitcode 2>&1)
 EXIT_CODE=$?
+set -e
 
 if [ "$EXIT_CODE" -eq 0 ]; then
   STATUS="Žiadne zmeny (no-op)"
