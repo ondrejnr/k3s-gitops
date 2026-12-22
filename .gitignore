@@ -11,5 +11,10 @@ plan.json
 # Local lab scratch space (exercises only, not committed)
 lab-run/
 
+# Debug/test pods (not committed)
+scripts/oxid-debug*.yaml
+scripts/oxid-drift-test-pod.yaml
+scripts/install-oxid-scripts-job.yaml
+
 # Python
 __pycache__/
