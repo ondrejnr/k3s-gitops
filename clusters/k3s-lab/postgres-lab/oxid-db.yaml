@@ -1,0 +1,36 @@
+# Role and database for the oxid PostgreSQL state backend (oxid-lab on
+# cloud-worker: OXID_DATABASE_URL=postgres://oxid_lab@pg-ha-lab-rw...). oxid
+# creates its own tables (resources, runs, resource_history, ...) on first
+# contact; the role needs CREATE on the database, which the owner default
+# grants. pgcrypto is enabled once by hand for sensitive-output encryption
+# (docs/runbooks.md, "oxid").
+apiVersion: postgresql.cnpg.io/v1
+kind: DatabaseRole
+metadata:
+  name: oxid-lab
+  namespace: postgres-lab
+  annotations:
+    kustomize.toolkit.fluxcd.io/prune: disabled
+spec:
+  name: oxid_lab
+  cluster:
+    name: pg-ha-lab
+  login: true
+  connectionLimit: 20
+  databaseRoleReclaimPolicy: retain
+  passwordSecret:
+    name: oxid-db-auth
+---
+apiVersion: postgresql.cnpg.io/v1
+kind: Database
+metadata:
+  name: oxid-lab
+  namespace: postgres-lab
+  annotations:
+    kustomize.toolkit.fluxcd.io/prune: disabled
+spec:
+  name: oxid_lab
+  owner: oxid_lab
+  cluster:
+    name: pg-ha-lab
+  databaseReclaimPolicy: retain
