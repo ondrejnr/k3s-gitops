@@ -88,8 +88,7 @@ $seedGenerator = Join-Path $PSScriptRoot 'New-NoCloudSeed.py'
 $repoRoot = Split-Path $PSScriptRoot -Parent
 $fluxComponentsPath = Join-Path $repoRoot 'clusters\k3s-lab\flux-system\gotk-components.yaml'
 $fluxBootstrapPath = Join-Path $repoRoot 'clusters\ephemeral\bootstrap\git-source.yaml'
-# The ephemeral cluster clones from GitLab behind the lab Traefik, whose certificate this CA signs.
-$labCaPath = Join-Path $repoRoot 'clusters\k3s-lab\authentik-ca.crt'
+# The ephemeral cluster clones from gitlab.com over HTTPS with a GitLab token.
 $fluxSemaphoreBootstrapPath = Join-Path $repoRoot 'clusters\ephemeral\bootstrap-semaphore\flux-stack.yaml'
 $vmRoot = Join-Path $env:TEMP 'k3s-ephemeral'
 $vmName = "k3s-ci-$RunId".ToLowerInvariant()
@@ -229,8 +228,8 @@ if ($TestFlux -and [string]::IsNullOrWhiteSpace($gitToken)) {
 if ($TestFlux -and $env:CI_COMMIT_BRANCH -and $env:CI_COMMIT_BRANCH -ne 'main') {
     throw 'Flux integration is restricted to the protected main branch.'
 }
-if ($TestFlux -and (-not (Test-Path -LiteralPath $fluxComponentsPath) -or -not (Test-Path -LiteralPath $fluxBootstrapPath) -or -not (Test-Path -LiteralPath $labCaPath))) {
-    throw 'Flux components, the ephemeral bootstrap manifest or the lab CA certificate were not found.'
+if ($TestFlux -and (-not (Test-Path -LiteralPath $fluxComponentsPath) -or -not (Test-Path -LiteralPath $fluxBootstrapPath))) {
+    throw 'Flux components or the ephemeral bootstrap manifest were not found.'
 }
 if ($TestSemaphore -and -not $TestFlux) {
     throw 'TestSemaphore requires TestFlux.'
@@ -419,7 +418,6 @@ sound.present = "FALSE"
             data = ConvertTo-SecretData -Values ([ordered]@{
                 username = $gitUsername
                 password = $gitToken
-                'ca.crt' = [IO.File]::ReadAllText($labCaPath)
             })
         } | ConvertTo-Json -Depth 4
         $sshResult = Invoke-OpenSsh -Executable $ssh -BaseArguments $sshArgs -RemoteCommand 'sudo k3s kubectl apply --server-side --field-manager=flux-ephemeral -f -' -StandardInput $gitAuthManifest

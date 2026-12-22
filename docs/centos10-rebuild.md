@@ -57,7 +57,7 @@ You need this once per CentOS image. The scripts need Python with `pycdlib` (`pi
    powershell -ExecutionPolicy Bypass -File scripts\New-LabNode.ps1 -Name k3s-w2 -Role agent -IpAddress 192.168.93.12 -MacAddress 00:50:56:23:93:12 -MemoryMB 1280
    ```
 
-3. Install Flux. The script (`-Source GitLab`, the default) waits for K3s and Traefik, applies `clusters/k3s-lab/flux-system`, reuses the existing `flux-system/flux-system-gitlab` Secret (restore it from `clusters/k3s-lab/secrets/gitlab.sops.yaml` if this is a truly fresh cluster) and the `sops-age` Secret, and waits until Flux syncs `main` from the self-managed GitLab:
+3. Install Flux. The script (`-Source GitLab`, the default) waits for K3s and Traefik, applies `clusters/k3s-lab/flux-system`, reuses the existing `flux-system/flux-system-gitlab` Secret (on a truly fresh cluster decrypt and apply the `flux-system-gitlab` document from `clusters/k3s-lab/secrets/gitlab.sops.yaml` first) and the `sops-age` Secret, and waits until Flux syncs `main` from `gitlab.com/ondrej-group/k3s-gitops`:
 
    ```powershell
    powershell -ExecutionPolicy Bypass -File scripts\Initialize-LabFlux.ps1

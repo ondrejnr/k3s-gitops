@@ -4,7 +4,7 @@ Terraform manages only objects **outside** the Kubernetes cluster. Flux stays th
 
 | What | Who |
 | --- | --- |
-| Applications, HelmReleases, namespaces and other in-cluster objects | Flux, from `clusters/` (self-managed GitLab `ondrej-group/k3s-gitops`) |
+| Applications, HelmReleases, namespaces and other in-cluster objects | Flux, from `clusters/` (`gitlab.com/ondrej-group/k3s-gitops`) |
 | External objects | Terraform, from `infra/terraform/` |
 | Host settings (sysctl, systemd, SELinux) | cloud-init and the scripts in `scripts/` |
 | Terraform validation | GitLab CI `terraform` job (`scripts/ci/validate-terraform.sh`) on merge requests; Stategraph Orchestration plans Terraform roots on MRs |
@@ -30,13 +30,13 @@ changes the cluster.
 
 `scripts/ci/validate-terraform.sh` runs `terraform init -backend=false` and
 `terraform validate` in both roots with Terraform `1.17.2`. It runs as the
-GitLab CI `terraform` job on every merge request and as `manifests`-adjacent
-checks on `main` (see [gitops-delivery.md](gitops-delivery.md)).
+GitLab CI `terraform` job on every merge request on gitlab.com (see
+[gitops-delivery.md](gitops-delivery.md)).
 
-Stategraph Orchestration runs the `terrateam_job` on the `lab-validation`
-runner for merge requests (API pipelines triggered by Stategraph via
-`WORK_TOKEN`/`API_BASE_URL`/`RUNS_ON` inputs). Apply changes from a
-workstation with real credentials when needed.
+Stategraph Orchestration still points to the frozen self-hosted GitLab (its
+`terrateam_job` needs a gitlab.com OAuth app and PAT created in the UI before
+it can move to gitlab.com). Apply changes from a workstation with real
+credentials when needed.
 
 ## Directories
 
