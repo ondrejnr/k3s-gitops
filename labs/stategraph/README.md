@@ -225,3 +225,18 @@ Kubernetes Secret `stategraph-license` with key `license-key`, set
 `clusters/k3s-lab/stategraph/helmrelease.yaml`, and reconcile. The OSS server
 and this Oxid/TerraViz track can then be replaced by the native `stategraph`
 IaDB CLI.
+
+## oxid PostgreSQL backend
+
+oxid 0.9.0 can store state in PostgreSQL instead of per-directory SQLite files, which gives one central state database, real SQL across workspaces and CNPG backups. Set up on 2026-12-22; verified with `init`, `apply`, `plan`, `query`, `blast-radius`, `drift` and workspace isolation.
+
+- Database/role: `clusters/k3s-lab/postgres-lab/oxid-db.yaml` creates the `oxid_lab` role and `oxid_lab` database on `pg-ha-lab`; the password is SOPS secret `clusters/k3s-lab/secrets/postgres-lab-oxid-db-auth.sops.yaml`.
+- One-time database setup (repeat after recreating the database):
+  - `CREATE EXTENSION pgcrypto WITH SCHEMA public` in `oxid_lab` (oxid encrypts sensitive outputs with pgcrypto).
+  - `ALTER ROLE oxid_lab CREATEROLE;` (so `oxid state setup-query-role` can create the read-only query role).
+  - `GRANT CONNECT ON DATABASE oxid_lab TO oxid_query_oxid_lab_public;` after `setup-query-role`.
+- `cloud-worker` connects through the `pg-ha-lab-rw` ClusterIP (`10.43.24.199:5432`; the host cannot resolve `*.svc.cluster.local`). Credentials live in `/root/.oxid-env` (mode 0600, sourced from `/root/.bashrc`): `OXID_DATABASE_URL` for `oxid_lab`, `OXID_QUERY_DATABASE_URL` for the read-only query role created with `OXID_QUERY_ROLE_PASSWORD=... oxid state setup-query-role`. `sslmode=disable` is used because ClusterIP traffic stays inside the lab network; oxid warns about this.
+- Usage: `. /root/.oxid-env && cd <dir> && oxid init && oxid apply`. oxid prints `Using PostgreSQL backend` and creates its tables (`resources`, `runs`, `resource_history`, `resource_locks`, `workspaces`, ...) on first contact. `oxid query "SELECT ..."` runs as the read-only role.
+- **Workspace isolation pitfall:** workspaces are selected by name, not by directory. Two directories sharing one database and the `default` workspace share state — an apply in the second directory destroyed the first directory's resources during testing. Give each directory its own workspace (`oxid workspace new <name> && oxid workspace select <name>`) or its own database. Verified: `default` and `pgsecond` kept separate resource sets in one database.
+- Demo workspace: `/root/oxid-lab-pg/demo` on `cloud-worker` (workspace `default`). The SQLite labs under `/root/oxid-lab` are unchanged.
+- Check: `kubectl -n postgres-lab get databaserole,database | grep oxid`; `oxid query "SELECT w.name, COUNT(*) FROM resources r JOIN workspaces w ON r.workspace_id = w.id GROUP BY w.name;"` from the demo directory.

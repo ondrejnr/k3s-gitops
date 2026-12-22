@@ -63,6 +63,21 @@ Remove-Item -LiteralPath $caPath
 
 Upload Terraform/OpenTofu `.tfstate` files in the dashboard or `POST` them to `/api/states` (multipart field `states`, optional `names`); the bundled samples tab needs the `samples` directory, which this image does not include. SQL is read-only and the dashboard strips sensitive values. TerraViz does not run plans or applies; use oxid for that.
 
+## oxid (PostgreSQL state backend)
+
+oxid 0.9.0 can keep its state in PostgreSQL instead of the per-directory SQLite file, which gives one central state database, real SQL across workspaces and CNPG backups. Set up on 2026-12-22; verified with `init`/`apply`/`plan`/`query`/`blast-radius`/`drift` and workspace isolation.
+
+- Database: `clusters/k3s-lab/postgres-lab/oxid-db.yaml` creates the `oxid_lab` role and `oxid_lab` database on `pg-ha-lab`; the password is the SOPS secret `clusters/k3s-lab/secrets/postgres-lab-oxid-db-auth.sops.yaml` (namespace `postgres-lab`, secret `oxid-db-auth`).
+- One-time database preparation (repeat after recreating the database):
+  - `CREATE EXTENSION pgcrypto` in `oxid_lab` (oxid encrypts sensitive outputs with it).
+  - `ALTER ROLE oxid_lab CREATEROLE;` so `oxid state setup-query-role` can create the read-only query role.
+  - `GRANT CONNECT ON DATABASE oxid_lab TO oxid_query_oxid_lab_public;` after `setup-query-role` (the role otherwise cannot connect).
+- `cloud-worker` reaches the database through the `pg-ha-lab-rw` ClusterIP (`10.43.24.199:5432`; the host cannot resolve `*.svc.cluster.local`). The connection URLs live in `/root/.oxid-env` (mode 0600, sourced from `/root/.bashrc`): `OXID_DATABASE_URL` (write role `oxid_lab`) and `OXID_QUERY_DATABASE_URL` (read-only role `oxid_query_oxid_lab_public`, created by `OXID_QUERY_ROLE_PASSWORD=... oxid state setup-query-role`). `sslmode=disable` is used because the ClusterIP traffic stays inside the WireGuard/mesh network; oxid warns about this.
+- Usage: `. /root/.oxid-env && cd <dir> && oxid init && oxid apply`. oxid prints `Using PostgreSQL backend` and creates its tables (`resources`, `runs`, `resource_history`, `resource_locks`, `workspaces`, ...) on first contact. `oxid query "SELECT ..."` runs as the read-only role.
+- **Workspace isolation pitfall:** the workspace is selected by name, not by directory. Two directories sharing one database and the `default` workspace share state — an apply in the second directory destroyed the first directory's resources during testing. Give each directory its own workspace (`oxid workspace new <name> && oxid workspace select <name>`) or its own database. Verified: `default` and `pgsecond` kept separate resource sets in one database.
+- Demo workspace: `/root/oxid-lab-pg/demo` on `cloud-worker` (two resources, workspace `default`). The SQLite labs under `/root/oxid-lab` are unchanged.
+- Check: `kubectl -n postgres-lab get databaserole,database | grep oxid`; ` oxid query "SELECT w.name, COUNT(*) FROM resources r JOIN workspaces w ON r.workspace_id = w.id GROUP BY w.name;"` from the demo directory.
+
 ## Flux
 
 - Check: `kubectl -n flux-system get kustomizations,gitrepositories,ocirepositories,helmrepositories`
