@@ -1,40 +1,7 @@
-# Reports each main-repository Kustomization result as a GitLab commit status
-# on the applied commit. Uses the private project bot token with api scope and
-# the lab CA. Kustomizations fed by the separate private Stategraph repository
-# are intentionally excluded: their commit SHAs do not exist in this project.
-apiVersion: notification.toolkit.fluxcd.io/v1
-kind: Provider
-metadata:
-  name: gitlab-status
-  namespace: flux-system
-spec:
-  type: gitlab
-  address: https://192.168.93.10/ondrej-group/k3s-gitops
-  secretRef:
-    name: flux-system-gitlab
-  certSecretRef:
-    name: flux-system-gitlab
-  timeout: 60s
----
-apiVersion: notification.toolkit.fluxcd.io/v1
-kind: Alert
-metadata:
-  name: gitlab-status
-  namespace: flux-system
-spec:
-  providerRef:
-    name: gitlab-status
-  eventSeverity: info
-  eventSources:
-    - kind: Kustomization
-      name: '*'
-      matchLabels:
-        kustomize.toolkit.fluxcd.io/name: flux-system
-  eventMetadata:
-    cluster: k3s-lab
----
-# Also publish the sync result on the GitHub mirror; mirrored commits keep the
-# same SHAs as GitLab.
+# Publish each main-repository Kustomization result on the GitHub mirror; the
+# gitlab.com mirror keeps the same SHAs. GitLab commit statuses are not posted
+# until a gitlab.com API token is available (the Flux GitLab secret now holds
+# the SSH deploy key used by the GitRepository and image automation).
 apiVersion: notification.toolkit.fluxcd.io/v1
 kind: Provider
 metadata:
