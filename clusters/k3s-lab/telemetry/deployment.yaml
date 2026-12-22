@@ -31,7 +31,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: ingester
-          image: 192.168.93.10:30500/ondrej-group/k3s-gitops/telemetry:main-20261222093411-fc9da8ad@sha256:b5becb056a68f4c6247b91e0c8395cbfe18e43bbdc54e57cfc08fe0c5e4a0c38 # {"$imagepolicy": "flux-system:telemetry"}
+          image: 192.168.93.10:30500/ondrej-group/k3s-gitops/telemetry:main-20261222094405-2080a1cc@sha256:da6de916b94926b09fc8387b9cc778946add93dd465b74d34a5b5446fd2fcdb3 # {"$imagepolicy": "flux-system:telemetry"}
           imagePullPolicy: IfNotPresent
           command: ["python", "-m", "telemetry.ingester"]
           ports:
@@ -144,7 +144,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: worker
-          image: 192.168.93.10:30500/ondrej-group/k3s-gitops/telemetry:main-20261222093411-fc9da8ad@sha256:b5becb056a68f4c6247b91e0c8395cbfe18e43bbdc54e57cfc08fe0c5e4a0c38 # {"$imagepolicy": "flux-system:telemetry"}
+          image: 192.168.93.10:30500/ondrej-group/k3s-gitops/telemetry:main-20261222094405-2080a1cc@sha256:da6de916b94926b09fc8387b9cc778946add93dd465b74d34a5b5446fd2fcdb3 # {"$imagepolicy": "flux-system:telemetry"}
           imagePullPolicy: IfNotPresent
           command: ["python", "-m", "telemetry.worker"]
           env:
@@ -221,7 +221,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: simulator
-          image: 192.168.93.10:30500/ondrej-group/k3s-gitops/telemetry:main-20261222093411-fc9da8ad@sha256:b5becb056a68f4c6247b91e0c8395cbfe18e43bbdc54e57cfc08fe0c5e4a0c38 # {"$imagepolicy": "flux-system:telemetry"}
+          image: 192.168.93.10:30500/ondrej-group/k3s-gitops/telemetry:main-20261222094405-2080a1cc@sha256:da6de916b94926b09fc8387b9cc778946add93dd465b74d34a5b5446fd2fcdb3 # {"$imagepolicy": "flux-system:telemetry"}
           imagePullPolicy: IfNotPresent
           command: ["python", "-m", "telemetry.simulator", "live", "--interval", "10"]
           env:
@@ -274,7 +274,7 @@ spec:
               type: RuntimeDefault
           containers:
             - name: backfill
-              image: 192.168.93.10:30500/ondrej-group/k3s-gitops/telemetry:main-20261222093411-fc9da8ad@sha256:b5becb056a68f4c6247b91e0c8395cbfe18e43bbdc54e57cfc08fe0c5e4a0c38 # {"$imagepolicy": "flux-system:telemetry"}
+              image: 192.168.93.10:30500/ondrej-group/k3s-gitops/telemetry:main-20261222094405-2080a1cc@sha256:da6de916b94926b09fc8387b9cc778946add93dd465b74d34a5b5446fd2fcdb3 # {"$imagepolicy": "flux-system:telemetry"}
               imagePullPolicy: IfNotPresent
               command: ["python", "-m", "telemetry.simulator", "backfill", "--days", "30"]
               env:
