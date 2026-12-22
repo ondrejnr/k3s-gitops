@@ -31,18 +31,19 @@ The archives contain secrets: keep them as private as `secrets\`. There is no
 off-site copy. To read old Gitea data, unpack an archive locally; there is no
 Gitea to restore into.
 
-## Abandoned mirrors
+## Mirrors
 
 The old Gitea Actions `mirror` workflow also pushed a copy to
 `gitlab.com/ondrej-group/k3s-gitops` (project id 87985976, private, owned by
-`ondrejgulkas`). Nothing updates that repository automatically any more. On
-2026-12-20 `main` there was fast-forwarded by hand and its 50 stale branches
-were deleted, so it stopped at the old Gitea-era history (`9b37ac27`).
+`ondrejgulkas`). Since 2026-12-22 that project is kept current: the internal
+GitLab CI job `mirror:gitlabcom` (`scripts/ci/mirror_gitlabcom.sh`) force-pushes
+the self-hosted `main` and tags to gitlab.com after every push (and on the
+5-minute schedule) using the write-enabled project deploy key `lab-ci-mirror`.
+The private half of that key is the protected CI variable
+`GITLABCOM_MIRROR_SSH_KEY_B64`; rotate both together.
 
-On 2026-12-22 the gitlab.com project was **archived** and its description now
-points to the active self-hosted GitLab
-(`https://192.168.93.10/gitlab/ondrej-group/k3s-gitops`), which is the single
-source of truth. Do not confuse `gitlab.com/ondrej-group/k3s-gitops` with the
-lab GitLab: the lab one is self-hosted on `cloud-worker` at
-`https://192.168.93.10/gitlab/ondrej-group/k3s-gitops`. The gitlab.com
-archived project can be deleted in its UI when no longer needed.
+The self-hosted GitLab at
+`https://192.168.93.10/gitlab/ondrej-group/k3s-gitops` is the single source of
+truth (CI runner, Flux, Stategraph Orchestration). `gitlab.com/ondrej-group/k3s-gitops`
+and `github.com/ondrejnr/k3s-gitops` are synced read-only copies for viewing
+and evidence; do not push to either mirror by hand.

@@ -1,6 +1,6 @@
 # GitOps Delivery
 
-Commits to `main` reach the cluster without hand-edited image pins, and private GitLab shows whether each sync worked. Merge requests labelled `preview` get a temporary copy of the demo app. The self-managed GitLab on `cloud-worker` (restored 2026-12-22) is the single source of truth; GitHub `github.com/ondrejnr/k3s-gitops` is an outbound mirror only (`mirror:github`), kept for evidence. Gitea and the GitHub-polling `lab-ci` service are retired. Every Secret in the repository is SOPS-encrypted; see [secrets-sops.md](secrets-sops.md).
+Commits to `main` reach the cluster without hand-edited image pins, and private GitLab shows whether each sync worked. Merge requests labelled `preview` get a temporary copy of the demo app. The self-managed GitLab on `cloud-worker` (restored 2026-12-22) is the single source of truth; GitHub `github.com/ondrejnr/k3s-gitops` (`mirror:github`) and `gitlab.com/ondrej-group/k3s-gitops` (`mirror:gitlabcom`) are outbound mirrors only, kept for evidence and viewing. Gitea and the GitHub-polling `lab-ci` service are retired. Every Secret in the repository is SOPS-encrypted; see [secrets-sops.md](secrets-sops.md).
 
 ```text
 commit on main --> GitLab CI builds image --> registry tag main-<UTC timestamp>-<short SHA>
@@ -28,6 +28,7 @@ commit on main --> GitLab CI builds image --> registry tag main-<UTC timestamp>-
 | ImageRepository, ImagePolicy, ImageUpdateAutomation | `clusters/k3s-lab/image-automation.yaml` | Pick the newest `main-*` tag per app and push `flux/image-updates` |
 | CI job `image-updates` | `.gitlab-ci.yml`, `scripts/ci/gitlab_image_updates.py` | Opens/reuses the MR using `LAB_AUTOMATION_TOKEN` and squash-merges once the `merge_request_event` pipeline succeeds |
 | CI job `mirror:github` | `.gitlab-ci.yml`, `scripts/ci/mirror_github.sh` | One-way force mirror from GitLab `main` and tags to GitHub using `GH_MIRROR_TOKEN` (push + 5-minute schedule) |
+| CI job `mirror:gitlabcom` | `.gitlab-ci.yml`, `scripts/ci/mirror_gitlabcom.sh` | One-way force mirror from self-hosted GitLab `main` and tags to `gitlab.com/ondrej-group/k3s-gitops` using the write-enabled deploy key `lab-ci-mirror` (`GITLABCOM_MIRROR_SSH_KEY_B64`) (push + 5-minute schedule) |
 | Flux Operator 0.64.0 | `clusters/k3s-lab/flux-operator/` | ResourceSet APIs and the Flux Web UI at `https://192.168.93.10/` |
 | Preview ResourceSet | `clusters/k3s-lab/previews/` | One GitRepository + Kustomization per labelled MR, with an MR note and a commit status |
 | Preview manifests | `deploy/preview/demo/` | Deployment, Service, and Ingress with `${MR_ID}` and `${COMMIT_SHA}` |
