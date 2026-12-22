@@ -1,10 +1,10 @@
 # Gitea (retired)
 
 Gitea was the lab's Git server, CI system and container registry until it was
-retired in December 2026. A private self-managed GitLab replaced it for a
-short time and was itself retired on 2026-12-20; since then
-`github.com/ondrejnr/k3s-gitops` is the single source of truth. The delivery
-architecture is described in [gitops-delivery.md](gitops-delivery.md).
+retired in December 2026. A private self-managed GitLab replaced it, was
+retired on 2026-12-20 and restored on 2026-12-22 as the single source of
+truth; `github.com/ondrejnr/k3s-gitops` is an outbound mirror only. The
+delivery architecture is described in [gitops-delivery.md](gitops-delivery.md).
 
 ## What was removed
 

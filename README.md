@@ -2,9 +2,9 @@
 
 GitOps configuration for a K3s lab with a VMware control plane and a [private cloud worker link](docs/k3s-network-recovery.md). Flux CD applies everything under `clusters/k3s-lab` from this repository.
 
-- Source of truth: GitHub `github.com/ondrejnr/k3s-gitops` (public since 2026-12-21; every Secret is SOPS-encrypted). Flux reads `main` with the SOPS-managed `flux-system-github` Secret; pushes go directly to `main` over SSH (`~/.ssh/id_ed25519_github`) or the stored GitHub token.
-- CI: GitHub Actions is blocked by a billing lock on the GitHub account: private-repo runs ended in `startup_failure`, and after the repository became public the jobs are created but not started with the annotation "The job was not started because your account is locked due to a billing issue." Public visibility does not lift the lock. The workflows in `.github/workflows` are disabled manually; the active pipeline is **lab-ci** (`lab-ci/lab_ci.py`, systemd service on `cloud-worker`). It polls GitHub every 45 s, posts `lab-ci/manifests`, `lab-ci/terraform`, `lab-ci/test-telemetry` and `lab-ci/images` commit statuses, builds `demo` and `telemetry` with podman when `app/**` changes and pushes `<SHA>` plus `main-<UTC timestamp>-<short SHA>` tags to the in-cluster registry `192.168.93.10:30500/ondrej-group/k3s-gitops/<image>`. Flux image automation commits pin updates directly to `main`. See [docs/gitops-delivery.md](docs/gitops-delivery.md).
-- GitLab (self-managed) and Gitea are retired; Gitea backups remain in `C:\Users\ondre\Documents\K3sLab\backups\`.
+- Source of truth: the self-managed GitLab on `cloud-worker` at `https://192.168.93.10/gitlab/ondrej-group/k3s-gitops` (restored 2026-12-22; every Secret is SOPS-encrypted). Flux reads `main` with the SOPS-managed `flux-system-gitlab` Secret and receives GitLab push webhooks. GitHub `github.com/ondrejnr/k3s-gitops` (public) is an outbound read-only mirror (`mirror:github` CI job) kept for evidence; GitHub Actions stays blocked by the account billing lock.
+- CI: GitLab CI (`.gitlab-ci.yml`) on the project runner tagged `lab-validation`: manifest/Terraform/telemetry checks, Kaniko builds of `demo` and `telemetry` into the in-cluster registry `192.168.93.10:30500/ondrej-group/k3s-gitops/<image>`, an `image-updates` MR auto-merge for Flux image pins, Stategraph Orchestration (`terrateam_job`) on merge requests, and the one-way GitHub mirror. The GitHub-polling `lab-ci` service on `cloud-worker` is stopped and disabled. See [docs/gitops-delivery.md](docs/gitops-delivery.md).
+- Gitea is retired; its backups remain in `C:\Users\ondre\Documents\K3sLab\backups\`.
 
 ## Services
 
@@ -30,13 +30,13 @@ GitOps configuration for a K3s lab with a VMware control plane and a [private cl
 | `ansible/` | Playbooks run by Semaphore |
 | `scripts/` | Node builds, Flux bootstrap, CI helpers, VMware ephemeral test |
 | `infra/terraform/` | Archived Terraform definitions |
-| `lab-ci/` | Active GitHub-polling CI runner (checks, podman builds to the in-cluster registry, commit statuses) |
-| `.github/workflows/` | Dormant GitHub Actions pipelines (validation, GHCR builds, image-update auto-merge) |
+| `lab-ci/` | Retired GitHub-polling CI runner (stopped and disabled on `cloud-worker` 2026-12-22) |
+| `.github/workflows/` | Dormant GitHub Actions pipelines (validation, GHCR builds, image-update auto-merge); GitHub is a mirror only |
 
 ## Documentation
 
 - [docs/gitea.md](docs/gitea.md): retired Gitea - final backup location, archive contents, abandoned mirrors
-- [docs/gitops-delivery.md](docs/gitops-delivery.md): image automation, commit statuses, PR previews
+- [docs/gitops-delivery.md](docs/gitops-delivery.md): GitLab CI, image automation, commit statuses, MR previews, GitHub mirror
 - [docs/runbooks.md](docs/runbooks.md): checks and fixes for each component
 - [docs/secrets-sops.md](docs/secrets-sops.md): encrypted Secrets and off-Git files
 - [docs/authentik-sso.md](docs/authentik-sso.md): single sign-on
