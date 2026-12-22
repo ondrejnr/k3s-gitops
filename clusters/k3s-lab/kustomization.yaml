@@ -31,6 +31,7 @@ generatorOptions:
   disableNameSuffixHash: true
 resources:
   - flux-system
+  - lab-gitlab.yaml
   - secrets.yaml
   - coredns.yaml
   - event-pruner.yaml
