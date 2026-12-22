@@ -1,4 +1,6 @@
 param(
+    [ValidateSet('GitLab', 'GitHubMirror')]
+    [string]$Source = 'GitLab',
     [string]$ControlPlane = '192.168.93.10',
     [string]$LabRoot = "$env:USERPROFILE\Documents\K3sLab",
     [string]$KnownHosts = "$env:USERPROFILE\Documents\K3sLab\el10\known_hosts",
@@ -8,22 +10,24 @@ param(
 )
 
 # Installs Flux on the lab cluster and points it at clusters/k3s-lab.
-# The GitOps source of truth is github.com/ondrejnr/k3s-gitops; the bootstrap
-# needs a GitHub token with repository read access in GITHUB_TOKEN or GH_TOKEN.
-# Flux then decrypts clusters/k3s-lab/secrets/github.sops.yaml with the age key.
+# -Source GitLab: bootstraps directly from the private GitLab instance using
+#   the existing flux-system/flux-system-gitlab Secret.
+# -Source GitHubMirror (disaster recovery): starts from the outbound GitHub
+#   mirror with the flux-k3s-lab SSH deploy key until internal GitLab is back.
 $ErrorActionPreference = 'Stop'
 $ssh = "$env:WINDIR\System32\OpenSSH\ssh.exe"
 $repoRoot = Split-Path -Parent $PSScriptRoot
 $fluxDirectory = Join-Path $repoRoot 'clusters\k3s-lab\flux-system'
+$deployKey = Join-Path $SecretsRoot 'flux-deploy-key'
 $ageKey = Join-Path $SecretsRoot 'age.agekey'
-$githubToken = if (-not [string]::IsNullOrWhiteSpace($env:GITHUB_TOKEN)) { $env:GITHUB_TOKEN } else { $env:GH_TOKEN }
-if ([string]::IsNullOrWhiteSpace($githubToken)) {
-    throw 'Set GITHUB_TOKEN (or GH_TOKEN) to a GitHub token with read access to ondrejnr/k3s-gitops.'
-}
+$mirrorUrl = 'ssh://git@github.com/ondrejnr/k3s-gitops.git'
 $required = @(
     $ssh, (Join-Path $LabRoot 'k3s-admin'), $KnownHosts, $ageKey,
     (Join-Path $fluxDirectory 'gotk-components.yaml'), (Join-Path $fluxDirectory 'gotk-sync.yaml')
 )
+if ($Source -eq 'GitHubMirror') {
+    $required += @((Join-Path $deployKey 'identity'), (Join-Path $deployKey 'identity.pub'), (Join-Path $deployKey 'known_hosts'))
+}
 foreach ($path in $required) {
     if (-not (Test-Path -LiteralPath $path)) {
         throw "Required file was not found: $path"
@@ -63,10 +67,6 @@ function ConvertTo-Base64File([string]$Path) {
     [Convert]::ToBase64String([IO.File]::ReadAllBytes($Path))
 }
 
-function ConvertTo-Base64Text([string]$Text) {
-    [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($Text))
-}
-
 $timeout = "$($TimeoutMinutes * 60)s"
 Write-Host 'Waiting for the K3s API and the Traefik CRDs'
 Invoke-Remote -Step 'K3s readiness' -Command "set -e; for i in `$(seq 1 120); do sudo /usr/local/bin/k3s kubectl get crd middlewares.traefik.io tlsstores.traefik.io >/dev/null 2>&1 && break; sleep 5; done; sudo /usr/local/bin/k3s kubectl wait --for=condition=Established crd/middlewares.traefik.io crd/tlsstores.traefik.io --timeout=$timeout; sudo /usr/local/bin/k3s kubectl wait --for=condition=Ready node --all --timeout=$timeout" | Out-Null
@@ -76,19 +76,28 @@ $components = [IO.File]::ReadAllText((Join-Path $fluxDirectory 'gotk-components.
 Invoke-Remote -Step 'Flux components' -Command 'sudo /usr/local/bin/k3s kubectl apply --server-side --force-conflicts --field-manager=flux-bootstrap -f - >/dev/null' -InputText $components | Out-Null
 Invoke-Remote -Step 'Flux rollout' -Command "sudo /usr/local/bin/k3s kubectl -n flux-system rollout status deployment/source-controller --timeout=$timeout && sudo /usr/local/bin/k3s kubectl -n flux-system rollout status deployment/kustomize-controller --timeout=$timeout" | Out-Null
 
-Write-Host 'Creating the GitHub credentials and SOPS age key Secrets'
-$secrets = @"
+$deployKeySecret = ''
+if ($Source -eq 'GitHubMirror') {
+    $deployKeySecret = @"
 apiVersion: v1
 kind: Secret
 metadata:
-  name: flux-system-github
+  name: flux-system
   namespace: flux-system
 type: Opaque
 data:
-  username: $(ConvertTo-Base64Text 'ondrejnr')
-  password: $(ConvertTo-Base64Text $githubToken)
-  token: $(ConvertTo-Base64Text $githubToken)
+  identity: $(ConvertTo-Base64File (Join-Path $deployKey 'identity'))
+  identity.pub: $(ConvertTo-Base64File (Join-Path $deployKey 'identity.pub'))
+  known_hosts: $(ConvertTo-Base64File (Join-Path $deployKey 'known_hosts'))
 ---
+"@
+}
+else {
+    Invoke-Remote -Step 'GitLab credentials' -Command 'sudo /usr/local/bin/k3s kubectl -n flux-system get secret flux-system-gitlab -o name' | Out-Null
+}
+
+Write-Host 'Creating the SOPS age key Secret'
+$secrets = $deployKeySecret + @"
 apiVersion: v1
 kind: Secret
 metadata:
@@ -100,12 +109,20 @@ data:
 "@
 Invoke-Remote -Step 'Flux secrets' -Command 'sudo /usr/local/bin/k3s kubectl apply --server-side --field-manager=lab-bootstrap -f - >/dev/null' -InputText ($secrets -replace "`r", '') | Out-Null
 $secrets = $null
-$githubToken = $null
+$deployKeySecret = $null
 
-Write-Host 'Applying the GitOps sync configuration (source: GitHub)'
+Write-Host "Applying the GitOps sync configuration (source: $Source)"
 $sync = [IO.File]::ReadAllText((Join-Path $fluxDirectory 'gotk-sync.yaml')) -replace "`r", ''
+$waitFor = 'gitrepository/flux-system kustomization/flux-system'
+if ($Source -eq 'GitHubMirror') {
+    if ($sync -notmatch '(?m)^\s+name: flux-system-gitlab$' -or $sync -notmatch '(?m)^\s+url: ') {
+        throw 'gotk-sync.yaml no longer has the expected secretRef and url fields.'
+    }
+    $sync = $sync -replace '(?m)^(\s+name: )flux-system-gitlab$', '${1}flux-system' -replace '(?m)^(\s+url: ).+$', "`${1}$mirrorUrl"
+    $waitFor = 'kustomization/flux-system'
+}
 Invoke-Remote -Step 'Flux sync' -Command 'sudo /usr/local/bin/k3s kubectl apply --server-side --field-manager=flux-bootstrap -f - >/dev/null' -InputText $sync | Out-Null
-Invoke-Remote -Step 'Flux sync readiness' -Command "sudo /usr/local/bin/k3s kubectl -n flux-system wait --for=condition=Ready gitrepository/flux-system kustomization/flux-system --timeout=$timeout" | Out-Null
+Invoke-Remote -Step 'Flux sync readiness' -Command "sudo /usr/local/bin/k3s kubectl -n flux-system wait --for=condition=Ready $waitFor --timeout=$timeout" | Out-Null
 
 Write-Host 'Flux is reconciling clusters/k3s-lab. Current Kustomizations:'
 Invoke-Remote -Step 'Flux status' -Command 'sudo /usr/local/bin/k3s kubectl -n flux-system get kustomizations'

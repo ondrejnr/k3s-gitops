@@ -10,8 +10,8 @@ spec:
   ref:
     branch: main
   secretRef:
-    name: flux-system-github
-  url: https://github.com/ondrejnr/k3s-gitops.git
+    name: flux-system-gitlab
+  url: https://192.168.93.10/gitlab/ondrej-group/k3s-gitops.git
 ---
 apiVersion: kustomize.toolkit.fluxcd.io/v1
 kind: Kustomization
