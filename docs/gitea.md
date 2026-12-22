@@ -34,9 +34,15 @@ Gitea to restore into.
 ## Abandoned mirrors
 
 The old Gitea Actions `mirror` workflow also pushed a copy to
-`gitlab.com/ondrej-group/k3s-gitops`. Nothing updates that repository
-automatically any more. On 2026-12-20 `main` there was fast-forwarded by hand
-to the current self-hosted `main` and its 50 stale branches were deleted (the
-SSH key has write access), so it shows the current history; treat it as a
-read-only snapshot and delete the project in the gitlab.com UI (or with an API
-token) when no longer needed.
+`gitlab.com/ondrej-group/k3s-gitops` (project id 87985976, private, owned by
+`ondrejgulkas`). Nothing updates that repository automatically any more. On
+2026-12-20 `main` there was fast-forwarded by hand and its 50 stale branches
+were deleted, so it stopped at the old Gitea-era history (`9b37ac27`).
+
+On 2026-12-22 the gitlab.com project was **archived** and its description now
+points to the active self-hosted GitLab
+(`https://192.168.93.10/gitlab/ondrej-group/k3s-gitops`), which is the single
+source of truth. Do not confuse `gitlab.com/ondrej-group/k3s-gitops` with the
+lab GitLab: the lab one is self-hosted on `cloud-worker` at
+`https://192.168.93.10/gitlab/ondrej-group/k3s-gitops`. The gitlab.com
+archived project can be deleted in its UI when no longer needed.
