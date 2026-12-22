@@ -90,9 +90,26 @@ image-updates:
   timeout: 15 minutes
   before_script: []
   rules:
-    - if: '$CI_COMMIT_BRANCH == "flux/image-updates" && $CI_PIPELINE_SOURCE == "push"'
+    # API-driven MR auto-merge runs on the self-hosted GitLab only (it has the
+    # LAB_AUTOMATION_TOKEN project token). GitLab.com uses merge:image-updates.
+    - if: '$CI_COMMIT_BRANCH == "flux/image-updates" && $CI_PIPELINE_SOURCE == "push" && $LAB_AUTOMATION_TOKEN'
   script:
     - python3 scripts/ci/gitlab_image_updates.py
+
+# GitLab.com auto-merge for Flux image pins: the flux/image-updates pipeline
+# validates the rewritten pins first (manifests job), then this job merges the
+# branch into main with the write-enabled project deploy key and removes it.
+merge:image-updates:
+  stage: publish
+  timeout: 15 minutes
+  resource_group: gitlabcom-image-updates
+  before_script:
+    - apt-get update
+    - apt-get install -y --no-install-recommends ca-certificates git openssh-client
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "flux/image-updates" && $CI_PIPELINE_SOURCE == "push" && $GITLABCOM_DEPLOY_SSH_KEY_B64'
+  script:
+    - bash scripts/ci/gitlabcom_merge_image_updates.sh
 
 manifests:
   stage: validate
@@ -101,6 +118,7 @@ manifests:
     - if: '$CI_PIPELINE_SOURCE == "api"'
       when: never
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+    - if: '$CI_COMMIT_BRANCH == "flux/image-updates"'
     - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
     - if: '$CI_PIPELINE_SOURCE == "web" && $CI_COMMIT_BRANCH'
   script:
@@ -248,9 +266,11 @@ mirror:gitlabcom:
     - apt-get update
     - apt-get install -y --no-install-recommends ca-certificates git openssh-client
   rules:
-    - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH && $CI_PIPELINE_SOURCE == "push"'
-    - if: '$CI_PIPELINE_SOURCE == "schedule" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
-    - if: '$CI_PIPELINE_SOURCE == "web" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+    # Only the self-hosted GitLab has this protected mirror variable; the
+    # gitlab.com pipeline skips the job because it is the mirror target.
+    - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH && $CI_PIPELINE_SOURCE == "push" && $GITLABCOM_MIRROR_SSH_KEY_B64'
+    - if: '$CI_PIPELINE_SOURCE == "schedule" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH && $GITLABCOM_MIRROR_SSH_KEY_B64'
+    - if: '$CI_PIPELINE_SOURCE == "web" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH && $GITLABCOM_MIRROR_SSH_KEY_B64'
   script:
     - bash scripts/ci/mirror_gitlabcom.sh
 
