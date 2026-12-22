@@ -57,12 +57,13 @@ You need this once per CentOS image. The scripts need Python with `pycdlib` (`pi
    powershell -ExecutionPolicy Bypass -File scripts\New-LabNode.ps1 -Name k3s-w2 -Role agent -IpAddress 192.168.93.12 -MacAddress 00:50:56:23:93:12 -MemoryMB 1280
    ```
 
-3. Install Flux. Export a GitHub token with read access to `ondrejnr/k3s-gitops` (`GITHUB_TOKEN` or `GH_TOKEN`); the script waits for K3s and Traefik, applies `clusters/k3s-lab/flux-system`, creates the `flux-system-github` and `sops-age` Secrets, and waits until Flux syncs `main` from GitHub:
+3. Install Flux. The script (`-Source GitLab`, the default) waits for K3s and Traefik, applies `clusters/k3s-lab/flux-system`, reuses the existing `flux-system/flux-system-gitlab` Secret (restore it from `clusters/k3s-lab/secrets/gitlab.sops.yaml` if this is a truly fresh cluster) and the `sops-age` Secret, and waits until Flux syncs `main` from the self-managed GitLab:
 
    ```powershell
-   $env:GITHUB_TOKEN = '<token>'
    powershell -ExecutionPolicy Bypass -File scripts\Initialize-LabFlux.ps1
    ```
+
+   Disaster recovery without internal GitLab: `-Source GitHubMirror` bootstraps from the outbound GitHub mirror with the `flux-deploy-key` SSH key in `secrets\flux-deploy-key\`.
 
    The cluster pulls its images from the in-cluster registry (`192.168.93.10:30500`, `lab-registry`), so pods stay in `ImagePullBackOff` until that registry has the images (build and push them as described in [gitops-delivery.md](gitops-delivery.md)).
 

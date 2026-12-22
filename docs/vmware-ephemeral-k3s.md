@@ -1,6 +1,6 @@
 # Ephemeral VMware K3s Smoke Test
 
-This workflow creates one isolated Ubuntu VM from the clean cloud image, installs a pinned K3s release, checks that its node is Ready and the API `/readyz` endpoint responds, installs Flux, reconciles the isolated `clusters/ephemeral` overlay from GitHub, checks the Nginx endpoint, then stops the VM and deletes its temporary files. It does not modify the long-running lab VM (`k3s-cp`) or the production GitOps cluster.
+This workflow creates one isolated Ubuntu VM from the clean cloud image, installs a pinned K3s release, checks that its node is Ready and the API `/readyz` endpoint responds, installs Flux, reconciles the isolated `clusters/ephemeral` overlay from GitLab, checks the Nginx endpoint, then stops the VM and deletes its temporary files. It does not modify the long-running lab VM (`k3s-cp`) or the production GitOps cluster.
 
 ## Prerequisites
 
@@ -21,9 +21,9 @@ Every run except `-CleanupOnly` also writes its log to `%LOCALAPPDATA%\k3s-ephem
 
 ## Host workflow
 
-The `vmware:smoke` and `vmware:semaphore` jobs previously lived in `.gitlab-ci.yml` and ran on the GitLab Runner (`vmware-workstation-host`) on the Windows host. GitLab was retired on 2026-12-20, so the jobs are not wired to CI any more: run `scripts\Invoke-EphemeralK3s.ps1` manually from the host (or register a GitHub Actions self-hosted runner labelled `vmware-workstation` and re-add a workflow). A manual `-TestFlux` run needs a GitHub token with read access to `ondrejnr/k3s-gitops` in `GITHUB_TOKEN` or `GH_TOKEN`.
+The `vmware:smoke` and `vmware:semaphore` jobs in `.gitlab-ci.yml` run on the protected runner tagged `vmware-workstation` on the Windows host; they are manual jobs on `main` only. The runner registers against the restored self-managed GitLab (`lab-gitlab-ci` VM container side is the CI runner; the host runner is separate).
 
-In `-TestFlux` mode, the script passes the token as username `ondrejnr` to authenticate Flux to this repository over HTTPS (`https://github.com/ondrejnr/k3s-gitops.git`). The token is streamed over SSH stdin into the Secret `ephemeral-git-auth` inside the disposable cluster; it is not placed in process arguments, files, artifacts, or logs. The cluster and Secret are deleted when the run exits.
+In `-TestFlux` mode, the script passes a GitLab token (`CI_JOB_TOKEN` from the pipeline or `GITLAB_TOKEN` locally, username `gitlab-ci-token`/`oauth2`) to authenticate Flux to this repository over HTTPS (`https://192.168.93.10/gitlab/ondrej-group/k3s-gitops.git`). The token is streamed over SSH stdin into the Secret `ephemeral-git-auth` inside the disposable cluster; it is not placed in process arguments, files, artifacts, or logs. The cluster and Secret are deleted when the run exits.
 
 The run sets `-JobTimeoutMinutes 50`. All waits and remote commands stop 5 minutes before that limit, so the script still has time to print diagnostics and remove the VM; `-CleanupOnly` removes the VM after a failed or cancelled run.
 
@@ -31,7 +31,7 @@ The smoke run applies only the dedicated Nginx smoke overlay. It does not instal
 
 ## Semaphore Stack Test
 
-Run the script with `-TestFlux -TestSemaphore` (with `GITHUB_TOKEN` exported in the environment). After the Nginx smoke test passes, Flux reconciles a safe subset of the real GitOps configuration from `main`:
+Run the script with `-TestFlux -TestSemaphore` (with `GITLAB_TOKEN` exported in the environment). After the Nginx smoke test passes, Flux reconciles a safe subset of the real GitOps configuration from `main`:
 
 - `ephemeral-cnpg-operator` applies the production CloudNativePG operator manifests from `clusters/k3s-lab/cnpg-operator`.
 - `ephemeral-postgres-lab` applies `clusters/ephemeral/postgres-lab`, which reuses the production PostgreSQL manifests with one instance instead of three. Flux waits for the CNPG `Cluster` to be Ready and for the `semaphore` role and database to be applied.
@@ -45,7 +45,7 @@ The Semaphore test uses 2 vCPUs and 2048 MB RAM by default, so the host needs at
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\Invoke-EphemeralK3s.ps1 -RunId local-semaphore -TestFlux -TestSemaphore
 ```
 
-`-TestFlux` needs `GITHUB_TOKEN` or `GH_TOKEN` with repository read access for local runs; remove the variable afterwards.
+`-TestFlux` needs `GITLAB_TOKEN` with repository read access for local runs; remove the variable afterwards.
 
 ## Host Memory Budget
 
