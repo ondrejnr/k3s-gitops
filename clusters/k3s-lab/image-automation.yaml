@@ -1,10 +1,13 @@
-# Image automation: the image build publishes main-<UTC timestamp>-<short SHA>
-# tags into the in-cluster lab registry (192.168.93.10:30500), Flux picks the
-# newest one per app and pushes the updated {"$imagepolicy": ...} markers to
-# main directly (GitHub Actions is unusable on this account, so there is no
-# PR/checks step to wait for; lab-ci validates the resulting commit). The
-# ImagePolicies must share the automation's namespace; ImageRepositories trust
-# the lab CA for the registry TLS.
+# Image automation: GitLab CI publishes main-<UTC timestamp>-<short SHA>
+# tags, Flux picks the newest one per app and pushes the updated
+# {"$imagepolicy": ...} markers to the unprotected flux/image-updates branch.
+# The GitLab image-updates job opens an MR and merges it only after the real
+# merge request pipeline passes; Flux then deploys the digest-pinned image.
+# Keep flux/image-updates unprotected so GitLab deletes it after the squash
+# merge and Flux recreates it from main instead of a stale merge base.
+#
+# ImageRepositories use the anonymous in-cluster lab registry and the lab CA;
+# ImagePolicies must share the automation's namespace.
 apiVersion: image.toolkit.fluxcd.io/v1
 kind: ImageRepository
 metadata:
@@ -101,7 +104,7 @@ spec:
         - {{ $change.OldValue }} -> {{ $change.NewValue }}
         {{ end -}}
     push:
-      branch: main
+      branch: flux/image-updates
   update:
     path: ./clusters/k3s-lab
     strategy: Setters

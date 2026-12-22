@@ -27,10 +27,15 @@ secretGenerator:
     namespace: telemetry
     files:
       - ca.crt=authentik-ca.crt
+  - name: lab-ca
+    namespace: preview
+    files:
+      - ca.crt=authentik-ca.crt
 generatorOptions:
   disableNameSuffixHash: true
 resources:
   - flux-system
+  - gitlab-webhook.yaml
   - lab-gitlab.yaml
   - secrets.yaml
   - coredns.yaml
@@ -49,6 +54,7 @@ resources:
   - authentik-namespace.yaml
   - authentik.yaml
   - flux-notifications.yaml
+  - flux-receiver.yaml
   - image-automation.yaml
   - flux-operator.yaml
   - preview-namespace.yaml
