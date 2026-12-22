@@ -237,6 +237,23 @@ mirror:github:
   script:
     - bash scripts/ci/mirror_github.sh
 
+# Synchronises the gitlab.com project (ondrej-group/k3s-gitops) with this
+# self-hosted GitLab. Uses a write-enabled project deploy key from
+# GITLABCOM_MIRROR_SSH_KEY_B64 (protected CI variable).
+mirror:gitlabcom:
+  stage: publish
+  timeout: 15 minutes
+  resource_group: gitlabcom-mirror
+  before_script:
+    - apt-get update
+    - apt-get install -y --no-install-recommends ca-certificates git openssh-client
+  rules:
+    - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH && $CI_PIPELINE_SOURCE == "push"'
+    - if: '$CI_PIPELINE_SOURCE == "schedule" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+    - if: '$CI_PIPELINE_SOURCE == "web" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+  script:
+    - bash scripts/ci/mirror_gitlabcom.sh
+
 # Ephemeral K3s VM tests on the Windows host with VMware Workstation
 # (docs/vmware-ephemeral-k3s.md). Protected manual jobs only so routine
 # main pipelines never block and untrusted branches cannot run host VMs.
