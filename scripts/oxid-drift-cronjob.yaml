@@ -46,7 +46,6 @@ spec:
                   readOnly: true
                 - name: host-lab
                   mountPath: /root/oxid-lab
-                  readOnly: true
           volumes:
             - name: scripts
               configMap:

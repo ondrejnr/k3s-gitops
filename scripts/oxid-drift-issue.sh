@@ -14,9 +14,13 @@ LAB_ROOT="${LAB_ROOT:-/root/oxid-lab}"
 
 DRIFT_FOUND=0
 
-for WS in "$LAB_ROOT"/*/; do
-  [ -d "$WS" ] || continue
-  WS_NAME=$(basename "$WS")
+# Najdi vsechny pracovni adresare obsahujici .tf soubory (rekurzivne;
+# busybox find bez -printf, pouziji dirname).
+WORKSPACES=$(cd "$LAB_ROOT" && find . -name '*.tf' 2>/dev/null | xargs -r -n1 dirname | sort -u | sed 's|^\./|'"$LAB_ROOT"'/|; s|^\.$|'"$LAB_ROOT"'|')
+
+for WS in $WORKSPACES; do
+  [ -d "$WS/.oxid" ] || continue
+  WS_NAME=${WS#"$LAB_ROOT"/}
   cd "$WS" || continue
 
   if ! oxid drift > /dev/null 2>&1; then
@@ -24,6 +28,15 @@ for WS in "$LAB_ROOT"/*/; do
     DRIFT_OUTPUT=$(oxid drift 2>&1 || true)
 
     ISSUE_TITLE="[Drift] $WS_NAME - mimo-Terraform zmena detekovana"
+
+    # Deduplikace: přeskoč, pokud už existuje otevřené issue s stejným titulkem
+    EXISTING=$(curl -s "https://$API_BASE/repos/$REPO/issues?state=open&per_page=100" \
+      -H "Authorization: token $TOKEN" \
+      -H "Accept: application/vnd.github+json" | jq -r --arg t "$ISSUE_TITLE" '.[] | select(.title == $t) | .number' | head -1)
+    if [ -n "$EXISTING" ]; then
+      echo "Issue uz existuje (#$EXISTING) pre $WS_NAME - preskacujem"
+      continue
+    fi
     ISSUE_BODY=$(printf '%s' "### Drift detekovany v pracovnom adresari
 
 **Adresar:** \`$WS_NAME\`
