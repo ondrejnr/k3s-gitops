@@ -2,8 +2,8 @@
 
 GitOps configuration for a K3s lab with a VMware control plane and a [private cloud worker link](docs/k3s-network-recovery.md). Flux CD applies everything under `clusters/k3s-lab` from this repository.
 
-- Source of truth: the self-managed GitLab on `cloud-worker` at `https://192.168.93.10/gitlab/ondrej-group/k3s-gitops` (restored 2026-12-22; every Secret is SOPS-encrypted). Flux reads `main` with the SOPS-managed `flux-system-gitlab` Secret and receives GitLab push webhooks. GitHub `github.com/ondrejnr/k3s-gitops` (public) and `gitlab.com/ondrej-group/k3s-gitops` (private) are synced read-only copies (`mirror:github` and `mirror:gitlabcom` CI jobs), kept for evidence and viewing; GitHub Actions stays blocked by the account billing lock.
-- CI: GitLab CI (`.gitlab-ci.yml`) on the project runner tagged `lab-validation`: manifest/Terraform/telemetry checks, Kaniko builds of `demo` and `telemetry` into the in-cluster registry `192.168.93.10:30500/ondrej-group/k3s-gitops/<image>`, an `image-updates` MR auto-merge for Flux image pins, Stategraph Orchestration (`terrateam_job`) on merge requests, and the one-way GitHub mirror. The GitHub-polling `lab-ci` service on `cloud-worker` is stopped and disabled. See [docs/gitops-delivery.md](docs/gitops-delivery.md).
+- Source of truth: `gitlab.com/ondrej-group/k3s-gitops` (private; migrated from the self-hosted GitLab on `cloud-worker` on 2026-12-22; every Secret is SOPS-encrypted). Flux reads `main` over SSH with the SOPS-managed `flux-system-gitlab` Secret (write-enabled deploy key `gitlabcom-flux-key`), polling every minute. GitHub `github.com/ondrejnr/k3s-gitops` (public) is the read-only evidence mirror (`mirror:github`). The old self-hosted GitLab at `https://192.168.93.10/gitlab/ondrej-group/k3s-gitops` is frozen and kept only for the API-token-dependent features until a gitlab.com PAT is created; GitHub Actions stays blocked by the account billing lock.
+- CI: GitLab CI (`.gitlab-ci.yml`) on gitlab.com uses the self-hosted project runner `lab-validation-gitlabcom` (tag `lab-validation`): manifest/Terraform/telemetry checks, Kaniko builds of `demo` and `telemetry` into the in-cluster registry `192.168.93.10:30500/ondrej-group/k3s-gitops/<image>` (via `LAB_REGISTRY_*` CI variables and the mounted lab CA), `merge:image-updates` which validates and merges the `flux/image-updates` branch into `main` with the write-enabled deploy key `gitlabcom-ci-key`, and the one-way GitHub mirror. The GitHub-polling `lab-ci` service on `cloud-worker` is stopped and disabled. See [docs/gitops-delivery.md](docs/gitops-delivery.md).
 - Gitea is retired; its backups remain in `C:\Users\ondre\Documents\K3sLab\backups\`.
 
 ## Services
@@ -36,7 +36,7 @@ GitOps configuration for a K3s lab with a VMware control plane and a [private cl
 ## Documentation
 
 - [docs/gitea.md](docs/gitea.md): retired Gitea - final backup location, archive contents, abandoned mirrors
-- [docs/gitops-delivery.md](docs/gitops-delivery.md): GitLab CI, image automation, commit statuses, MR previews, GitHub mirror
+- [docs/gitops-delivery.md](docs/gitops-delivery.md): gitlab.com CI, image automation, commit statuses, MR previews, GitHub mirror
 - [docs/runbooks.md](docs/runbooks.md): checks and fixes for each component
 - [docs/secrets-sops.md](docs/secrets-sops.md): encrypted Secrets and off-Git files
 - [docs/authentik-sso.md](docs/authentik-sso.md): single sign-on

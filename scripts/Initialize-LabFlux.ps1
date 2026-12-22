@@ -10,10 +10,12 @@ param(
 )
 
 # Installs Flux on the lab cluster and points it at clusters/k3s-lab.
-# -Source GitLab: bootstraps directly from the private GitLab instance using
-#   the existing flux-system/flux-system-gitlab Secret.
+# -Source GitLab: bootstraps directly from gitlab.com/ondrej-group/k3s-gitops
+#   using the existing flux-system/flux-system-gitlab Secret (SSH deploy key,
+#   SOPS-encrypted in clusters/k3s-lab/secrets/gitlab.sops.yaml; create it on a
+#   brand-new cluster before running this script).
 # -Source GitHubMirror (disaster recovery): starts from the outbound GitHub
-#   mirror with the flux-k3s-lab SSH deploy key until internal GitLab is back.
+#   mirror with the flux-k3s-lab SSH deploy key until gitlab.com is back.
 $ErrorActionPreference = 'Stop'
 $ssh = "$env:WINDIR\System32\OpenSSH\ssh.exe"
 $repoRoot = Split-Path -Parent $PSScriptRoot
