@@ -78,15 +78,23 @@ spec:
       orchestration:
         enabled: true
         telemetryLevel: disabled
+        gitlab:
+          existingSecret: stategraph-gitlab
+          existingSecretKeys:
+            appId: gitlab-app-id
+            appSecret: gitlab-app-secret
+            accessToken: gitlab-access-token
+          # Self-managed GitLab uses a relative external URL, without /api/v4.
+          apiBaseUrl: https://192.168.93.10/gitlab
+          webBaseUrl: https://192.168.93.10/gitlab
       # The server reaches Authentik only through the public edge
       # (https://164.5.250.37/auth/), whose certificate is signed by the
       # dedicated Stategraph Web CA; keep the system roots for everything else.
       extraEnv:
-        # GitHub webhooks and GitHub Actions runners verify TLS against public
-        # roots only, so the Orchestration API they call uses the sslip.io
-        # hostname with Caddy's Let's Encrypt certificate (see edge.yaml).
+        # The restored GitLab runner VM reaches the Orchestration callbacks
+        # through the internal Traefik ingress (gitlab-ingress.yaml).
         - name: TERRAT_API_BASE
-          value: https://164-5-250-37.sslip.io/api
+          value: https://192.168.93.10/api
         - name: SSL_CERT_FILE
           value: /etc/ssl/stategraph-ca/ca.crt
         - name: SSL_CERT_DIR
