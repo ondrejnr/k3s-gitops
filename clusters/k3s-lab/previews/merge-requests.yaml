@@ -1,6 +1,6 @@
-# Every open GitLab merge request labelled "preview" gets its own copy of the
+# Every open GitHub pull request labelled "preview" gets its own copy of the
 # demo app at http://192.168.93.10/preview/mr-<id>/, built from its head
-# commit. Closing or merging the MR removes the copy.
+# commit. Closing or merging the PR removes the copy.
 apiVersion: fluxcd.controlplane.io/v1
 kind: ResourceSetInputProvider
 metadata:
@@ -9,12 +9,10 @@ metadata:
   annotations:
     fluxcd.controlplane.io/reconcileEvery: "3m"
 spec:
-  type: GitLabMergeRequest
-  url: https://192.168.93.10/ondrej-group/k3s-gitops
+  type: GitHubPullRequest
+  url: https://github.com/ondrejnr/k3s-gitops
   secretRef:
-    name: gitlab-token
-  certSecretRef:
-    name: lab-ca
+    name: github-token
   filter:
     limit: 5
     labels:
@@ -39,15 +37,13 @@ spec:
         namespace: preview
       spec:
         interval: 1h0m0s
-        # Git smart-HTTP lives under the self-managed /gitlab base path.
-        url: https://192.168.93.10/gitlab/ondrej-group/k3s-gitops.git
+        url: https://github.com/ondrejnr/k3s-gitops.git
         ref:
           branch: << inputs.branch | quote >>
           commit: << inputs.sha >>
-        # The gitlab-token Secret also carries ca.crt; source-controller
-        # reads TLS trust from the GitRepository's auth Secret.
+        # github-token holds the GitHub username and token for the clone.
         secretRef:
-          name: gitlab-token
+          name: github-token
         sparseCheckout:
           - deploy/preview/demo
     - apiVersion: kustomize.toolkit.fluxcd.io/v1

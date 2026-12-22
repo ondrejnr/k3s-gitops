@@ -1,0 +1,38 @@
+# GitLab was retired on 2026-12-20 and its /gitlab Traefik route was removed.
+# The Stategraph console still shows historical GitLab Orchestration records
+# and its patched "View on GitLab" links point at the lab's legacy /gitlab
+# path. Send those links to the GitHub source of truth instead of letting the
+# Flux Web catch-all answer them with a 404.
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: legacy-gitlab-to-github
+  namespace: flux-system
+spec:
+  redirectRegex:
+    regex: ^https?://192\.168\.93\.10(?::\d+)?/gitlab(?:/.*)?$
+    replacement: https://github.com/ondrejnr/k3s-gitops
+    permanent: true
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: legacy-gitlab-redirect
+  namespace: flux-system
+  annotations:
+    traefik.ingress.kubernetes.io/router.entrypoints: web,websecure
+    traefik.ingress.kubernetes.io/router.middlewares: flux-system-legacy-gitlab-to-github@kubernetescrd
+spec:
+  ingressClassName: traefik
+  tls:
+    - secretName: flux-web-tls
+  rules:
+    - http:
+        paths:
+          - path: /gitlab
+            pathType: Prefix
+            backend:
+              service:
+                name: flux-operator
+                port:
+                  name: http-web

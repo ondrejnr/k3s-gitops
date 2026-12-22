@@ -49,7 +49,7 @@ footer{margin-top:36px;display:flex;gap:24px;flex-wrap:wrap}a{color:#22628c;text
 <h1>Demo application</h1><p class="release">v${escapeHtml(version)}</p>
 <dl><div><dt>Commit</dt><dd><code>${escapeHtml(revision)}</code></dd></div>
 <div><dt>Pod</dt><dd><code>${escapeHtml(release.hostname)}</code></dd></div>
-<div><dt>Delivery</dt><dd>GitLab CI &rarr; lab registry &rarr; Flux CD</dd></div></dl>
+<div><dt>Delivery</dt><dd>GitHub &rarr; lab-ci &rarr; in-cluster registry &rarr; Flux CD</dd></div></dl>
 <footer><a href="/demo/version.json">Release JSON</a><a href="/healthz">Health</a></footer>
 </main></body></html>`;
     } else {

@@ -4,13 +4,14 @@ Terraform manages only objects **outside** the Kubernetes cluster. Flux stays th
 
 | What | Who |
 | --- | --- |
-| Applications, HelmReleases, namespaces and other in-cluster objects | Flux, from `clusters/` (`gitlab.com/ondrej-group/k3s-gitops`) |
+| Applications, HelmReleases, namespaces and other in-cluster objects | Flux, from `clusters/` (GitHub `ondrejnr/k3s-gitops`) |
 | External objects | Terraform, from `infra/terraform/` |
 | Host settings (sysctl, systemd, SELinux) | cloud-init and the scripts in `scripts/` |
-| Terraform validation | GitLab CI `terraform` job (`scripts/ci/validate-terraform.sh`) on merge requests; Stategraph Orchestration plans Terraform roots on MRs |
+| Terraform validation | lab-ci on `cloud-worker` (`scripts/ci/validate-terraform.sh`, status `lab-ci/terraform`) |
 
-Gitea was retired in December 2026 and Terraform no longer uses Terrakube.
-`infra/terraform/` currently declares no external resources.
+Gitea and later the self-managed GitLab were retired (GitLab on 2026-12-20), and
+Terraform no longer uses Terrakube. `infra/terraform/` currently declares no
+external resources.
 
 ## Layout
 
@@ -29,21 +30,23 @@ changes the cluster.
 ## CI validation
 
 `scripts/ci/validate-terraform.sh` runs `terraform init -backend=false` and
-`terraform validate` in both roots with Terraform `1.17.2`. It runs as the
-GitLab CI `terraform` job on every merge request on gitlab.com (see
-[gitops-delivery.md](gitops-delivery.md)).
+`terraform validate` in both roots with Terraform `1.17.2`. It runs from lab-ci
+on every push to `main` and every pull request head, reported as the
+`lab-ci/terraform` commit status (see [gitops-delivery.md](gitops-delivery.md)).
+The same job exists in the dormant `.github/workflows/ci.yml` for when the
+GitHub Actions billing lock is resolved.
 
-Stategraph Orchestration still points to the frozen self-hosted GitLab (its
-`terrateam_job` needs a gitlab.com OAuth app and PAT created in the UI before
-it can move to gitlab.com). Apply changes from a workstation with real
-credentials when needed.
+Stategraph Orchestration (and its GitLab runner driven `init`/`plan` workflow)
+was retired together with GitLab; there is no automatic plan/apply step any
+more. Apply changes from a workstation with real credentials when needed.
 
 ## Directories
 
 - `infra/terraform/` - empty required-provider set today. When a real external
   object is needed, declare the official provider in `main.tf` or `cluster.tf`,
   regenerate `.terraform.lock.hcl` with `terraform init`, and keep credentials
-  in GitLab CI/CD variables or environment variables.
+  in CI secrets (lab-ci environment or, once enabled, GitHub Actions secrets)
+  or environment variables.
 - `infra/terraform-cvicenie/` - a `terraform_data` resource with no provider
   and no external object.
 

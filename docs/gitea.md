@@ -1,10 +1,10 @@
 # Gitea (retired)
 
 Gitea was the lab's Git server, CI system and container registry until it was
-retired in December 2026. A private self-managed GitLab replaced it, was
-retired on 2026-12-20 and restored on 2026-12-22 as the single source of
-truth; `github.com/ondrejnr/k3s-gitops` is an outbound mirror only. The
-delivery architecture is described in [gitops-delivery.md](gitops-delivery.md).
+retired in December 2026. A private self-managed GitLab replaced it for a
+short time and was itself retired on 2026-12-20; since then
+`github.com/ondrejnr/k3s-gitops` is the single source of truth. The delivery
+architecture is described in [gitops-delivery.md](gitops-delivery.md).
 
 ## What was removed
 
@@ -31,20 +31,18 @@ The archives contain secrets: keep them as private as `secrets\`. There is no
 off-site copy. To read old Gitea data, unpack an archive locally; there is no
 Gitea to restore into.
 
-## GitLab hosts
+## Abandoned mirrors
 
 The old Gitea Actions `mirror` workflow also pushed a copy to
 `gitlab.com/ondrej-group/k3s-gitops` (project id 87985976, private, owned by
-`ondrejgulkas`). On 2026-12-22 this project became the **single source of
-truth** (primary GitLab), replacing the self-hosted GitLab on `cloud-worker`.
-Flux reads it over SSH (deploy key `gitlabcom-flux-key`), the gitlab.com CI
-runner `lab-validation-gitlabcom` runs checks/builds, and
-`github.com/ondrejnr/k3s-gitops` is kept as the read-only evidence mirror by
-the `mirror:github` CI job.
+`ondrejgulkas`). It was briefly used as a staging mirror on 2026-12-22, then
+**archived and turned off** the same day because a gitlab.com API token/OAuth
+app is not available on the free plan. Nothing updates that repository
+automatically any more; treat it as a read-only historical snapshot.
 
-The former self-hosted GitLab at
-`https://192.168.93.10/gitlab/ondrej-group/k3s-gitops` is frozen at the
-migration commit. It is kept only for features that still need a GitLab API
-token (legacy Stategraph Orchestration and MR previews, and the legacy
-`image-updates` / `mirror:gitlabcom` jobs). Its runner container
-`lab-validation` on the `lab-gitlab-ci` VM is stopped; do not push there.
+The self-managed GitLab and GitLab Runner VMs on `cloud-worker` (`lab-gitlab`,
+`lab-gitlab-ci`) were also shut down and their autostart disabled on
+2026-12-22; their qcow2 disks in `/var/lib/libvirt/images` are retained. The
+`lab-gitlab` cluster routing and Stategraph GitLab ingress were removed.
+`github.com/ondrejnr/k3s-gitops` is the single source of truth (see
+[gitops-delivery.md](gitops-delivery.md)).

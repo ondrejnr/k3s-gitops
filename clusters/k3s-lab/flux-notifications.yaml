@@ -1,7 +1,6 @@
-# Publish each main-repository Kustomization result on the GitHub mirror; the
-# gitlab.com mirror keeps the same SHAs. GitLab commit statuses are not posted
-# until a gitlab.com API token is available (the Flux GitLab secret now holds
-# the SSH deploy key used by the GitRepository and image automation).
+# Reports each main-repository Kustomization result as a GitHub commit status
+# on the applied commit. The github provider posts to the GitHub API using the
+# token in the flux-system-github Secret (ondrejnr account).
 apiVersion: notification.toolkit.fluxcd.io/v1
 kind: Provider
 metadata:
