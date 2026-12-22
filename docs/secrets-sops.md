@@ -17,6 +17,7 @@ These files are on the lab PC only. Back them up somewhere safe outside the PC. 
 | `secrets\flux-deploy-key\` | Obsolete read-only SSH deploy key from the retired GitLab mirror era; not used by the GitHub bootstrap |
 | `secrets\admin-passwords.txt` | Initial Semaphore admin passwords |
 | `secrets\k3s-token` | K3s cluster join token; `scripts\New-LabNode.ps1` creates it with the first server |
+| `secrets\stategraph-api-key.txt` | Personal Stategraph API key created in the console on 2026-12-22; the same key is in `/root/.stategraph/env` on `cloud-worker` |
 | `backups\gitea\` | Final archives of the retired Gitea (database, repos, registry, keys); see [gitea.md](gitea.md#final-backups) |
 | `tools\sops.exe`, `tools\age.exe` | SOPS 3.13.3 and age 1.3.2 for Windows |
 
