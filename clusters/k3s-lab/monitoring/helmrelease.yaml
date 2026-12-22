@@ -300,12 +300,14 @@ spec:
       securityContext:
         seLinuxOptions:
           type: spc_t
-      # Chart defaults plus the kube-prometheus exclusions: one veth per pod (43 of 47 interfaces on k3s-cp)
-      # and one containerd sandbox shm tmpfs per pod made each scrape walk ~90 objects that only duplicate the
-      # cAdvisor pod metrics. The list replaces the chart default, so its two entries are repeated here.
-      extraArgs:
+      # Chart 0.101 renders defaultArgs (mount-points-exclude, fs-types-exclude) before extraArgs
+      # and node-exporter rejects repeated flags, so override defaultArgs with the k3s containerd
+      # path. The kube-prometheus exclusions also drop one veth per pod (43 of 47 interfaces on
+      # k3s-cp) and one containerd sandbox shm tmpfs per pod that only duplicate cAdvisor pod metrics.
+      defaultArgs:
         - --collector.filesystem.mount-points-exclude=^/(dev|proc|sys|run/k3s/containerd/.+|var/lib/docker/.+|var/lib/kubelet/.+)($|/)
         - --collector.filesystem.fs-types-exclude=^(autofs|binfmt_misc|bpf|cgroup2?|configfs|debugfs|devpts|devtmpfs|fusectl|hugetlbfs|iso9660|mqueue|nsfs|overlay|proc|procfs|pstore|rpc_pipefs|securityfs|selinuxfs|squashfs|erofs|sysfs|tracefs)$
+      extraArgs:
         - --collector.netclass.ignored-devices=^(veth.*|[a-f0-9]{15})$
         - --collector.netdev.device-exclude=^(veth.*|[a-f0-9]{15})$
       resources:
