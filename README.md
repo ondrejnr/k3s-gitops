@@ -4,7 +4,7 @@ GitOps configuration for a K3s lab with a VMware control plane and a [private cl
 
 - Source of truth: GitHub `github.com/ondrejnr/k3s-gitops` (public since 2026-12-21; every Secret is SOPS-encrypted). Flux reads `main` with the SOPS-managed `flux-system-github` Secret; pushes go directly to `main` over SSH (`~/.ssh/id_ed25519_github`) or the stored GitHub token.
 - CI: GitHub Actions is blocked by a billing lock on the GitHub account: private-repo runs ended in `startup_failure`, and after the repository became public the jobs are created but not started with the annotation "The job was not started because your account is locked due to a billing issue." Public visibility does not lift the lock. The workflows in `.github/workflows` are disabled manually; the active pipeline is **lab-ci** (`lab-ci/lab_ci.py`, systemd service on `cloud-worker`). It polls GitHub every 45 s, posts `lab-ci/manifests`, `lab-ci/terraform`, `lab-ci/test-telemetry` and `lab-ci/images` commit statuses, builds `demo` and `telemetry` with podman when `app/**` changes and pushes `<SHA>` plus `main-<UTC timestamp>-<short SHA>` tags to the in-cluster registry `192.168.93.10:30500/ondrej-group/k3s-gitops/<image>`. Flux image automation commits pin updates directly to `main`. See [docs/gitops-delivery.md](docs/gitops-delivery.md).
-- GitLab (self-managed) and Gitea are retired; Gitea backups remain in `C:\Users\ondre\Documents\K3sLab\backups\`.
+- Gitea is retired; Gitea backups remain in `C:\Users\ondre\Documents\K3sLab\backups\`. The self-managed GitLab and its runner VM on `cloud-worker` are running again only as the Stategraph Orchestration backend and `lab-validation` runner (routing `clusters/k3s-lab/lab-gitlab.yaml`); they are not a GitOps source of truth.
 
 ## Services
 

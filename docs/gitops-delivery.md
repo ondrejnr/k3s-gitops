@@ -184,6 +184,8 @@ this means while it stays public:
   remain the fallback; Flux keeps running from the last good registry tags.
 - If an image update breaks an app, revert the `chore(images)` commit on `main`
   and push a fixed image.
-- GitLab cloud-worker VMs (`lab-gitlab`, `lab-gitlab-ci`, `stategraph-smoke-vm`)
-  were shut down and undefined on 2026-12-20; their qcow2 disks remain in
-  `/var/lib/libvirt/images` on `cloud-worker` until the space is reclaimed.
+- Internal GitLab VMs (`lab-gitlab`, `lab-gitlab-ci`) on `cloud-worker` are
+  running only for Stategraph Orchestration and its `lab-validation` runner
+  (GitHub stays the Flux source of truth); see
+  [runbooks.md](runbooks.md#gitea-retired-and-gitlab-vm). The gitlab.com project
+  `ondrej-group/k3s-gitops` is archived.

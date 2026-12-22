@@ -2,9 +2,9 @@
 
 Gitea was the lab's Git server, CI system and container registry until it was
 retired in December 2026. A private self-managed GitLab replaced it for a
-short time and was retired on 2026-12-20 (briefly restored and retired again
-on 2026-12-22); `github.com/ondrejnr/k3s-gitops` is the single source of
-truth. The delivery architecture is described in
+short time and was retired on 2026-12-20 (briefly restored on 2026-12-22 and
+now kept running only for Stategraph Orchestration); `github.com/ondrejnr/k3s-gitops`
+is the single source of truth. The delivery architecture is described in
 [gitops-delivery.md](gitops-delivery.md).
 
 ## What was removed
@@ -42,8 +42,10 @@ app is not available on the free plan. Nothing updates that repository
 automatically any more; treat it as a read-only historical snapshot.
 
 The self-managed GitLab and GitLab Runner VMs on `cloud-worker` (`lab-gitlab`,
-`lab-gitlab-ci`) were also shut down and their autostart disabled on
-2026-12-22; their qcow2 disks in `/var/lib/libvirt/images` are retained. The
-`lab-gitlab` cluster routing and Stategraph GitLab ingress were removed.
-`github.com/ondrejnr/k3s-gitops` is the single source of truth (see
-[gitops-delivery.md](gitops-delivery.md)).
+`lab-gitlab-ci`) were shut down briefly on 2026-12-22 and then started again
+with autostart enabled as the Stategraph Orchestration backend and its
+`lab-validation` runner (project frozen at the pre-revert commit). The
+`lab-gitlab` cluster routing (`clusters/k3s-lab/lab-gitlab.yaml`) and Stategraph
+GitLab ingress were restored; `legacy-gitlab-redirect` was removed.
+`github.com/ondrejnr/k3s-gitops` remains the single source of truth for Flux
+and lab-ci (see [gitops-delivery.md](gitops-delivery.md)).
