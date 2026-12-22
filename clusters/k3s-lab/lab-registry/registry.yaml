@@ -39,7 +39,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: registry
-          image: docker.io/library/registry:2.8.3
+          image: docker.io/library/registry:3.1.5
           env:
             - name: REGISTRY_HTTP_ADDR
               value: 0.0.0.0:5000
