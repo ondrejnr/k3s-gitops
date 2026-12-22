@@ -1,0 +1,62 @@
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: oxid-drift-issue
+  namespace: stategraph
+spec:
+  schedule: "*/15 * * * *"
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      activeDeadlineSeconds: 300
+      template:
+        spec:
+          nodeName: cloud-worker
+          restartPolicy: OnFailure
+          securityContext:
+            runAsUser: 0
+            seLinuxOptions:
+              type: spc_t
+          containers:
+            - name: drift-check
+              image: alpine:3.21
+              command: ["sh", "-c"]
+              args:
+                - |
+                  apk add --no-cache jq curl >/dev/null 2>&1
+                  cp /usr/local/bin/oxid /tmp/oxid
+                  chmod +x /tmp/oxid
+                  export PATH="/tmp:$PATH"
+                  cp /scripts/oxid-drift-issue.sh /tmp/oxid-drift-issue.sh
+                  sed -i 's/\r$//' /tmp/oxid-drift-issue.sh
+                  chmod +x /tmp/oxid-drift-issue.sh
+                  export GITHUB_TOKEN=$(cat /var/run/secrets/token/token)
+                  sh /tmp/oxid-drift-issue.sh ondrejnr/k3s-gitops
+              volumeMounts:
+                - name: scripts
+                  mountPath: /scripts
+                  readOnly: true
+                - name: token
+                  mountPath: /var/run/secrets/token
+                  readOnly: true
+                - name: host-bin
+                  mountPath: /usr/local/bin
+                  readOnly: true
+                - name: host-lab
+                  mountPath: /root/oxid-lab
+                  readOnly: true
+          volumes:
+            - name: scripts
+              configMap:
+                name: oxid-scripts
+            - name: token
+              secret:
+                secretName: oxid-github-token
+            - name: host-bin
+              hostPath:
+                path: /usr/local/bin
+            - name: host-lab
+              hostPath:
+                path: /root/oxid-lab
