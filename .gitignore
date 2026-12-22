@@ -5,6 +5,11 @@
 tfplan
 *.tfplan
 crash.log
+.terraform.lock.hcl
+plan.json
+
+# Local lab scratch space (exercises only, not committed)
+lab-run/
 
 # Python
 __pycache__/
