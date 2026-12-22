@@ -52,6 +52,8 @@ workflow:
 
 terrateam_job:
   extends: .terrateam_template
+  tags:
+    - lab-validation
   # Two fixes the stock runner image needs in this lab:
   # 1. Trust the lab CA. GitLab mounts it in CI_SERVER_TLS_CA_FILE; append it
   #    to the system bundle so the runner (Python requests) and Terraform (Go)
