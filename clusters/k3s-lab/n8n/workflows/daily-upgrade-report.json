@@ -83,7 +83,7 @@
     {
       "parameters": {
         "mode": "runOnceForAllItems",
-        "jsCode": "const items = $input.all();\nconst day = new Date().toISOString().slice(0, 10);\nlet text = 'Upgrade report ' + day + '\\n\\n';\nfor (const it of items) {\n  const out = (it.json.stdout || '').trim();\n  if (out) text += out + '\\n\\n';\n  const err = (it.json.stderr || '').trim();\n  if (err) text += '[stderr] ' + err.slice(0, 300) + '\\n\\n';\n}\nreturn [{ json: { report: text.slice(0, 3800) } }];"
+        "jsCode": "const scanNames = [\"Scan cloud-worker\", \"Scan k3s-cp\"];\nconst day = new Date().toISOString().slice(0, 10);\nlet text = 'Upgrade report ' + day + '\\n\\n';\nfor (const name of scanNames) {\n  const result = $(name).first().json;\n  const out = (result.stdout || '').trim();\n  if (out) text += out + '\\n\\n';\n  const err = (result.stderr || '').trim();\n  if (err) text += '[stderr] ' + err.slice(0, 300) + '\\n\\n';\n  if (result.code !== undefined && Number(result.code) !== 0) text += '[exit code ' + result.code + ']\\n\\n';\n}\nreturn [{ json: { report: text.slice(0, 3800) } }];"
       },
       "id": "code-report",
       "name": "Build report",
@@ -96,13 +96,13 @@
     },
     {
       "parameters": {
-        "chatId": "REPLACE_CHAT_ID",
+        "chatId": "TELEGRAM_CHAT_ID",
         "text": "={{ $json.report }}",
         "additionalFields": {}
       },
       "credentials": {
         "telegramApi": {
-          "id": "telegram-lab-bot",
+          "id": "TELEGRAM_CREDENTIAL_ID",
           "name": "Telegram lab bot"
         }
       },
@@ -124,11 +124,6 @@
             "node": "Scan cloud-worker",
             "type": "main",
             "index": 0
-          },
-          {
-            "node": "Scan k3s-cp",
-            "type": "main",
-            "index": 0
           }
         ]
       ]
@@ -140,11 +135,6 @@
             "node": "Scan cloud-worker",
             "type": "main",
             "index": 0
-          },
-          {
-            "node": "Scan k3s-cp",
-            "type": "main",
-            "index": 0
           }
         ]
       ]
@@ -153,7 +143,7 @@
       "main": [
         [
           {
-            "node": "Build report",
+            "node": "Scan k3s-cp",
             "type": "main",
             "index": 0
           }

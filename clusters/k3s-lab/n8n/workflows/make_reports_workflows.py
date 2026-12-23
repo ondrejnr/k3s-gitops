@@ -4,7 +4,13 @@ import os
 
 SSH_CW = "n8n-ssh-cloud-worker"
 SSH_CP = "n8n-ssh-k3s-cp"
-TG = {"telegramApi": {"id": "telegram-lab-bot", "name": "Telegram lab bot"}}
+TG = {
+    "telegramApi": {
+        "id": os.environ.get("N8N_TELEGRAM_CREDENTIAL_ID", "TELEGRAM_CREDENTIAL_ID"),
+        "name": os.environ.get("N8N_TELEGRAM_CREDENTIAL_NAME", "Telegram lab bot"),
+    }
+}
+TELEGRAM_CHAT_ID = os.environ.get("TELEGRAM_CHAT_ID", "TELEGRAM_CHAT_ID")
 
 SCAN_CW = r"""sh -c '
 echo "== cloud-worker =="
@@ -42,16 +48,18 @@ df -h / | tail -1
 '"""
 
 
-def build_report_js(header):
+def build_report_js(header, scan_names):
     return (
-        "const items = $input.all();\n"
+        f"const scanNames = {json.dumps(scan_names)};\n"
         "const day = new Date().toISOString().slice(0, 10);\n"
         f"let text = '{header} ' + day + '\\n\\n';\n"
-        "for (const it of items) {\n"
-        "  const out = (it.json.stdout || '').trim();\n"
+        "for (const name of scanNames) {\n"
+        "  const result = $(name).first().json;\n"
+        "  const out = (result.stdout || '').trim();\n"
         "  if (out) text += out + '\\n\\n';\n"
-        "  const err = (it.json.stderr || '').trim();\n"
+        "  const err = (result.stderr || '').trim();\n"
         "  if (err) text += '[stderr] ' + err.slice(0, 300) + '\\n\\n';\n"
+        "  if (result.code !== undefined && Number(result.code) !== 0) text += '[exit code ' + result.code + ']\\n\\n';\n"
         "}\n"
         "return [{ json: { report: text.slice(0, 3800) } }];"
     )
@@ -129,11 +137,12 @@ def build(name, wf_id, sched_name, hour, minute, scans, header, out_name):
     ]
     for i, (nid, sname, cred, cmd) in enumerate(scans):
         nodes.append(ssh_node(nid, sname, cred, cmd, [240, i * 200]))
-    nodes.append(code_node("code-report", "Build report", build_report_js(header), [500, 100]))
+    scan_names = [scan[1] for scan in scans]
+    nodes.append(code_node("code-report", "Build report", build_report_js(header, scan_names), [500, 100]))
     nodes.append(
         {
             "parameters": {
-                "chatId": "REPLACE_CHAT_ID",
+                "chatId": TELEGRAM_CHAT_ID,
                 "text": "={{ $json.report }}",
                 "additionalFields": {},
             },
@@ -148,9 +157,10 @@ def build(name, wf_id, sched_name, hour, minute, scans, header, out_name):
 
     links = {}
     for trig in (sched_name, "Manual run"):
-        links[trig] = {"main": [[{"node": s[1], "type": "main", "index": 0} for s in scans]]}
-    for s in scans:
-        links[s[1]] = {"main": [[{"node": "Build report", "type": "main", "index": 0}]]}
+        links[trig] = {"main": [[{"node": scans[0][1], "type": "main", "index": 0}]]}
+    for i, scan in enumerate(scans):
+        next_node = scans[i + 1][1] if i + 1 < len(scans) else "Build report"
+        links[scan[1]] = {"main": [[{"node": next_node, "type": "main", "index": 0}]]}
     links["Build report"] = {"main": [[{"node": "Send Telegram", "type": "main", "index": 0}]]}
 
     wf = {
