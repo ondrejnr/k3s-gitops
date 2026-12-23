@@ -11,6 +11,7 @@ LABS=(
   /root/oxid-lab/week2/mtx/app
   /root/oxid-lab/week2/lifecycle
   /root/oxid-lab/week4/drift
+  /root/oxid-lab/stategraph-integrated/oxid-lab
 )
 
 errors=0

@@ -19,6 +19,23 @@ own SQLite state in `.oxid/oxid.db`; the files in this repo are the source
 configuration and exclude state (`.oxid/`, `.terraform*`, `*.tfstate`,
 `plan.json`).
 
+## Combined Stategraph + Oxid + TerraViz project
+
+The isolated sandbox in [`integrated-project/`](integrated-project/README.md)
+connects Stategraph OSS GitLab Orchestration (plan only), a separate Oxid state
+and drift check, and a read-only TerraViz snapshot. Its Terraform resources
+are only `random_pet`, `terraform_data`, and a local file; it does not create
+cloud, Kubernetes, VM, or DNS resources. The internal GitLab GitOps project is
+frozen; use the dedicated `ondrej-group/stategraph-oxid-lab` sandbox project.
+
+The Oxid sandbox lives on `cloud-worker` at
+`/root/oxid-lab/stategraph-integrated/lab`. Oxid owns `.oxid/oxid.db`; export
+the state with `oxid state export` before uploading it to TerraViz as
+`stategraph-oxid-lab`. Stategraph and Oxid intentionally use separate state
+owners; never let both apply the same state. The Stategraph workflow is plan
+and policy-check only; the only apply is the manually run local-only Oxid
+example used to create a graphable state snapshot.
+
 ## Week 1 — local state, plans and exit codes
 
 Directory: `/root/oxid-lab/week1` (`week1/main.tf`)

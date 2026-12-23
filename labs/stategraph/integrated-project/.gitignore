@@ -1,0 +1,8 @@
+.oxid/
+.terraform/
+.terraform.lock.hcl
+*.tfstate
+*.tfstate.*
+*.tfplan
+plan.json
+managed.txt

@@ -1,0 +1,11 @@
+version: "1"
+
+workflows:
+  - tag_query: "dir:stategraph-lab"
+    plan:
+      - type: init
+      - type: plan
+      - type: env
+        name: CONFTEST_POLICY
+        cmd: ["echo", "$TERRATEAM_ROOT/policy/"]
+      - type: conftest

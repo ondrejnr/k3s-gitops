@@ -1,1 +1,2 @@
 scripts/ci/*.sh text eol=lf
+labs/stategraph/scripts/*.sh text eol=lf

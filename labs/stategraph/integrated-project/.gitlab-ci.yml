@@ -1,0 +1,42 @@
+spec:
+  inputs:
+    TERRATEAM_TRIGGER:
+      description: "Is this being triggered by Stategraph?"
+      type: string
+      default: "$TERRATEAM_TRIGGER"
+    WORK_TOKEN:
+      description: "The work token from Stategraph"
+      type: string
+      default: "$WORK_TOKEN"
+    API_BASE_URL:
+      description: "The base URL for Stategraph API callbacks"
+      type: string
+      default: "$API_BASE_URL"
+    RUNS_ON:
+      description: "Tags for the dedicated sandbox runner"
+      type: array
+      default: []
+---
+include:
+  - project: "terrateam-io/terrateam-template"
+    file: "terrateam-template.yml"
+    inputs:
+      TERRATEAM_TRIGGER: $[[ inputs.TERRATEAM_TRIGGER ]]
+      WORK_TOKEN: $[[ inputs.WORK_TOKEN ]]
+      API_BASE_URL: $[[ inputs.API_BASE_URL ]]
+      RUNS_ON: $[[ inputs.RUNS_ON ]]
+
+stages:
+  - terrateam
+
+workflow:
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "api"'
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+
+terrateam_job:
+  extends: .terrateam_template
+  tags:
+    - stategraph-sandbox
+  before_script:
+    - cat "$CI_SERVER_TLS_CA_FILE" >> /etc/ssl/certs/ca-certificates.crt

@@ -1,0 +1,91 @@
+# Stategraph + Oxid + TerraViz sandbox
+
+This is an isolated learning project for the self-managed GitLab Stategraph
+Orchestration, Oxid state/plan/drift, and TerraViz state graph. It contains no
+Kubernetes, cloud, VM, or DNS resources. The Terraform providers are `random`,
+`terraform_data`, and `local_file`; Oxid's local apply only writes
+`oxid-lab/managed.txt` and its private `.oxid/oxid.db`.
+
+## How a change is observed
+
+1. Open a merge request in the dedicated `ondrej-group/stategraph-oxid-lab`
+   GitLab project. Stategraph starts a plan-only Orchestration job; Conftest
+   rejects random resource names that do not start with `lab-`.
+2. Stategraph plans only `stategraph-lab/`. Oxid independently plans and
+   manages `oxid-lab/` at `/root/oxid-lab/stategraph-integrated/oxid-lab`.
+   Oxid owns its own SQLite state; it never shares a writable state with
+   Stategraph. The `stategraph-lab/` tree omits the local-file drift resource,
+   so its job cannot write into an ephemeral runner checkout.
+3. Export the Oxid state as a Terraform v4 `.tfstate` file and upload that
+   snapshot to TerraViz. TerraViz is a visual/read-only view, not a plan/apply
+   engine.
+4. Oxid's existing n8n drift scanner discovers this workspace automatically.
+   A manual edit to `managed.txt` is a safe local drift exercise; `oxid apply`
+   restores it.
+5. Use `/root/oxid-lab/week2/refactor` for the existing `moved`-block state
+   refactor exercise. Its before/after state snapshots are already visible in
+   TerraViz.
+
+Initial deployment is ready to inspect: the private GitLab project is
+`ondrej-group/stategraph-oxid-lab`. Its Stategraph-managed tree contains three
+synthetic resources; the Oxid-managed tree contains those resource types plus
+one local file. Oxid's applied four-resource state is in TerraViz. Stategraph
+and Oxid keep separate state owners; no Stategraph Apply was run.
+Demo MR !4 has a successful Stategraph plan: `3 to add, 0 to change, 0 to
+destroy`. These are additions to Stategraph's intentionally empty baseline,
+not resources being added to the K3s cluster. Oxid already has its own v1
+baseline, so its normal plan is a no-op. For a safe comparison, run
+`oxid plan -var=lab_revision=v2`: that proposes updates only to the sandbox's
+`terraform_data` and local file. Do not compare the raw counts directly; the
+two tools deliberately use independent states.
+The current demo MR is !4. Its Stategraph plan succeeded with `3 to add, 0 to
+change, 0 to destroy`; these are additions to Stategraph's intentionally empty
+backend, not resources being added to the K3s cluster.
+
+## Safety rules
+
+- The configured Stategraph workflow runs plan and policy checks only; it does
+  not auto-apply. Review plans only. Oxid's first manual apply is restricted
+  to the local sandbox file and its isolated SQLite state.
+- Keep Stategraph and Oxid state separate. Do not import one into the other's
+  writable backend or let both tools apply the same state.
+- Never commit `.oxid/`, `.tfstate`, plan files, or generated `managed.txt`.
+- Do not use the frozen internal `ondrej-group/k3s-gitops` GitLab project.
+
+## Oxid commands on cloud-worker
+
+```bash
+cd /root/oxid-lab/stategraph-integrated/oxid-lab
+oxid init
+oxid plan --detailed-exitcode
+oxid plan -var=lab_revision=v2
+oxid blast-radius random_pet.network
+oxid state export --out /tmp/stategraph-oxid-lab.tfstate
+```
+
+An initial local-only state can be created with `oxid apply`; this creates
+random names and `managed.txt`, but no external infrastructure. To try drift,
+edit `managed.txt`, run `oxid drift`, then restore it with `oxid apply`. That
+apply only recreates the generated sandbox file and updates Oxid's private
+SQLite state.
+
+## TerraViz snapshot
+
+The state export is a snapshot, not a live connection. Upload it in TerraViz
+(`Add statefiles`) using the name `stategraph-oxid-lab`. Upload a fresh export
+after a successful Oxid apply to refresh the graph. Existing Oxid network/app
+states are also in TerraViz and show the cross-state dependency exercise.
+
+## Watching the workflow
+
+- Stategraph Console: `https://164.5.250.37/` -> Orchestration / Work manifests.
+- GitLab sandbox: `https://192.168.93.10/gitlab/ondrej-group/stategraph-oxid-lab`
+  -> Merge Requests / Pipelines. The current demo MR is linked from the
+  repository's Merge Requests tab (`!4`).
+- The Stategraph plan comment links to the run in the console:
+  follow the **Outputs can be viewed in the Stategraph Console** link in the
+  MR comment.
+- TerraViz: `https://terraviz.k3s-lab.local/` -> select `stategraph-oxid-lab`.
+- Oxid runs: n8n `Drift -> GitHub issue` execution history, or the Oxid CLI on
+  cloud-worker. Stategraph and Oxid results are independent because they have
+  separate state owners.
