@@ -4,8 +4,6 @@ metadata:
   name: n8n
   namespace: flux-system
 spec:
-  dependsOn:
-    - name: secrets
   interval: 10m0s
   path: ./clusters/k3s-lab/n8n
   prune: true
