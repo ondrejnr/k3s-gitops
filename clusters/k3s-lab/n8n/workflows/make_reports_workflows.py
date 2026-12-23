@@ -20,7 +20,7 @@ echo "oxid: $(oxid --version 2>/dev/null | head -1)"
 echo "stategraph: $(stategraph --version 2>/dev/null | head -1)"
 echo "uptime: $(uptime -p 2>/dev/null)"
 df -h / | tail -1
-echo "== lab VMs =="
+echo "== lab VMs (OS package/kernel checks unavailable: no SSH or QEMU guest agent) =="
 virsh list --all 2>/dev/null | tail -n +3
 '"""
 
@@ -32,6 +32,8 @@ echo "k3s: $(k3s --version 2>/dev/null | head -1)"
 df -h / | tail -1
 echo "== nodes =="
 sudo -n /usr/local/bin/kubectl get nodes --no-headers 2>/dev/null
+echo "== Flux component images =="
+sudo -n /usr/local/bin/kubectl -n flux-system get deployments -o custom-columns=NAME:.metadata.name,IMAGE:.spec.template.spec.containers[0].image --no-headers 2>/dev/null
 '"""
 
 SCAN_HEALTH = r"""sh -c '
@@ -72,7 +74,7 @@ def ssh_node(nid, name, cred, command, pos):
             "resource": "command",
             "operation": "execute",
             "command": command,
-            "cwd": "/root",
+            "cwd": "/home/kubeadmin" if cred == SSH_CP else "/root",
         },
         "credentials": {cred_type(cred): {"id": cred, "name": cred_name(cred)}},
         "id": nid,

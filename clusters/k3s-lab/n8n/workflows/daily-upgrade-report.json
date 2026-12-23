@@ -39,7 +39,7 @@
         "authentication": "privateKey",
         "resource": "command",
         "operation": "execute",
-        "command": "sh -c '\necho \"== cloud-worker ==\"\necho \"kernel: $(uname -r)\"\necho \"upgradable: $(apt list --upgradable 2>/dev/null | grep -c upgradable)\"\necho \"oxid: $(oxid --version 2>/dev/null | head -1)\"\necho \"stategraph: $(stategraph --version 2>/dev/null | head -1)\"\necho \"uptime: $(uptime -p 2>/dev/null)\"\ndf -h / | tail -1\necho \"== lab VMs ==\"\nvirsh list --all 2>/dev/null | tail -n +3\n'",
+        "command": "sh -c '\necho \"== cloud-worker ==\"\necho \"kernel: $(uname -r)\"\necho \"upgradable: $(apt list --upgradable 2>/dev/null | grep -c upgradable)\"\necho \"oxid: $(oxid --version 2>/dev/null | head -1)\"\necho \"stategraph: $(stategraph --version 2>/dev/null | head -1)\"\necho \"uptime: $(uptime -p 2>/dev/null)\"\ndf -h / | tail -1\necho \"== lab VMs (OS package/kernel checks unavailable: no SSH or QEMU guest agent) ==\"\nvirsh list --all 2>/dev/null | tail -n +3\n'",
         "cwd": "/root"
       },
       "credentials": {
@@ -62,8 +62,8 @@
         "authentication": "privateKey",
         "resource": "command",
         "operation": "execute",
-        "command": "sh -c '\necho \"== k3s-cp ==\"\necho \"kernel: $(uname -r)\"\necho \"upgradable: $(sudo -n dnf -q list --upgradable 2>/dev/null | tail -n +2 | wc -l)\"\necho \"k3s: $(k3s --version 2>/dev/null | head -1)\"\ndf -h / | tail -1\necho \"== nodes ==\"\nsudo -n /usr/local/bin/kubectl get nodes --no-headers 2>/dev/null\n'",
-        "cwd": "/root"
+        "command": "sh -c '\necho \"== k3s-cp ==\"\necho \"kernel: $(uname -r)\"\necho \"upgradable: $(sudo -n dnf -q list --upgradable 2>/dev/null | tail -n +2 | wc -l)\"\necho \"k3s: $(k3s --version 2>/dev/null | head -1)\"\ndf -h / | tail -1\necho \"== nodes ==\"\nsudo -n /usr/local/bin/kubectl get nodes --no-headers 2>/dev/null\necho \"== Flux component images ==\"\nsudo -n /usr/local/bin/kubectl -n flux-system get deployments -o custom-columns=NAME:.metadata.name,IMAGE:.spec.template.spec.containers[0].image --no-headers 2>/dev/null\n'",
+        "cwd": "/home/kubeadmin"
       },
       "credentials": {
         "sshPrivateKey": {

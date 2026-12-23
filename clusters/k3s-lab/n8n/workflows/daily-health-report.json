@@ -40,7 +40,7 @@
         "resource": "command",
         "operation": "execute",
         "command": "sh -c '\necho \"== nodes ==\"\nsudo -n /usr/local/bin/kubectl get nodes --no-headers 2>/dev/null\necho \"== kustomizations not Ready ==\"\nsudo -n /usr/local/bin/kubectl -n flux-system get kustomizations --no-headers 2>/dev/null | grep -v \" True\" || echo \"(all Ready)\"\necho \"== pods not running ==\"\nBAD=$(sudo -n /usr/local/bin/kubectl get pods -A --no-headers 2>/dev/null | grep -v -E \"Running|Completed\" | head -10); if [ -z \"$BAD\" ]; then echo \"(none)\"; else echo \"$BAD\"; fi\necho \"== certificates expiring within 14 days ==\"\nNOW=$(date +%s); sudo -n /usr/local/bin/kubectl get certificates -A -o custom-columns=NS:.metadata.namespace,NAME:.metadata.name,EXP:.status.notAfterTime --no-headers 2>/dev/null | while read -r ns nm ex; do s=$(date -d \"$ex\" +%s 2>/dev/null); if [ -n \"$s\" ]; then d=$(( (s - NOW) / 86400 )); if [ \"$d\" -lt 14 ]; then echo \"WARN $ns/$nm expires in ${d}d\"; fi; fi; done; echo \"(cert scan done)\"\necho \"== root disk ==\"\ndf -h / | tail -1\n'",
-        "cwd": "/root"
+        "cwd": "/home/kubeadmin"
       },
       "credentials": {
         "sshPrivateKey": {
