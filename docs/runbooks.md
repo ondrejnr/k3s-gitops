@@ -308,6 +308,14 @@ Large Helm history also slows every Secret list, because a release secret holds 
 - Details, scrape targets and alerts: [monitoring.md](monitoring.md).
 - vmks chart 0.101+: `prometheus-node-exporter` renders `defaultArgs` (filesystem mount-points-exclude, fs-types-exclude) before `extraArgs`, and node-exporter rejects repeated flags. Override `defaultArgs` with the k3s containerd path (as in `clusters/k3s-lab/monitoring/helmrelease.yaml`) and keep only the netclass/netdev exclusions in `extraArgs`; otherwise the DaemonSet CrashLoopBackOffs and the Helm upgrade times out and rolls back.
 
+## n8n
+
+- URL: `https://n8n.k3s-lab.local/` behind Authentik SSO (Traefik forwardAuth middleware `n8n-n8n-authentik`, embedded proxy outpost provider `n8n` in the `authentik-blueprints` Secret). `n8n.k3s-lab.local` must resolve to `192.168.93.10` in the Windows hosts file and the `n8n-web-ca` certificate must be trusted in the client root store (same pattern as TerraViz).
+- Deployment: `clusters/k3s-lab/n8n` (HelmRelease `n8n` chart `n8n` 2.x from `oci://ghcr.io/n8n-io/n8n-helm-chart`, standalone SQLite on a PVC, task runner sidecar). Secrets: `n8n-core-secrets` (encryption key, runners auth token), `n8n-web-ca` (SOPS).
+- Chart 2.x restrictions: no `extraEnv` (use `env.shared` or `config`), `ingress.annotations` holds the Traefik middleware annotation; the chart sets `N8N_PROXY_HOPS` and the editor URL from the first ingress host automatically.
+- Check: `kubectl -n n8n get helmrelease,pods,ingress,certificate`; `kubectl -n n8n logs deploy/n8n-main -c n8n-main`.
+- n8n Community has no native OIDC/SAML login, so Authentik protects the whole host through forwardAuth (the outpost ingress `n8n-outpost` in `clusters/k3s-lab/authentik/ingress.yaml` serves `/outpost.goauthentik.io/`).
+
 ## PostgreSQL HA
 
 - Check: `kubectl -n postgres-lab get cluster pg-ha-lab` (`Cluster in healthy state`, two ready instances).
