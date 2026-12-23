@@ -64,6 +64,8 @@ spec:
     ingress:
       enabled: true
       className: traefik
+      annotations:
+        traefik.ingress.kubernetes.io/router.middlewares: n8n-n8n-authentik@kubernetescrd
       hosts:
         - host: n8n.k3s-lab.local
           paths:
@@ -76,5 +78,3 @@ spec:
     service:
       type: ClusterIP
       port: 80
-    annotations:
-      traefik.ingress.kubernetes.io/router.middlewares: n8n-n8n-authentik@kubernetescrd
