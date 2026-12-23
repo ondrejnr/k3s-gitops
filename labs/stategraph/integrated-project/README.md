@@ -30,8 +30,13 @@ Initial deployment is ready to inspect: the private GitLab project is
 `ondrej-group/stategraph-oxid-lab`. Its Stategraph-managed tree contains three
 synthetic resources; the Oxid-managed tree contains those resource types plus
 one local file. Oxid's applied four-resource state is in TerraViz. Stategraph
-and Oxid keep separate state owners; no Stategraph Apply was run.
-Demo MR !4 has a successful Stategraph plan: `3 to add, 0 to change, 0 to
+and Oxid keep separate state owners. I tested Stategraph Apply once; it ran
+only synthetic resources in the temporary runner workspace, but the next plan
+still saw the three resources as absent because that local backend does not
+persist across runner jobs. It did not change the cluster or create external
+infrastructure. The supported flow here is Stategraph plan-only, Oxid as the
+persistent state owner, and TerraViz as the state snapshot viewer.
+The current demo MR has a successful Stategraph plan: `3 to add, 0 to change, 0 to
 destroy`. These are additions to Stategraph's intentionally empty baseline,
 not resources being added to the K3s cluster. Oxid already has its own v1
 baseline, so its normal plan is a no-op. For a safe comparison, run
@@ -44,9 +49,11 @@ backend, not resources being added to the K3s cluster.
 
 ## Safety rules
 
-- The configured Stategraph workflow runs plan and policy checks only; it does
-  not auto-apply. Review plans only. Oxid's first manual apply is restricted
-  to the local sandbox file and its isolated SQLite state.
+- The configured Stategraph workflow is plan and policy-check only. Do not use
+  the Stategraph Apply comment for this project until a persistent Terraform
+  backend that supports Stategraph's workspace operations is configured.
+  Oxid's manual apply is restricted to the local sandbox file and its isolated
+  SQLite state.
 - Keep Stategraph and Oxid state separate. Do not import one into the other's
   writable backend or let both tools apply the same state.
 - Never commit `.oxid/`, `.tfstate`, plan files, or generated `managed.txt`.
@@ -81,7 +88,7 @@ states are also in TerraViz and show the cross-state dependency exercise.
 - Stategraph Console: `https://164.5.250.37/` -> Orchestration / Work manifests.
 - GitLab sandbox: `https://192.168.93.10/gitlab/ondrej-group/stategraph-oxid-lab`
   -> Merge Requests / Pipelines. The current demo MR is linked from the
-  repository's Merge Requests tab (`!4`).
+  repository's Merge Requests tab.
 - The Stategraph plan comment links to the run in the console:
   follow the **Outputs can be viewed in the Stategraph Console** link in the
   MR comment.
