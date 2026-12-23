@@ -1,0 +1,9 @@
+[Unit]
+Description=Oxid lab state snapshot upload to TerraViz
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/oxid-lab-terraviz-sync
+StandardOutput=append:/var/log/oxid-lab-terraviz-sync.log
+StandardError=append:/var/log/oxid-lab-terraviz-sync.log

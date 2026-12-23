@@ -1,6 +1,6 @@
 {
   "id": "drift-github-issue",
-  "name": "Drift -> GitHub issue",
+  "name": "Drift -> GitHub issue + Telegram",
   "active": false,
   "nodes": [
     {
@@ -49,7 +49,7 @@
     {
       "parameters": {
         "mode": "runOnceForAllItems",
-        "jsCode": "const input = $input.first().json || {};\nconst stdout = String(input.stdout || '');\nconst lines = stdout.split(/\\r?\\n/);\nlet cur = null;\nconst workspaces = [];\nfor (const line of lines) {\n  let m = line.match(/^===WS:(.+)$/);\n  if (m) { cur = { path: m[1].trim(), output: [] }; continue; }\n  m = line.match(/^===RC:(\\d+)$/);\n  if (m && cur) { cur.rc = Number(m[1]); workspaces.push(cur); cur = null; continue; }\n  if (cur) cur.output.push(line);\n}\nconst drift = workspaces.filter(w => w.rc === 2);\nconst items = [];\nfor (const w of drift) {\n  const rel = w.path.replace(/^\\/root\\/oxid-lab-pg\\//, 'pg/').replace(/^\\/root\\/oxid-lab\\//, '');\n  const title = '[Drift] ' + rel + ' - mimo-Terraform zmena detekovana';\n  let out = w.output.join('\\n').trim();\n  if (out.length > 5000) out = out.slice(0, 5000) + '\\n... (skratene)';\n  const ts = new Date().toISOString();\n  const issueBody = [\n    '### Drift detekovany v pracovnom adresari',\n    '',\n    '**Adresar:** `' + rel + '`',\n    '**Typ:** mimo-Terraform zmena (drift)',\n    '**Cas:** ' + ts,\n    '',\n    '```',\n    out || '(bez vystupu)',\n    '```',\n    '',\n    'Opravte pomocou `oxid apply -auto-approve` v adresari `' + w.path + '`.',\n    '',\n    '*Vygenerovane automaticky n8n workflow \"Drift -> GitHub issue + notifikacia\".*'\n  ].join('\\n');\n  const searchQuery = 'repo:' + 'ondrejnr/k3s-gitops' + ' is:issue is:open in:title \"' + title + '\"';\n  items.push({ json: {\n    workspace: w.path, relative: rel, title, issueBody,\n    searchUrl: 'https://api.github.com/search/issues?q=' + encodeURIComponent(searchQuery) + '&per_page=5'\n  } });\n}\nreturn items;"
+        "jsCode": "const input = $input.first().json || {};\nconst stdout = String(input.stdout || '');\nconst lines = stdout.split(/\\r?\\n/);\nlet cur = null;\nconst workspaces = [];\nfor (const line of lines) {\n  let m = line.match(/^===WS:(.+)$/);\n  if (m) { cur = { path: m[1].trim(), output: [] }; continue; }\n  m = line.match(/^===RC:(\\d+)$/);\n  if (m && cur) { cur.rc = Number(m[1]); workspaces.push(cur); cur = null; continue; }\n  if (cur) cur.output.push(line);\n}\nconst drift = workspaces.filter(w => w.rc === 2);\nconst items = [];\nfor (const w of drift) {\n  const rel = w.path.replace(/^\\/root\\/oxid-lab-pg\\//, 'pg/').replace(/^\\/root\\/oxid-lab\\//, '');\n  const title = '[Drift] ' + rel + ' - mimo-Terraform zmena detekovana';\n  let out = w.output.join('\\n').trim();\n  if (out.length > 5000) out = out.slice(0, 5000) + '\\n... (skratene)';\n  const ts = new Date().toISOString();\n  const tgText = '<b>Drift detekovany</b>\\nWorkspace: <code>' + rel + '</code>\\nCas: ' + ts + '\\n\\nGitHub issue: zakladam novy v ondrejnr/k3s-gitops.\\n\\nOprava: <code>oxid apply -auto-approve</code> v <code>' + w.path + '</code>.';\n  const issueBody = [\n    '### Drift detekovany v pracovnom adresari',\n    '',\n    '**Adresar:** `' + rel + '`',\n    '**Typ:** mimo-Terraform zmena (drift)',\n    '**Cas:** ' + ts,\n    '',\n    '```',\n    out || '(bez vystupu)',\n    '```',\n    '',\n    'Opravte pomocou `oxid apply -auto-approve` v adresari `' + w.path + '`.',\n    '',\n    '*Vygenerovane automaticky n8n workflow \"Drift -> GitHub issue + notifikacia\".*'\n  ].join('\\n');\n  const searchQuery = 'repo:' + 'ondrejnr/k3s-gitops' + ' is:issue is:open in:title \"' + title + '\"';\n  items.push({ json: {\n    workspace: w.path, relative: rel, title, issueBody, tgText,\n    searchUrl: 'https://api.github.com/search/issues?q=' + encodeURIComponent(searchQuery) + '&per_page=5'\n  } });\n}\nreturn items;"
       },
       "id": "code-drift-parse",
       "name": "Parse drift results",
@@ -171,6 +171,30 @@
         -220,
         480
       ]
+    },
+    {
+      "parameters": {
+        "chatId": "TELEGRAM_CHAT_ID",
+        "text": "={{ $('Parse drift results').item.json.tgText }}",
+        "additionalFields": {
+          "parse_mode": "HTML",
+          "appendAttribution": false
+        }
+      },
+      "credentials": {
+        "telegramApi": {
+          "id": "zmTVMUtlzkv02R29",
+          "name": "Telegram account"
+        }
+      },
+      "id": "tg-drift-alert",
+      "name": "Send Telegram drift alert",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1320,
+        300
+      ]
     }
   ],
   "connections": {
@@ -235,6 +259,17 @@
         [
           {
             "node": "oxid drift scan",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create GitHub issue": {
+      "main": [
+        [
+          {
+            "node": "Send Telegram drift alert",
             "type": "main",
             "index": 0
           }

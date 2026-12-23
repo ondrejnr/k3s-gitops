@@ -29,9 +29,9 @@ cloud, Kubernetes, VM, or DNS resources. The internal GitLab GitOps project is
 frozen; use the dedicated `ondrej-group/stategraph-oxid-lab` sandbox project.
 
 The Oxid sandbox lives on `cloud-worker` at
-`/root/oxid-lab/stategraph-integrated/lab`. Oxid owns `.oxid/oxid.db`; export
-the state with `oxid state export` before uploading it to TerraViz as
-`stategraph-oxid-lab`. Stategraph and Oxid intentionally use separate state
+`/root/oxid-lab/stategraph-integrated/lab`. Oxid owns `.oxid/oxid.db`; `oxid-lab-terraviz-sync.timer` on `cloud-worker`
+exports the state with `oxid state export` and uploads it to TerraViz as
+`stategraph-oxid-lab` every 15 minutes (upsert by state name). Stategraph and Oxid intentionally use separate state
 owners; never let both apply the same state. The Stategraph workflow is plan
 and policy-check only; the only apply is the manually run local-only Oxid
 example used to create a graphable state snapshot.
@@ -162,12 +162,20 @@ Oxid has no built-in scheduler or GitHub/GitLab issue hook. A systemd timer on
   [`scripts/`](scripts/)) run every 15 minutes (`OnCalendar=*:0/15`,
   `Persistent=true`).
 - Output goes to the journal and to `/var/log/oxid-lab-drift.log`.
+- Companion timer `oxid-lab-terraviz-sync.timer` (units in
+  [`scripts/`](scripts/)) exports the integrated sandbox state with
+  `oxid state export` and uploads it to TerraViz through its ClusterIP every
+  15 minutes, upserting the `stategraph-oxid-lab` entry; output goes to
+  `/var/log/oxid-lab-terraviz-sync.log`.
 
 ```bash
 systemctl list-timers oxid-lab-drift.timer
 systemctl start oxid-lab-drift.service   # run now
 tail -20 /var/log/oxid-lab-drift.log
 journalctl -u oxid-lab-drift.service -n 40
+systemctl list-timers oxid-lab-terraviz-sync.timer
+systemctl start oxid-lab-terraviz-sync.service   # refresh TerraViz now
+tail -5 /var/log/oxid-lab-terraviz-sync.log
 ```
 
 The service exits `0` even when drift is found (a `SUMMARY: drift detected`
@@ -227,6 +235,7 @@ Exported states from all labs were ingested into TerraViz's SQLite database:
 | `oxid-week2-mtx-app` | 2 |
 | `oxid-week2-lifecycle` | 3 |
 | `oxid-week4-drift` | 1 |
+| `stategraph-oxid-lab` | 4 (auto-synced every 15 min) |
 
 Open `https://terraviz.k3s-lab.local/` and sign in through Authentik
 (`labops-sso-admins`). TerraViz is read-only for plans/applies; use `oxid` on

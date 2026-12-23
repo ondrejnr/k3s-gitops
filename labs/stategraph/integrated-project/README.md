@@ -16,9 +16,10 @@ Kubernetes, cloud, VM, or DNS resources. The Terraform providers are `random`,
    Oxid owns its own SQLite state; it never shares a writable state with
    Stategraph. The `stategraph-lab/` tree omits the local-file drift resource,
    so its job cannot write into an ephemeral runner checkout.
-3. Export the Oxid state as a Terraform v4 `.tfstate` file and upload that
-   snapshot to TerraViz. TerraViz is a visual/read-only view, not a plan/apply
-   engine.
+3. The Oxid state is exported as a Terraform v4 `.tfstate` and uploaded to
+   TerraViz automatically every 15 minutes by `oxid-lab-terraviz-sync.timer`
+   on `cloud-worker` (the upload upserts the `stategraph-oxid-lab` entry by
+   name). TerraViz is a visual/read-only view, not a plan/apply engine.
 4. Oxid's existing n8n drift scanner discovers this workspace automatically.
    A manual edit to `managed.txt` is a safe local drift exercise; `oxid apply`
    restores it.
@@ -43,7 +44,7 @@ baseline, so its normal plan is a no-op. For a safe comparison, run
 `oxid plan -var=lab_revision=v2`: that proposes updates only to the sandbox's
 `terraform_data` and local file. Do not compare the raw counts directly; the
 two tools deliberately use independent states.
-The current demo MR is !4. Its Stategraph plan succeeded with `3 to add, 0 to
+The current demo MR is !5. Its Stategraph plan succeeded with `3 to add, 0 to
 change, 0 to destroy`; these are additions to Stategraph's intentionally empty
 backend, not resources being added to the K3s cluster.
 
@@ -78,10 +79,15 @@ SQLite state.
 
 ## TerraViz snapshot
 
-The state export is a snapshot, not a live connection. Upload it in TerraViz
-(`Add statefiles`) using the name `stategraph-oxid-lab`. Upload a fresh export
-after a successful Oxid apply to refresh the graph. Existing Oxid network/app
-states are also in TerraViz and show the cross-state dependency exercise.
+`oxid-lab-terraviz-sync.timer` on `cloud-worker` (source in
+[`../../scripts/`](../../scripts/), units `oxid-lab-terraviz-sync.service` /
+`.timer`) exports this workspace with `oxid state export` and uploads it to
+TerraViz through its ClusterIP every 15 minutes, upserting the
+`stategraph-oxid-lab` entry. The dashboard graph is therefore current within
+15 minutes of any Oxid apply; no manual upload is needed. For an immediate
+refresh run `systemctl start oxid-lab-terraviz-sync.service` and check
+`/var/log/oxid-lab-terraviz-sync.log`. Existing Oxid network/app states are
+also in TerraViz and show the cross-state dependency exercise.
 
 ## Watching the workflow
 
@@ -92,7 +98,10 @@ states are also in TerraViz and show the cross-state dependency exercise.
 - The Stategraph plan comment links to the run in the console:
   follow the **Outputs can be viewed in the Stategraph Console** link in the
   MR comment.
-- TerraViz: `https://terraviz.k3s-lab.local/` -> select `stategraph-oxid-lab`.
+- TerraViz: `https://terraviz.k3s-lab.local/` -> select `stategraph-oxid-lab`
+  (auto-synced every 15 minutes).
+- Drift alerts also arrive in Telegram (n8n workflow `Drift -> GitHub issue +
+  Telegram`), once per new drift issue.
 - Oxid runs: n8n `Drift -> GitHub issue` execution history, or the Oxid CLI on
   cloud-worker. Stategraph and Oxid results are independent because they have
   separate state owners.
