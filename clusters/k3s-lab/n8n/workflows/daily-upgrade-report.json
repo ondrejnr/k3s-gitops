@@ -1,0 +1,194 @@
+{
+  "name": "Daily upgrade report -> Telegram",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "days",
+              "daysInterval": 1,
+              "triggerAtHour": 7,
+              "triggerAtMinute": 0
+            }
+          ]
+        }
+      },
+      "id": "trig-sched",
+      "name": "Every day 7:00",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "trig-manual",
+      "name": "Manual run",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        220
+      ]
+    },
+    {
+      "parameters": {
+        "authentication": "privateKey",
+        "resource": "command",
+        "operation": "execute",
+        "command": "sh -c '\necho \"== cloud-worker ==\"\necho \"kernel: $(uname -r)\"\necho \"upgradable: $(apt list --upgradable 2>/dev/null | grep -c upgradable)\"\necho \"oxid: $(oxid --version 2>/dev/null | head -1)\"\necho \"stategraph: $(stategraph --version 2>/dev/null | head -1)\"\necho \"uptime: $(uptime -p 2>/dev/null)\"\ndf -h / | tail -1\necho \"== lab VMs ==\"\nvirsh list --all 2>/dev/null | tail -n +3\n'",
+        "cwd": "/root"
+      },
+      "credentials": {
+        "sshPrivateKey": {
+          "id": "n8n-ssh-cloud-worker",
+          "name": "cloud-worker root (oxid labs)"
+        }
+      },
+      "id": "ssh-cw-upg",
+      "name": "Scan cloud-worker",
+      "type": "n8n-nodes-base.ssh",
+      "typeVersion": 1,
+      "position": [
+        240,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "authentication": "privateKey",
+        "resource": "command",
+        "operation": "execute",
+        "command": "sh -c '\necho \"== k3s-cp ==\"\necho \"kernel: $(uname -r)\"\necho \"upgradable: $(sudo -n dnf -q list --upgradable 2>/dev/null | tail -n +2 | wc -l)\"\necho \"k3s: $(k3s --version 2>/dev/null | head -1)\"\ndf -h / | tail -1\necho \"== nodes ==\"\nsudo -n /usr/local/bin/kubectl get nodes --no-headers 2>/dev/null\n'",
+        "cwd": "/root"
+      },
+      "credentials": {
+        "sshPrivateKey": {
+          "id": "n8n-ssh-k3s-cp",
+          "name": "k3s-cp kubeadmin (health/upgrade)"
+        }
+      },
+      "id": "ssh-cp-upg",
+      "name": "Scan k3s-cp",
+      "type": "n8n-nodes-base.ssh",
+      "typeVersion": 1,
+      "position": [
+        240,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const items = $input.all();\nconst day = new Date().toISOString().slice(0, 10);\nlet text = 'Upgrade report ' + day + '\\n\\n';\nfor (const it of items) {\n  const out = (it.json.stdout || '').trim();\n  if (out) text += out + '\\n\\n';\n  const err = (it.json.stderr || '').trim();\n  if (err) text += '[stderr] ' + err.slice(0, 300) + '\\n\\n';\n}\nreturn [{ json: { report: text.slice(0, 3800) } }];"
+      },
+      "id": "code-report",
+      "name": "Build report",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        500,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "chatId": "REPLACE_CHAT_ID",
+        "text": "={{ $json.report }}",
+        "additionalFields": {}
+      },
+      "credentials": {
+        "telegramApi": {
+          "id": "telegram-lab-bot",
+          "name": "Telegram lab bot"
+        }
+      },
+      "id": "tg-send",
+      "name": "Send Telegram",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        720,
+        100
+      ]
+    }
+  ],
+  "connections": {
+    "Every day 7:00": {
+      "main": [
+        [
+          {
+            "node": "Scan cloud-worker",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Scan k3s-cp",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Manual run": {
+      "main": [
+        [
+          {
+            "node": "Scan cloud-worker",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Scan k3s-cp",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Scan cloud-worker": {
+      "main": [
+        [
+          {
+            "node": "Build report",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Scan k3s-cp": {
+      "main": [
+        [
+          {
+            "node": "Build report",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build report": {
+      "main": [
+        [
+          {
+            "node": "Send Telegram",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "id": "daily-upgrade-report"
+}
