@@ -65,3 +65,4 @@ resources:
   - stategraph.yaml
   - terraviz-namespace.yaml
   - terraviz.yaml
+  - n8n

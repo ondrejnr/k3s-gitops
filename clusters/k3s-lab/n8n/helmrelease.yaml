@@ -1,0 +1,49 @@
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: n8n
+  namespace: n8n
+spec:
+  interval: 30m
+  timeout: 10m
+  chart:
+    spec:
+      chart: n8n
+      version: "^2.0.0"
+      sourceRef:
+        kind: HelmRepository
+        name: n8n
+        namespace: n8n
+  install:
+    createNamespace: true
+    remediation:
+      retries: 3
+  upgrade:
+    remediation:
+      retries: 3
+  values:
+    queueMode:
+      enabled: false
+    database:
+      type: sqlite
+    redis:
+      enabled: false
+    persistence:
+      enabled: true
+    secretRefs:
+      existingSecret: n8n-core-secrets
+    ingress:
+      enabled: true
+      className: traefik
+      hosts:
+        - host: n8n.k3s-lab.local
+          paths:
+            - path: /
+              pathType: Prefix
+      tls:
+        - secretName: n8n-tls
+          hosts:
+            - n8n.k3s-lab.local
+    service:
+      type: ClusterIP
+      port: 80
