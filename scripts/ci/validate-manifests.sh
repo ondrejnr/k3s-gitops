@@ -2,7 +2,7 @@
 set -euo pipefail
 
 KUBERNETES_VERSION=1.37.0
-FLUX_VERSION=2.10.1
+FLUX_VERSION=2.10.2
 KUBECONFORM_VERSION=0.7.0
 tools=$(mktemp -d)
 trap 'rm -rf -- "$tools"' EXIT
