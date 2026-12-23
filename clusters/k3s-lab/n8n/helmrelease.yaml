@@ -32,6 +32,35 @@ spec:
       enabled: true
     secretRefs:
       existingSecret: n8n-core-secrets
+    extraEnv:
+      - name: N8N_OIDC_ENABLED
+        value: "true"
+      - name: N8N_OIDC_PROVIDER
+        value: generic
+      - name: N8N_OIDC_CLIENT_ID
+        valueFrom:
+          secretKeyRef:
+            name: n8n-oidc-client
+            key: AUTHENTIK_N8N_CLIENT_ID
+      - name: N8N_OIDC_CLIENT_SECRET
+        valueFrom:
+          secretKeyRef:
+            name: n8n-oidc-client
+            key: AUTHENTIK_N8N_CLIENT_SECRET
+      - name: N8N_OIDC_AUTHORIZATION_ENDPOINT
+        value: https://authentik.k3s-lab.local/application/o/n8n/authorize/
+      - name: N8N_OIDC_TOKEN_ENDPOINT
+        value: https://authentik.k3s-lab.local/application/o/n8n/token/
+      - name: N8N_OIDC_USERINFO_ENDPOINT
+        value: https://authentik.k3s-lab.local/application/o/n8n/userinfo/
+      - name: N8N_OIDC_SCOPES
+        value: openid email profile
+      - name: N8N_OIDC_USERNAME_CLAIM
+        value: username
+      - name: N8N_OIDC_ALLOW_SIGNUP
+        value: "false"
+      - name: N8N_OIDC_ALLOW_PASSWORD_LOGIN
+        value: "false"
     ingress:
       enabled: true
       className: traefik
@@ -47,3 +76,5 @@ spec:
     service:
       type: ClusterIP
       port: 80
+    annotations:
+      traefik.ingress.kubernetes.io/router.middlewares: n8n-n8n-authentik@kubernetescrd

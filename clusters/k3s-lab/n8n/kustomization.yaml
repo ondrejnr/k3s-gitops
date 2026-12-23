@@ -7,3 +7,5 @@ resources:
   - namespace.yaml
   - helmrepository.yaml
   - helmrelease.yaml
+  - middleware.yaml
+  - tls.yaml

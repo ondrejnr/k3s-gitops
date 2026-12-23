@@ -1,0 +1,21 @@
+apiVersion: cert-manager.io/v1
+kind: Issuer
+metadata:
+  name: n8n-web-ca
+  namespace: n8n
+spec:
+  ca:
+    secretName: n8n-web-ca
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: n8n-web
+  namespace: n8n
+spec:
+  secretName: n8n-tls
+  dnsNames:
+    - n8n.k3s-lab.local
+  issuerRef:
+    name: n8n-web-ca
+    kind: Issuer
