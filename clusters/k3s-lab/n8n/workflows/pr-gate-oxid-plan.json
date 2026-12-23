@@ -1,0 +1,387 @@
+{
+  "id": "pr-gate-oxid-plan",
+  "name": "PR gate - oxid plan (/plan comment)",
+  "active": false,
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 1
+            }
+          ]
+        }
+      },
+      "id": "trig-sched-1",
+      "name": "Every minute",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "https://api.github.com/repos/ondrejnr/k3s-gitops/pulls?state=open&per_page=20",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {},
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Accept",
+              "value": "application/vnd.github+json"
+            }
+          ]
+        }
+      },
+      "id": "http-list-prs",
+      "name": "List open PRs",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        220,
+        300
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "n8n-github-pat",
+          "name": "GitHub PAT (ondrejnr)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "=https://api.github.com/repos/ondrejnr/k3s-gitops/issues/{{ $json.number }}/comments?per_page=100",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {},
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Accept",
+              "value": "application/vnd.github+json"
+            }
+          ]
+        }
+      },
+      "id": "http-pr-comments",
+      "name": "Get PR comments",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        440,
+        300
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "n8n-github-pat",
+          "name": "GitHub PAT (ondrejnr)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const staticData = $getWorkflowStaticData('global');\nconst lastId = Number(staticData.lastPlanCommentId || 0);\nlet maxId = lastId;\nconst out = [];\n\nfor (const item of $input.all()) {\n  const c = item.json || {};\n  const body = typeof c.body === 'string' ? c.body.trim() : '';\n  if (!/^\\/plan(\\s|$)/i.test(body)) continue;\n  if (c.user && (c.user.type === 'Bot' || /\\[bot\\]$/i.test(String(c.user.login || '')))) continue;\n  const id = Number(c.id);\n  if (!Number.isFinite(id) || id <= lastId) continue;\n  const m = String(c.issue_url || '').match(/\\/issues\\/(\\d+)$/);\n  if (!m) continue;\n  const prNumber = Number(m[1]);\n  const arg = body.replace(/^\\/plan/i, '').trim();\n  let dir = '/root/oxid-lab/week1';\n  let usePg = false;\n  if (arg) {\n    if (!/^[A-Za-z0-9._\\/-]+$/.test(arg) || arg.includes('..')) continue;\n    if (arg.startsWith('pg/')) {\n      const sub = arg.slice(3).replace(/^\\/+|\\/+$/g, '');\n      if (!sub) continue;\n      dir = '/root/oxid-lab-pg/' + sub;\n      usePg = true;\n    } else {\n      const sub = arg.replace(/^\\/+|\\/+$/g, '');\n      if (!sub) continue;\n      dir = '/root/oxid-lab/' + sub;\n    }\n  }\n  if (id > maxId) maxId = id;\n  out.push({ json: { prNumber, commentId: id, author: c.user && c.user.login, dir, usePg, commentArg: arg } });\n}\nif (out.length > 0) staticData.lastPlanCommentId = maxId;\nreturn out;"
+      },
+      "id": "code-filter",
+      "name": "Filter /plan comments",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        660,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const out = [];\nfor (const item of $input.all()) {\n  const j = item.json;\n  let c = '';\n  if (j.usePg) c += '. /root/.oxid-env 2>/dev/null; ';\n  c += 'cd ' + JSON.stringify(j.dir) + \" 2>/dev/null || { echo '__N8N_META__\" + j.prNumber + '|' + j.commentId + '|' + j.dir + \"|NODIR'; exit 0; }; \";\n  c += 'NO_COLOR=1 oxid plan -detailed-exitcode 2>&1; rc=$?; echo; echo \"__N8N_META__' + j.prNumber + '|' + j.commentId + '|' + j.dir + '|$rc\"';\n  out.push({ json: { ...j, command: c } });\n}\nreturn out;"
+      },
+      "id": "code-build-cmd",
+      "name": "Build command",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        880,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "authentication": "privateKey",
+        "resource": "command",
+        "operation": "execute",
+        "command": "={{ $json.command }}",
+        "cwd": "/root"
+      },
+      "id": "ssh-oxid-plan",
+      "name": "Run oxid plan",
+      "type": "n8n-nodes-base.ssh",
+      "typeVersion": 1,
+      "position": [
+        1100,
+        300
+      ],
+      "credentials": {
+        "sshPrivateKey": {
+          "id": "n8n-ssh-cloud-worker",
+          "name": "cloud-worker root (oxid labs)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const out = [];\nfor (const item of $input.all()) {\n  const j = item.json || {};\n  const stdout = String(j.stdout || '');\n  let meta = null;\n  const kept = [];\n  for (const line of stdout.split(/\\r?\\n/)) {\n    const m = line.match(/^__N8N_META__(\\d+)\\|(\\d+)\\|(.+)\\|([^|]+)$/);\n    if (m) {\n      meta = { prNumber: Number(m[1]), commentId: Number(m[2]), dir: m[3], rc: m[4].trim() };\n    } else {\n      kept.push(line);\n    }\n  }\n  if (!meta) continue;\n  const rcRaw = meta.rc;\n  let statusText, gateState, gateDesc;\n  if (rcRaw === 'NODIR') {\n    statusText = '[WARN] Adresar neexistuje';\n    gateState = 'failure';\n    gateDesc = 'oxid plan: directory not found';\n  } else {\n    const rc = Number(rcRaw);\n    if (rc === 0) { statusText = '[OK] Ziadne zmeny (no-op)'; gateState = 'success'; gateDesc = 'oxid plan: no changes'; }\n    else if (rc === 2) { statusText = '[PLAN] Planovane zmeny'; gateState = 'success'; gateDesc = 'oxid plan: changes detected'; }\n    else { statusText = '[ERROR] Chyba pri plane (exit ' + rcRaw + ')'; gateState = 'failure'; gateDesc = 'oxid plan failed (exit ' + rcRaw + ')'; }\n  }\n  let planOutput = kept.join('\\n').replace(/^\\s+|\\s+$/g, '');\n  if (planOutput.length > 58000) planOutput = planOutput.slice(0, 58000) + '\\n... (skratene)';\n  const body = [\n    '### oxid plan - PR #' + meta.prNumber,\n    '',\n    '**Adresar:** `' + meta.dir + '`',\n    '**Stav:** ' + statusText,\n    '**Exit kod:** ' + rcRaw,\n    '',\n    '```',\n    planOutput || '(bez vystupu)',\n    '```',\n    '',\n    '*Vygenerovane n8n workflow \"PR gate - oxid plan\".*'\n  ].join('\\n');\n  out.push({ json: { prNumber: meta.prNumber, commentId: meta.commentId, dir: meta.dir, rc: rcRaw, statusText, gateState, gateDesc, commentBody: body } });\n}\nreturn out;"
+      },
+      "id": "code-parse",
+      "name": "Parse plan result",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1320,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://api.github.com/repos/ondrejnr/k3s-gitops/issues/{{ $json.prNumber }}/comments",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Accept",
+              "value": "application/vnd.github+json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ body: $json.commentBody }) }}",
+        "options": {}
+      },
+      "id": "http-post-comment",
+      "name": "Post PR comment",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1540,
+        300
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "n8n-github-pat",
+          "name": "GitHub PAT (ondrejnr)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "=https://api.github.com/repos/ondrejnr/k3s-gitops/pulls/{{ $('Parse plan result').item.json.prNumber }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {},
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Accept",
+              "value": "application/vnd.github+json"
+            }
+          ]
+        }
+      },
+      "id": "http-get-pr",
+      "name": "Get PR head",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1760,
+        300
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "n8n-github-pat",
+          "name": "GitHub PAT (ondrejnr)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://api.github.com/repos/ondrejnr/k3s-gitops/statuses/{{ $json.head.sha }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Accept",
+              "value": "application/vnd.github+json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ state: $('Parse plan result').item.json.gateState, context: 'oxid/plan', description: $('Parse plan result').item.json.gateDesc }) }}",
+        "options": {}
+      },
+      "id": "http-post-status",
+      "name": "Set commit status",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1980,
+        300
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "n8n-github-pat",
+          "name": "GitHub PAT (ondrejnr)"
+        }
+      }
+    },
+    {
+      "parameters": {},
+      "id": "trig-manual",
+      "name": "Manual run",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        -220,
+        480
+      ]
+    }
+  ],
+  "connections": {
+    "Every minute": {
+      "main": [
+        [
+          {
+            "node": "List open PRs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "List open PRs": {
+      "main": [
+        [
+          {
+            "node": "Get PR comments",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get PR comments": {
+      "main": [
+        [
+          {
+            "node": "Filter /plan comments",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Filter /plan comments": {
+      "main": [
+        [
+          {
+            "node": "Build command",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build command": {
+      "main": [
+        [
+          {
+            "node": "Run oxid plan",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Run oxid plan": {
+      "main": [
+        [
+          {
+            "node": "Parse plan result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse plan result": {
+      "main": [
+        [
+          {
+            "node": "Post PR comment",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Post PR comment": {
+      "main": [
+        [
+          {
+            "node": "Get PR head",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get PR head": {
+      "main": [
+        [
+          {
+            "node": "Set commit status",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Manual run": {
+      "main": [
+        [
+          {
+            "node": "List open PRs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {}
+}

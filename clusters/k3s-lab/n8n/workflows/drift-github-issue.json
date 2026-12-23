@@ -1,0 +1,249 @@
+{
+  "id": "drift-github-issue",
+  "name": "Drift -> GitHub issue",
+  "active": false,
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 15
+            }
+          ]
+        }
+      },
+      "id": "trig-sched-2",
+      "name": "Every 15 minutes",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "authentication": "privateKey",
+        "resource": "command",
+        "operation": "execute",
+        "command": "sh -c '\nset -u\nfor d in $(find /root/oxid-lab -name \"*.tf\" -printf \"%h\\n\" 2>/dev/null | sort -u); do\n  [ -d \"$d/.oxid\" ] || continue\n  echo \"===WS:$d\"\n  NO_COLOR=1 sh -c \"cd \\\"$d\\\" && oxid drift\" 2>&1\n  echo \"===RC:$?\"\ndone\nd=/root/oxid-lab-pg/demo\nif [ -d \"$d/.oxid\" ]; then\n  echo \"===WS:$d\"\n  NO_COLOR=1 sh -c \". /root/.oxid-env 2>/dev/null; cd \\\"$d\\\" && oxid drift\" 2>&1\n  echo \"===RC:$?\"\nfi\n'",
+        "cwd": "/root"
+      },
+      "id": "ssh-drift-scan",
+      "name": "oxid drift scan",
+      "type": "n8n-nodes-base.ssh",
+      "typeVersion": 1,
+      "position": [
+        220,
+        300
+      ],
+      "credentials": {
+        "sshPrivateKey": {
+          "id": "n8n-ssh-cloud-worker",
+          "name": "cloud-worker root (oxid labs)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const input = $input.first().json || {};\nconst stdout = String(input.stdout || '');\nconst lines = stdout.split(/\\r?\\n/);\nlet cur = null;\nconst workspaces = [];\nfor (const line of lines) {\n  let m = line.match(/^===WS:(.+)$/);\n  if (m) { cur = { path: m[1].trim(), output: [] }; continue; }\n  m = line.match(/^===RC:(\\d+)$/);\n  if (m && cur) { cur.rc = Number(m[1]); workspaces.push(cur); cur = null; continue; }\n  if (cur) cur.output.push(line);\n}\nconst drift = workspaces.filter(w => w.rc === 2);\nconst items = [];\nfor (const w of drift) {\n  const rel = w.path.replace(/^\\/root\\/oxid-lab-pg\\//, 'pg/').replace(/^\\/root\\/oxid-lab\\//, '');\n  const title = '[Drift] ' + rel + ' - mimo-Terraform zmena detekovana';\n  let out = w.output.join('\\n').trim();\n  if (out.length > 5000) out = out.slice(0, 5000) + '\\n... (skratene)';\n  const ts = new Date().toISOString();\n  const issueBody = [\n    '### Drift detekovany v pracovnom adresari',\n    '',\n    '**Adresar:** `' + rel + '`',\n    '**Typ:** mimo-Terraform zmena (drift)',\n    '**Cas:** ' + ts,\n    '',\n    '```',\n    out || '(bez vystupu)',\n    '```',\n    '',\n    'Opravte pomocou `oxid apply -auto-approve` v adresari `' + w.path + '`.',\n    '',\n    '*Vygenerovane automaticky n8n workflow \"Drift -> GitHub issue + notifikacia\".*'\n  ].join('\\n');\n  const searchQuery = 'repo:' + 'ondrejnr/k3s-gitops' + ' is:issue is:open in:title \"' + title + '\"';\n  items.push({ json: {\n    workspace: w.path, relative: rel, title, issueBody,\n    searchUrl: 'https://api.github.com/search/issues?q=' + encodeURIComponent(searchQuery) + '&per_page=5'\n  } });\n}\nreturn items;"
+      },
+      "id": "code-drift-parse",
+      "name": "Parse drift results",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        440,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "={{ $json.searchUrl }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {},
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Accept",
+              "value": "application/vnd.github+json"
+            }
+          ]
+        }
+      },
+      "id": "http-search-issue",
+      "name": "Search existing issue",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        660,
+        300
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "n8n-github-pat",
+          "name": "GitHub PAT (ondrejnr)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "cond-total-zero",
+              "leftValue": "={{ $json.total_count }}",
+              "rightValue": 0,
+              "operator": {
+                "type": "number",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "if-issue-missing",
+      "name": "Issue missing?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        880,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.github.com/repos/ondrejnr/k3s-gitops/issues",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Accept",
+              "value": "application/vnd.github+json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ title: $('Parse drift results').item.json.title, body: $('Parse drift results').item.json.issueBody, assignees: ['ondrejnr'] }) }}",
+        "options": {}
+      },
+      "id": "http-create-issue",
+      "name": "Create GitHub issue",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1100,
+        300
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "n8n-github-pat",
+          "name": "GitHub PAT (ondrejnr)"
+        }
+      }
+    },
+    {
+      "parameters": {},
+      "id": "trig-manual",
+      "name": "Manual run",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        -220,
+        480
+      ]
+    }
+  ],
+  "connections": {
+    "Every 15 minutes": {
+      "main": [
+        [
+          {
+            "node": "oxid drift scan",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "oxid drift scan": {
+      "main": [
+        [
+          {
+            "node": "Parse drift results",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse drift results": {
+      "main": [
+        [
+          {
+            "node": "Search existing issue",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Search existing issue": {
+      "main": [
+        [
+          {
+            "node": "Issue missing?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Issue missing?": {
+      "main": [
+        [
+          {
+            "node": "Create GitHub issue",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    },
+    "Manual run": {
+      "main": [
+        [
+          {
+            "node": "oxid drift scan",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {}
+}
