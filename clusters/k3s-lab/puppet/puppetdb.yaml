@@ -1,6 +1,12 @@
 # PuppetDB stores facts/catalogs/reports in PostgreSQL. The lab reuses the
 # existing CNPG cluster pg-ha-lab in postgres-lab; the database and role are
 # created by clusters/k3s-lab/postgres-lab/puppet-db.yaml.
+#
+# The image entrypoint waits for PUPPETDB_POSTGRES_HOSTNAME (default
+# "postgres") and PUPPETSERVER_HOSTNAME (default "puppet") to resolve, then
+# reads database.conf which needs PUPPETDB_POSTGRES_HOSTNAME/PORT/DATABASE,
+# PUPPETDB_USER and PUPPETDB_PASSWORD. The connection-string secret is not
+# used by this image; individual variables are set instead.
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -20,6 +26,7 @@ spec:
         app.kubernetes.io/name: puppetdb
     spec:
       automountServiceAccountToken: false
+      enableServiceLinks: false
       nodeSelector:
         kubernetes.io/hostname: cloud-worker
       securityContext:
@@ -37,14 +44,31 @@ spec:
             - name: http
               containerPort: 8080
           env:
-            - name: PUPPETDB_DATABASE_CONNECTION
-              # postgresql://puppetdb:<password>@pg-ha-lab-rw.postgres-lab.svc:5432/puppetdb
+            - name: PUPPETDB_POSTGRES_HOSTNAME
+              value: pg-ha-lab-rw.postgres-lab.svc.cluster.local
+            - name: PUPPETDB_POSTGRES_PORT
+              value: "5432"
+            - name: PUPPETDB_POSTGRES_DATABASE
+              value: puppetdb
+            - name: PUPPETDB_USER
+              value: puppetdb
+            - name: PUPPETDB_PASSWORD
               valueFrom:
                 secretKeyRef:
-                  name: puppetdb-connection
-                  key: connection
-            - name: PUPPETDB_CERTNAME
-              value: puppetdb.puppet.svc.cluster.local
+                  name: puppetdb-db-auth
+                  key: password
+            - name: PUPPETSERVER_HOSTNAME
+              value: puppetserver.puppet.svc.cluster.local
+            - name: PUPPETDB_WAITFORHEALTH_SECONDS
+              value: "60"
+            - name: PUPPETDB_WAITFORPOSTGRES_SECONDS
+              value: "120"
+            - name: PUPPETDB_NODE_TTL
+              value: 14d
+            - name: PUPPETDB_NODE_PURGE_TTL
+              value: 14d
+            - name: PUPPETDB_REPORT_TTL
+              value: 14d
           resources:
             requests:
               cpu: 100m
