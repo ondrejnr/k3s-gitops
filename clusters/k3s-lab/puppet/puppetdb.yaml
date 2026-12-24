@@ -5,8 +5,7 @@
 # The image entrypoint waits for PUPPETDB_POSTGRES_HOSTNAME (default
 # "postgres") and PUPPETSERVER_HOSTNAME (default "puppet") to resolve, then
 # reads database.conf which needs PUPPETDB_POSTGRES_HOSTNAME/PORT/DATABASE,
-# PUPPETDB_USER and PUPPETDB_PASSWORD. The connection-string secret is not
-# used by this image; individual variables are set instead.
+# PUPPETDB_USER and PUPPETDB_PASSWORD.
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -103,8 +102,7 @@ spec:
               mountPath: /opt/puppetlabs/server/data/puppetdb
       volumes:
         - name: data
-          persistentVolumeClaim:
-            claimName: puppetserver-data
+          emptyDir: {}
 ---
 apiVersion: v1
 kind: Service

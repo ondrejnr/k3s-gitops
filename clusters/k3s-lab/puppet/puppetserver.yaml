@@ -2,11 +2,11 @@
 # k3s-cp). Code (environments) lives on the puppetserver-code PVC so a
 # restart keeps the deployed manifests.
 #
-# The image entrypoint (20-use-templates-initially.sh) tries to rm -rf the
+# The image entrypoint (20-use-templates-initially.sh) rm -rf's the
 # root-owned /var/tmp/puppetserver/vendored-jruby-gems on first start, which
 # fails when the container runs as the non-root puppet user. The init
-# container runs that script once as root; afterwards the main container
-# starts as puppet without the failing cleanup.
+# container copies that tree into a writable emptyDir owned by puppet, so
+# the main container's cleanup succeeds.
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -37,24 +37,19 @@ spec:
         seccompProfile:
           type: RuntimeDefault
       initContainers:
-        - name: prepare-config
+        - name: prepare-tmp
           image: 192.168.93.10:30500/ondrej-group/k3s-gitops/puppetserver:7.9.2
           imagePullPolicy: IfNotPresent
           command: ["/bin/bash", "-c"]
           args:
             - |
               set -e
-              # Copy pristine config templates once (cp -n keeps existing).
-              cd /etc/puppetlabs/puppet
-              for f in auth.conf hiera.yaml puppet.conf puppetdb.conf; do
-                test -f "/var/tmp/puppet/$f" && cp -n "/var/tmp/puppet/$f" .
-              done
-              # Seed vendored gems into the data volume and hand them to the
-              # puppet user, so the main container's entrypoint cleanup works.
-              DEST=/opt/puppetlabs/server/data/puppetserver/vendored-jruby-gems
-              if [ -d /var/tmp/puppetserver/vendored-jruby-gems ] && [ ! -d "$DEST" ]; then
-                cp -R /var/tmp/puppetserver/vendored-jruby-gems "$DEST"
-                chown -R 999:999 "$DEST"
+              # Copy the root-owned vendored gems into the writable tmp
+              # volume and hand them to the puppet user (999).
+              if [ -d /var/tmp/puppetserver/vendored-jruby-gems ]; then
+                mkdir -p /tmpvol/puppetserver
+                cp -R /var/tmp/puppetserver/vendored-jruby-gems /tmpvol/puppetserver/
+                chown -R 999:999 /tmpvol/puppetserver
               fi
           securityContext:
             runAsNonRoot: false
@@ -68,8 +63,8 @@ spec:
                 - DAC_OVERRIDE
                 - FOWNER
           volumeMounts:
-            - name: data
-              mountPath: /opt/puppetlabs/server/data/puppetserver
+            - name: tmp
+              mountPath: /tmpvol
       containers:
         - name: puppetserver
           image: 192.168.93.10:30500/ondrej-group/k3s-gitops/puppetserver:7.9.2
@@ -118,13 +113,16 @@ spec:
               mountPath: /etc/puppetlabs/code
             - name: data
               mountPath: /opt/puppetlabs/server/data/puppetserver
+            - name: tmp
+              mountPath: /var/tmp/puppetserver
       volumes:
         - name: code
           persistentVolumeClaim:
             claimName: puppetserver-code
         - name: data
-          persistentVolumeClaim:
-            claimName: puppetserver-data
+          emptyDir: {}
+        - name: tmp
+          emptyDir: {}
 ---
 apiVersion: v1
 kind: Service
