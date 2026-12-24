@@ -2,11 +2,10 @@
 # k3s-cp). Code (environments) lives on the puppetserver-code PVC so a
 # restart keeps the deployed manifests.
 #
-# The image entrypoint (20-use-templates-initially.sh) rm -rf's the
-# root-owned /var/tmp/puppetserver/vendored-jruby-gems on first start, which
-# fails when the container runs as the non-root puppet user. The init
-# container copies that tree into a writable emptyDir owned by puppet, so
-# the main container's cleanup succeeds.
+# The Pupperware entrypoint scripts (chown of root-owned config paths, rm of
+# vendored gems) assume a root container; running as the non-root puppet
+# user breaks them. The container runs as root inside the lab node with all
+# capabilities dropped except what the entrypoint needs.
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -30,41 +29,9 @@ spec:
       nodeSelector:
         kubernetes.io/hostname: cloud-worker
       securityContext:
-        runAsNonRoot: true
-        runAsUser: 999
-        runAsGroup: 999
-        fsGroup: 999
+        runAsNonRoot: false
         seccompProfile:
           type: RuntimeDefault
-      initContainers:
-        - name: prepare-tmp
-          image: 192.168.93.10:30500/ondrej-group/k3s-gitops/puppetserver:7.9.2
-          imagePullPolicy: IfNotPresent
-          command: ["/bin/bash", "-c"]
-          args:
-            - |
-              set -e
-              # Copy the root-owned vendored gems into the writable tmp
-              # volume and hand them to the puppet user (999).
-              if [ -d /var/tmp/puppetserver/vendored-jruby-gems ]; then
-                mkdir -p /tmpvol/puppetserver
-                cp -R /var/tmp/puppetserver/vendored-jruby-gems /tmpvol/puppetserver/
-                chown -R 999:999 /tmpvol/puppetserver
-              fi
-          securityContext:
-            runAsNonRoot: false
-            runAsUser: 0
-            allowPrivilegeEscalation: false
-            capabilities:
-              drop:
-                - ALL
-              add:
-                - CHOWN
-                - DAC_OVERRIDE
-                - FOWNER
-          volumeMounts:
-            - name: tmp
-              mountPath: /tmpvol
       containers:
         - name: puppetserver
           image: 192.168.93.10:30500/ondrej-group/k3s-gitops/puppetserver:7.9.2
@@ -94,6 +61,12 @@ spec:
             capabilities:
               drop:
                 - ALL
+              add:
+                - CHOWN
+                - DAC_OVERRIDE
+                - FOWNER
+                - SETUID
+                - SETGID
           readinessProbe:
             tcpSocket:
               port: puppet
@@ -113,15 +86,11 @@ spec:
               mountPath: /etc/puppetlabs/code
             - name: data
               mountPath: /opt/puppetlabs/server/data/puppetserver
-            - name: tmp
-              mountPath: /var/tmp/puppetserver
       volumes:
         - name: code
           persistentVolumeClaim:
             claimName: puppetserver-code
         - name: data
-          emptyDir: {}
-        - name: tmp
           emptyDir: {}
 ---
 apiVersion: v1
