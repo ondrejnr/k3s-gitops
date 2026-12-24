@@ -39,12 +39,19 @@ Stategraph na MR spustí `tf/init`, `tf/plan`, `env` a `tf/conftest`. Merge do
   merge iba pre Maintainerov a `allow_force_push=false`. Token portálu je
   Developer, takže nevie pushovať ani mergovať do `main` — vie len vytvoriť
   vetvu a MR; každý merge je manuálny review v GitLabe.
-- **Autentifikácia web UI:** Traefik `BasicAuth` middleware
-  `gitops-portal-auth` (apr1 hash v SOPS Secret `gitops-portal-auth`,
-  credentials mimo repozitára v
-  `C:\Users\ondre\Documents\K3sLab\secrets\gitops-portal-auth.txt`). Traefik
-  posiela meno užívateľa v `X-Webauth-User`, appka ho používa ako actor v
-  audite.
+- **Autentifikácia web UI (Authentik SSO / OIDC):** žiadne lokálne meno ani
+  heslo. Ingress posiela neprihláseného návštevníka na `/portal/login`, appka
+  ho presmeruje na Authentik OAuth2 provider `gitops-portal` (application
+  `GitOps Portal`, launch URL `https://192.168.93.10/portal/`, redirect URI
+  `https://192.168.93.10/portal/oauth2/callback`, iba skupina
+  `labops-sso-admins`). Po prihlásení appka vymení authorization code za token
+  cez `token_endpoint`, overí `id_token` (`iss`, `aud`, `nonce`, `exp`, `sub`),
+  načíta `userinfo` (kontrola skupiny `labops-sso-admins`, ak je claim
+  prítomný) a vydá HMAC-podpísanú session cookie `portal_session` (12 h,
+  HttpOnly, Secure, SameSite=Lax). Odhlásenie ide cez Authentik
+  `end_session_endpoint`. Blueprint je v
+  `clusters/k3s-lab/secrets/authentik-portal-blueprint.sops.yaml`, klient v
+  `authentik-portal-client.sops.yaml` a `gitops-portal-oidc.sops.yaml`.
 - **CSRF:** každý `POST` vyžaduje zhodu `Origin`/`Referer` s `Host`; bez nej
   vráti 403 a zapíše audit. Validácia vstupov je allowlist cieľov, verzií a
   regex názvu zmeny.
@@ -67,7 +74,7 @@ do in-cluster registru:
 
 ```bash
 scp -r app/gitops-portal cloud-worker:/tmp/gitops-portal-build
-ssh cloud-worker 'cd /tmp/gitops-portal-build && podman build -t 192.168.93.10:30500/ondrej-group/k3s-gitops/gitops-portal:main-20261224 . && podman push --tls-verify=false 192.168.93.10:30500/ondrej-group/k3s-gitops/gitops-portal:main-20261224'
+ssh cloud-worker 'cd /tmp/gitops-portal-build && podman build -t 192.168.93.10:30500/ondrej-group/k3s-gitops/gitops-portal:main-20261224-oidc . && podman push --tls-verify=false 192.168.93.10:30500/ondrej-group/k3s-gitops/gitops-portal:main-20261224-oidc'
 ```
 
 Po zmene tagu uprav `image:` v `clusters/k3s-lab/gitops-portal/deployment.yaml`

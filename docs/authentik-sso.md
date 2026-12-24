@@ -16,6 +16,7 @@ The user's `labops_oidc_subject` attribute remains `labops-admin`. The `Lab SSO 
 - **Headlamp** opens `/headlamp/` through Traefik forward authentication against Authentik's embedded outpost. Its backend uses its existing service account with read-only access plus permission to delete Events in the core and `events.k8s.io` API groups. No workload write permissions or separate OIDC client are added. Unauthenticated requests are redirected to Authentik rather than receiving the tokenless dashboard.
 - **Grafana** shows a **Sign in with Authentik** button at `/grafana/login`. Members of `labops-sso-admins` get the Grafana `Admin` role (from the `groups` claim of the stable profile mapping); the Grafana login is the `labops-admin` subject. The local `admin` form login remains as break-glass. Grafana validates the Authentik certificate with the `lab-ca` ConfigMap. See [monitoring.md](monitoring.md).
 - **Flux Web UI** opens at `/` (the lab origin root) and authenticates directly with Authentik OIDC. The operator serves its SPA and API from absolute `/assets` and `/api/v1` paths, so it cannot be mounted under a `/flux` prefix; the root Ingress rule is a catch-all behind the more specific application paths. The `labops-sso-admins` group is granted a dedicated role for Flux reconcile/suspend/resume/download and workload restart actions, with read access to Flux resources, workloads, pods, events, Secrets, and the objects shown in the managed-objects inventory (ConfigMaps, Services, Namespaces, Ingresses, CRDs, RBAC, and Traefik, cert-manager, CloudNativePG, VictoriaMetrics and Helm CRDs in [rbac.yaml](../clusters/k3s-lab/flux-operator/rbac.yaml)). Secrets are read-only and visible in the Flux Web UI for this SSO admin group by explicit lab decision (2026-12-24); changes still go through Flux (no create/update/delete on Secrets). Actions use Flux Operator's fine-grained authorization mode. The operator trusts Authentik through the public lab root CA in its `flux-operator-oidc-ca` ConfigMap.
+- **GitOps Self-Service Portal** opens at `https://192.168.93.10/portal/` and signs in through its own Authentik OIDC provider `gitops-portal` (application `GitOps Portal`, redirect URI `https://192.168.93.10/portal/oauth2/callback`, group `labops-sso-admins`). There is no local portal password; the blueprint is `clusters/k3s-lab/secrets/authentik-portal-blueprint.sops.yaml` and the client credentials are SOPS-encrypted. The portal validates `id_token` claims and `userinfo`, then keeps an HMAC-signed session cookie for 12 hours; logout uses Authentik's `end_session_endpoint`.
 - **Terraform** opens Terrakube through its single Authentik application. Dex
   bridges Authentik OIDC and forwards the `labops-sso-admins` group to
   Terrakube; the local LDAP connector is disabled. See [terrakube.md](terrakube.md).
@@ -27,6 +28,7 @@ Signing in directly at `https://192.168.93.10/auth/` opens the Authentik applica
 - Headlamp opens `/headlamp/`.
 - Grafana opens `/grafana/`.
 - Flux Web UI opens `/`.
+- GitOps Portal opens `/portal/`.
 - Terraform opens `https://192.168.93.10:30443/`.
 - TerraViz opens `https://terraviz.k3s-lab.local/`.
 
