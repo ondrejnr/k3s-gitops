@@ -242,8 +242,11 @@ state name):
 | `oxid-week4-drift` | 1 |
 | `stategraph-oxid-lab` | 4 (auto-synced every 15 min) |
 
-`oxid-week1` is a frozen historical duplicate of `oxid-week1-current` (same
-lineage); the timer keeps only `oxid-week1-current` current.
+The stale `oxid-week1` duplicate (same lineage as `oxid-week1-current`) was
+removed from TerraViz on 2026-12-24; the timer keeps `oxid-week1-current`
+current. TerraViz has no delete API, so the removal was a direct SQLite edit
+on the `terraviz-data` hostPath with `terraviz` scaled to 0 (backup taken
+first, `PRAGMA integrity_check` ok afterwards).
 
 Open `https://terraviz.k3s-lab.local/` and sign in through Authentik
 (`labops-sso-admins`). TerraViz is read-only for plans/applies; use `oxid` on
