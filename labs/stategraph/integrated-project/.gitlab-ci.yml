@@ -27,12 +27,25 @@ include:
       RUNS_ON: $[[ inputs.RUNS_ON ]]
 
 stages:
+  - .pre
   - terrateam
 
 workflow:
   rules:
     - if: '$CI_PIPELINE_SOURCE == "api"'
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+
+# Auto-created non-api pipelines (e.g. the external pipelines produced by the
+# Stategraph MR flow) match no job below and would otherwise sit pending
+# forever with zero jobs (cancel is a no-op for those; deletion needs Owner).
+# This trivial job runs on every non-api pipeline so those complete instead of
+# piling up. The terrateam pipeline (source=api) is untouched.
+noop_non_api:
+  stage: .pre
+  script:
+    - echo "no-op job - keeps non-api pipelines from being empty"
+  rules:
+    - if: '$CI_PIPELINE_SOURCE != "api"'
 
 terrateam_job:
   extends: .terrateam_template

@@ -59,6 +59,11 @@ backend, not resources being added to the K3s cluster.
   writable backend or let both tools apply the same state.
 - Never commit `.oxid/`, `.tfstate`, plan files, or generated `managed.txt`.
 - Do not use the frozen internal `ondrej-group/k3s-gitops` GitLab project.
+- The `.gitlab-ci.yml` has a `noop_non_api` job (`.pre` stage) so any
+  auto-created non-api pipeline runs a trivial job and completes; without it
+  those pipelines stay empty and pending forever (deletion needs Owner, cancel
+  is a no-op for job-less pipelines). Keep the rule `$CI_PIPELINE_SOURCE !=
+  "api"` so the Stategraph terrateam pipeline is never touched.
 
 ## Oxid commands on cloud-worker
 
