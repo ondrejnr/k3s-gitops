@@ -671,13 +671,17 @@ def html_page(
             f"<td>{html.escape(tpl_name)}</td>"
             f"<td>{html.escape(a['change_name'])}</td>"
             f'<td><span class="badge {badge}"><span class="badge-dot"></span>{label}</span></td>'
-            f"<td>{mr}</td><td class=\"detail\">{html.escape(a['detail'])}</td>"
+            f"<td>{mr}</td><td class='detail'>{html.escape(a['detail'])}</td>"
             "</tr>"
         )
+    empty_row = (
+        '<tr><td colspan="7"><div class="empty"><span>◌</span>'
+        "Zatiaľ žiadne akcie. Vytvor prvý merge request.</div></td></tr>"
+    )
     audit_html = (
         '<div class="table-wrap"><table><thead><tr><th>Čas (UTC)</th><th>Actor</th><th>Šablóna</th>'
         "<th>Názov zmeny</th><th>Stav</th><th>MR</th><th>Detail</th></tr></thead>"
-        f"<tbody>{''.join(rows) or '<tr><td colspan=\"7\"><div class=\"empty\"><span>◌</span>Zatiaľ žiadne akcie. Vytvor prvý merge request.</div></td></tr>'}</tbody></table></div>"
+        f"<tbody>{''.join(rows) or empty_row}</tbody></table></div>"
     )
 
     initials = "".join(part[0].upper() for part in (actor_name or actor or "?").replace("_", " ").replace("-", " ").split()[:2]) or "?"
