@@ -44,7 +44,7 @@ spec:
               # 20-configure-ssl.sh chowns $SSLDIR even when USE_PUPPETSERVER
               # is false; create it first.
               mkdir -p /opt/puppetlabs/server/data/puppetdb/certs
-              exec /docker-entrypoint.sh
+              exec /docker-entrypoint.sh start
           ports:
             - name: http
               containerPort: 8080
