@@ -1,0 +1,96 @@
+# PuppetDB stores facts/catalogs/reports in PostgreSQL. The lab reuses the
+# existing CNPG cluster pg-ha-lab in postgres-lab; the database and role are
+# created by clusters/k3s-lab/postgres-lab/puppet-db.yaml.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: puppetdb
+  namespace: puppet
+spec:
+  replicas: 1
+  revisionHistoryLimit: 2
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: puppetdb
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: puppetdb
+    spec:
+      automountServiceAccountToken: false
+      nodeSelector:
+        kubernetes.io/hostname: cloud-worker
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 999
+        runAsGroup: 999
+        fsGroup: 999
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: puppetdb
+          image: 192.168.93.10:30500/ondrej-group/k3s-gitops/puppetdb:latest
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 8080
+          env:
+            - name: PUPPETDB_DATABASE_CONNECTION
+              # postgresql://puppetdb:<password>@pg-ha-lab-rw.postgres-lab.svc:5432/puppetdb
+              valueFrom:
+                secretKeyRef:
+                  name: puppetdb-connection
+                  key: connection
+            - name: PUPPETDB_CERTNAME
+              value: puppetdb.puppet.svc.cluster.local
+          resources:
+            requests:
+              cpu: 100m
+              memory: 512Mi
+            limits:
+              cpu: 1000m
+              memory: 1Gi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: false
+            capabilities:
+              drop:
+                - ALL
+          readinessProbe:
+            httpGet:
+              path: /status/v1/simple
+              port: http
+            initialDelaySeconds: 60
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 12
+          livenessProbe:
+            httpGet:
+              path: /status/v1/simple
+              port: http
+            initialDelaySeconds: 120
+            periodSeconds: 20
+            timeoutSeconds: 5
+            failureThreshold: 6
+          volumeMounts:
+            - name: data
+              mountPath: /opt/puppetlabs/server/data/puppetdb
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: puppetserver-data
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: puppetdb
+  namespace: puppet
+spec:
+  selector:
+    app.kubernetes.io/name: puppetdb
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http

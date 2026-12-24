@@ -1,0 +1,30 @@
+apiVersion: postgresql.cnpg.io/v1
+kind: DatabaseRole
+metadata:
+  name: puppetdb
+  namespace: postgres-lab
+  annotations:
+    kustomize.toolkit.fluxcd.io/prune: disabled
+spec:
+  name: puppetdb
+  cluster:
+    name: pg-ha-lab
+  login: true
+  connectionLimit: 20
+  databaseRoleReclaimPolicy: retain
+  passwordSecret:
+    name: puppetdb-db-auth
+---
+apiVersion: postgresql.cnpg.io/v1
+kind: Database
+metadata:
+  name: puppetdb
+  namespace: postgres-lab
+  annotations:
+    kustomize.toolkit.fluxcd.io/prune: disabled
+spec:
+  name: puppetdb
+  owner: puppetdb
+  cluster:
+    name: pg-ha-lab
+  databaseReclaimPolicy: retain

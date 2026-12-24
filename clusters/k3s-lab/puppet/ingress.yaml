@@ -1,0 +1,45 @@
+# Puppetboard behind Authentik forward-auth: unauthenticated visitors are
+# redirected to Authentik, only labops-sso-admins get in (same as Headlamp).
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: puppetboard-https-redirect
+  namespace: puppet
+spec:
+  redirectScheme:
+    scheme: https
+    permanent: true
+---
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: puppetboard-authentik
+  namespace: puppet
+spec:
+  forwardAuth:
+    address: http://authentik-server.authentik.svc.cluster.local/outpost.goauthentik.io/auth/traefik
+    trustForwardHeader: true
+    maxResponseBodySize: 4194304
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: puppetboard
+  namespace: puppet
+  annotations:
+    traefik.ingress.kubernetes.io/router.entrypoints: web,websecure
+    traefik.ingress.kubernetes.io/router.middlewares: puppet-puppetboard-https-redirect@kubernetescrd,puppet-puppetboard-authentik@kubernetescrd
+spec:
+  ingressClassName: traefik
+  tls:
+    - secretName: lab-tls
+  rules:
+    - http:
+        paths:
+          - path: /puppetboard
+            pathType: Prefix
+            backend:
+              service:
+                name: puppetboard
+                port:
+                  number: 80

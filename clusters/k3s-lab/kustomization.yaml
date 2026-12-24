@@ -67,4 +67,5 @@ resources:
   - terraviz.yaml
   - cafe-lab.yaml
   - gitops-portal.yaml
+  - puppet.yaml
   - n8n.yaml

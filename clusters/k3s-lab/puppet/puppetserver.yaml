@@ -1,0 +1,111 @@
+# puppetserver serves Puppet agent runs for the lab hosts (cloud-worker,
+# k3s-cp). Code (environments) lives on the puppetserver-code PVC so a
+# restart keeps the deployed manifests.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: puppetserver
+  namespace: puppet
+spec:
+  replicas: 1
+  revisionHistoryLimit: 2
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: puppetserver
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: puppetserver
+    spec:
+      automountServiceAccountToken: false
+      nodeSelector:
+        kubernetes.io/hostname: cloud-worker
+      securityContext:
+        # puppet user inside the image
+        runAsNonRoot: true
+        runAsUser: 999
+        runAsGroup: 999
+        fsGroup: 999
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: puppetserver
+          image: 192.168.93.10:30500/ondrej-group/k3s-gitops/puppetserver:7.9.2
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: puppet
+              containerPort: 8140
+          env:
+            - name: PUPPETSERVER_HOSTNAME
+              value: puppetserver.puppet.svc.cluster.local
+            - name: PUPPETDB_SERVER_URLS
+              value: http://puppetdb.puppet.svc.cluster.local:8080
+            - name: DNS_ALT_NAMES
+              value: puppet,puppetserver,puppetserver.puppet,puppetserver.puppet.svc,puppetserver.puppet.svc.cluster.local,puppet.puppet,puppet.puppet.svc,puppet.puppet.svc.cluster.local
+          resources:
+            requests:
+              cpu: 200m
+              memory: 1Gi
+            limits:
+              cpu: 2000m
+              memory: 2Gi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: false
+            capabilities:
+              drop:
+                - ALL
+          readinessProbe:
+            tcpSocket:
+              port: puppet
+            initialDelaySeconds: 90
+            periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 12
+          livenessProbe:
+            tcpSocket:
+              port: puppet
+            initialDelaySeconds: 150
+            periodSeconds: 20
+            timeoutSeconds: 3
+            failureThreshold: 6
+          volumeMounts:
+            - name: code
+              mountPath: /etc/puppetlabs/code
+            - name: data
+              mountPath: /opt/puppetlabs/server/data/puppetserver
+      volumes:
+        - name: code
+          persistentVolumeClaim:
+            claimName: puppetserver-code
+        - name: data
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: puppetserver
+  namespace: puppet
+spec:
+  selector:
+    app.kubernetes.io/name: puppetserver
+  ports:
+    - name: puppet
+      port: 8140
+      targetPort: puppet
+---
+# Short DNS name "puppet.puppet.svc" is what agents default to.
+apiVersion: v1
+kind: Service
+metadata:
+  name: puppet
+  namespace: puppet
+spec:
+  selector:
+    app.kubernetes.io/name: puppetserver
+  ports:
+    - name: puppet
+      port: 8140
+      targetPort: puppet
