@@ -57,6 +57,12 @@ TerraViz nájde väzbu `cafe-app → cafe-network` (cez
 `cloud-worker` v `/root/oxid-lab/exports/cafe-app-v1.tfstate` a
 `cafe-app-v2.tfstate`.
 
+**GitOps dôkaz (Flux):** commit `6cc81aa` do `main`; Flux Kustomization
+`flux-system/cafe-lab` je `Ready=True` (applied revision `main@sha1:6cc81aa`)
+a v namespace `cafe-lab` existuje ConfigMap `cafe-menu` s rovnakým obsahom ako
+`/root/oxid-lab/cafe-lab/cafe-app/menu.txt` (revision `v2`,
+`cafe-app-warm-hen`, `cafe-net-loyal-pegasus`).
+
 ## 4. Riziko a blast radius
 
 - Lokálne cvičenie: žiadne cloudové ani klastrové prostriedky okrem
