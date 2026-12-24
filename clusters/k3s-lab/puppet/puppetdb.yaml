@@ -37,6 +37,14 @@ spec:
         - name: puppetdb
           image: 192.168.93.10:30500/ondrej-group/k3s-gitops/puppetdb:latest
           imagePullPolicy: IfNotPresent
+          command: ["/bin/bash", "-c"]
+          args:
+            - |
+              set -e
+              # 20-configure-ssl.sh chowns $SSLDIR even when USE_PUPPETSERVER
+              # is false; create it first.
+              mkdir -p /opt/puppetlabs/server/data/puppetdb/certs
+              exec /docker-entrypoint.sh
           ports:
             - name: http
               containerPort: 8080
