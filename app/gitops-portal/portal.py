@@ -28,6 +28,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from datetime import datetime, timezone
+from decimal import Decimal, InvalidOperation
 from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
@@ -97,10 +98,157 @@ TEMPLATES = [
         "tags": ["Rego", "Conftest"],
         "fields": [],
     },
+    {
+        "id": "release-v4",
+        "name": "Vydať menu v4",
+        "kicker": "Release",
+        "description": "Nastaví lab_revision na v4 a spustí Stategraph plan + Conftest cez rovnaký schvaľovací proces ako v3.",
+        "operation": "set_revision",
+        "version": "v4",
+        "file": "stategraph-lab/main.tf",
+        "icon": "rocket",
+        "accent": "green",
+        "tags": ["lab_revision", "Stategraph"],
+        "fields": [],
+    },
+    {
+        "id": "rollback-v1",
+        "name": "Rollback na v1",
+        "kicker": "Rollback",
+        "description": "Vráti lab_revision na základnú verziu v1 cez merge request s planom a policy kontrolou.",
+        "operation": "set_revision",
+        "version": "v1",
+        "file": "stategraph-lab/main.tf",
+        "icon": "undo",
+        "accent": "blue",
+        "tags": ["lab_revision", "Rollback"],
+        "fields": [],
+    },
+    {
+        "id": "release-channel",
+        "name": "Kanál vydania",
+        "kicker": "Konfigurácia",
+        "description": "Nastaví channel (dev / staging / prod) v terraform_data.app_config.input. In-place update bez nahradenia resource.",
+        "operation": "set_app_channel",
+        "file": "stategraph-lab/main.tf",
+        "icon": "tag",
+        "accent": "violet",
+        "tags": ["app_config", "in-place"],
+        "fields": [
+            {
+                "name": "channel",
+                "label": "Kanál",
+                "type": "select",
+                "options": ["dev", "staging", "prod"],
+                "default": "dev",
+            }
+        ],
+    },
+    {
+        "id": "release-note",
+        "name": "Poznámka k vydaniu",
+        "kicker": "Konfigurácia",
+        "description": "Pridá alebo upraví release_note v terraform_data.app_config.input. Vhodné na krátky popis zmeny v pláne.",
+        "operation": "set_release_note",
+        "file": "stategraph-lab/main.tf",
+        "icon": "note",
+        "accent": "blue",
+        "tags": ["app_config", "in-place"],
+        "fields": [
+            {
+                "name": "note",
+                "label": "Poznámka (3–80 znakov)",
+                "type": "text",
+                "default": "",
+                "placeholder": "napr. jesenne-menu-2026",
+                "maxlength": 80,
+            }
+        ],
+    },
+    {
+        "id": "menu-item",
+        "name": "Položka menu",
+        "kicker": "Dáta",
+        "description": "Vytvorí alebo upraví terraform_data.menu_item (názov, kategória, cena). Existujúcu položku mení in-place.",
+        "operation": "set_menu_item",
+        "file": "stategraph-lab/main.tf",
+        "icon": "sparkles",
+        "accent": "green",
+        "tags": ["terraform_data", "upsert"],
+        "fields": [
+            {
+                "name": "item_name",
+                "label": "Názov položky",
+                "type": "text",
+                "default": "",
+                "placeholder": "napr. Latte",
+                "maxlength": 40,
+            },
+            {
+                "name": "category",
+                "label": "Kategória",
+                "type": "select",
+                "options": ["coffee", "tea", "dessert", "food"],
+                "default": "coffee",
+            },
+            {
+                "name": "price",
+                "label": "Cena (EUR)",
+                "type": "number",
+                "default": "3.50",
+                "min": "0.50",
+                "max": "99.99",
+                "step": "0.01",
+            },
+        ],
+    },
+    {
+        "id": "menu-file",
+        "name": "Vygenerovať menu.txt",
+        "kicker": "Súbor",
+        "description": "Pridá provider local a resource local_file.menu, ktorý vygeneruje menu.txt s aktuálnou lab_revision. Create-only.",
+        "operation": "set_local_menu_file",
+        "file": "stategraph-lab/main.tf",
+        "icon": "file",
+        "accent": "amber",
+        "tags": ["local_file", "provider"],
+        "fields": [],
+    },
+    {
+        "id": "policy-blast-radius",
+        "name": "Limit počtu zmien",
+        "kicker": "Policy",
+        "description": "Pridá Rego pravidlo, ktoré zablokuje plán s viac ako 5 zmenenými resource a Terraform output pre spustenie workflow.",
+        "operation": "add_policy_blast_radius",
+        "file": "policy/main.rego + stategraph-lab/main.tf",
+        "icon": "shield",
+        "accent": "amber",
+        "tags": ["Rego", "Conftest"],
+        "fields": [],
+    },
+    {
+        "id": "policy-menu-prefix",
+        "name": "Allowlist prefixov menu",
+        "kicker": "Policy",
+        "description": "Obmedzí prefix random_pet.menu na lab-menu / lab-cafe / lab-special a pridá output pre Stategraph workflow.",
+        "operation": "add_policy_menu_prefix",
+        "file": "policy/main.rego + stategraph-lab/main.tf",
+        "icon": "shield",
+        "accent": "amber",
+        "tags": ["Rego", "Conftest"],
+        "fields": [],
+    },
 ]
 TEMPLATES_BY_ID = {t["id"]: t for t in TEMPLATES}
 MENU_RESOURCE_PREFIXES = ["lab-menu", "lab-cafe", "lab-special"]
+MENU_ITEM_CATEGORIES = ["coffee", "tea", "dessert", "food"]
+RELEASE_CHANNELS = ["dev", "staging", "prod"]
 POLICY_GUARD_MARKER = "portal-template: random-pet-length-guard"
+BLAST_RADIUS_MARKER = "portal-template: blast-radius-guard"
+MENU_PREFIX_MARKER = "portal-template: menu-prefix-guard"
+RELEASE_NOTE_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9 ._:-]{2,79}$")
+MENU_ITEM_NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9 ._-]{1,39}$")
+PRICE_RE = re.compile(r"^\d{1,2}(?:\.\d{1,2})?$")
 
 OIDC_ISSUER = os.environ.get("PORTAL_OIDC_ISSUER", "https://192.168.93.10/auth/application/o/gitops-portal/")
 OIDC_CLIENT_ID = os.environ.get("PORTAL_OIDC_CLIENT_ID", "")
@@ -617,6 +765,293 @@ class OIDCClient:
         return BASE_PATH + "/"
 
 
+def _matching_brace(text: str, open_idx: int) -> int:
+    depth = 0
+    in_string = False
+    escaped = False
+    for idx in range(open_idx, len(text)):
+        ch = text[idx]
+        if in_string:
+            if escaped:
+                escaped = False
+            elif ch == "\\":
+                escaped = True
+            elif ch == '"':
+                in_string = False
+            continue
+        if ch == '"':
+            in_string = True
+        elif ch == "{":
+            depth += 1
+        elif ch == "}":
+            depth -= 1
+            if depth == 0:
+                return idx
+    return -1
+
+
+def _find_block(content: str, pattern: str) -> tuple[int, int, int] | None:
+    """Return (header_start, open_brace, close_brace) for the first HCL block."""
+    match = re.search(pattern, content)
+    if not match:
+        return None
+    open_idx = content.find("{", match.start())
+    if open_idx == -1:
+        return None
+    close_idx = _matching_brace(content, open_idx)
+    if close_idx == -1:
+        return None
+    return match.start(), open_idx, close_idx
+
+
+def _resource_pattern(resource_type: str, resource_name: str) -> str:
+    return (
+        'resource\\s+"' + re.escape(resource_type) + '"\\s+"'
+        + re.escape(resource_name) + '"\\s*\\{'
+    )
+
+
+def _resource_input_span(content: str, resource_type: str, resource_name: str) -> tuple[int, int] | None:
+    block = _find_block(content, _resource_pattern(resource_type, resource_name))
+    if not block:
+        return None
+    _start, open_idx, close_idx = block
+    body = content[open_idx + 1 : close_idx]
+    match = re.search(r"\binput\s*=\s*\{", body)
+    if not match:
+        return None
+    open_rel = body.find("{", match.start())
+    close_rel = _matching_brace(body, open_rel)
+    if close_rel == -1:
+        return None
+    return open_idx + 1 + open_rel + 1, open_idx + 1 + close_rel
+
+
+def get_app_config_attr(content: str, key: str) -> str | None:
+    span = _resource_input_span(content, "terraform_data", "app_config")
+    if not span:
+        return None
+    inner = content[span[0] : span[1]]
+    match = re.search(
+        r"^\s*" + re.escape(key) + r'\s*=\s*"([^"]*)"\s*$', inner, re.MULTILINE
+    )
+    return match.group(1) if match else None
+
+
+def set_app_config_attr(content: str, key: str, value: str, label: str) -> tuple[str, str]:
+    span = _resource_input_span(content, "terraform_data", "app_config")
+    if not span:
+        raise PortalError("V súbore sa nenašiel terraform_data.app_config s blokom input.")
+    inner = content[span[0] : span[1]]
+    pattern = re.compile(
+        r"^([ \t]*)" + re.escape(key) + r'\s*=\s*"([^"]*)"[ \t]*$', re.MULTILINE
+    )
+    match = pattern.search(inner)
+    if match:
+        old = match.group(2)
+        if old == value:
+            raise PortalError(f'{label} je už nastavené na "{value}"; nie je čo meniť.')
+        replacement = match.group(1) + key + ' = "' + value + '"'
+        new_inner = inner[: match.start()] + replacement + inner[match.end() :]
+        updated = content[: span[0]] + new_inner + content[span[1] :]
+        return updated, old
+    stripped = inner.rstrip()
+    trailing = inner[len(stripped) :]
+    line = '\n    ' + key + ' = "' + value + '"'
+    if stripped:
+        new_inner = stripped + line + (trailing if trailing else "\n  ")
+    else:
+        new_inner = line + (trailing if trailing else "\n  ")
+    return content[: span[0]] + new_inner + content[span[1] :], ""
+
+
+def validate_release_note(note: str) -> str:
+    value = (note or "").strip()
+    if not RELEASE_NOTE_RE.fullmatch(value):
+        raise PortalError(
+            "Poznámka musí mať 3–80 znakov (písmená, číslice, medzery, . _ : -)."
+        )
+    return value
+
+
+def validate_menu_item_name(name: str) -> str:
+    value = (name or "").strip()
+    if not MENU_ITEM_NAME_RE.fullmatch(value):
+        raise PortalError(
+            "Názov položky musí mať 2–40 znakov (písmená, číslice, medzery, . _ -)."
+        )
+    return value
+
+
+def normalize_price(raw: str) -> str:
+    value = (raw or "").strip()
+    if not PRICE_RE.fullmatch(value):
+        raise PortalError("Cena musí byť číslo od 0.50 do 99.99 s najviac 2 desatinnými miestami.")
+    try:
+        price = Decimal(value)
+    except InvalidOperation as exc:
+        raise PortalError("Cena musí byť platné číslo od 0.50 do 99.99.") from exc
+    if price < Decimal("0.50") or price > Decimal("99.99"):
+        raise PortalError("Cena musí byť v rozsahu 0.50 až 99.99.")
+    return f"{price:.2f}"
+
+
+def set_release_channel(content: str, channel: str) -> tuple[str, str]:
+    if channel not in RELEASE_CHANNELS:
+        raise PortalError("Neplatný kanál. Povolené: " + ", ".join(RELEASE_CHANNELS) + ".")
+    updated, old = set_app_config_attr(content, "channel", channel, "Kanál")
+    if old:
+        return updated, f"terraform_data.app_config channel {old} -> {channel}"
+    return updated, f"terraform_data.app_config channel added ({channel})"
+
+
+def set_release_note(content: str, note: str) -> tuple[str, str]:
+    value = validate_release_note(note)
+    updated, old = set_app_config_attr(content, "release_note", value, "Poznámka")
+    if old:
+        return updated, f'terraform_data.app_config release_note "{old}" -> "{value}"'
+    return updated, f'terraform_data.app_config release_note added ("{value}")'
+
+
+def _menu_item_block(name: str, category: str, price: str) -> str:
+    return (
+        'resource "terraform_data" "menu_item" {\n'
+        '  input = {\n'
+        '    name     = "' + name + '"\n'
+        '    category = "' + category + '"\n'
+        '    price    = ' + price + "\n"
+        + '  }\n'
+        + '}'
+    )
+
+
+def _read_menu_item(content: str) -> dict | None:
+    block = _find_block(content, _resource_pattern("terraform_data", "menu_item"))
+    if not block:
+        return None
+    body = content[block[1] + 1 : block[2]]
+    name = re.search(r'^\s*name\s*=\s*"([^"]*)"\s*$', body, re.MULTILINE)
+    category = re.search(r'^\s*category\s*=\s*"([^"]*)"\s*$', body, re.MULTILINE)
+    price = re.search(r"^\s*price\s*=\s*([0-9]+(?:\.[0-9]+)?)\s*$", body, re.MULTILINE)
+    if not name or not category or not price:
+        raise PortalError("Existujúci terraform_data.menu_item má neznámy formát; uprav ho ručne.")
+    try:
+        price_value = f"{Decimal(price.group(1)):.2f}"
+    except InvalidOperation as exc:
+        raise PortalError("Existujúci terraform_data.menu_item má neplatnú cenu.") from exc
+    return {"name": name.group(1), "category": category.group(1), "price": price_value}
+
+
+def _insert_before_outputs(content: str, block_text: str) -> str:
+    match = re.search(r'^output\s+"', content, re.MULTILINE)
+    if match:
+        before = content[: match.start()].rstrip("\n")
+        after = content[match.start() :]
+        return before + "\n\n" + block_text + "\n\n" + after
+    return content.rstrip("\n") + "\n\n" + block_text + "\n"
+
+
+def set_menu_item(content: str, name: str, category: str, price_raw: str) -> tuple[str, str]:
+    item_name = validate_menu_item_name(name)
+    if category not in MENU_ITEM_CATEGORIES:
+        raise PortalError("Neplatná kategória. Povolené: " + ", ".join(MENU_ITEM_CATEGORIES) + ".")
+    price = normalize_price(price_raw)
+    desired = {"name": item_name, "category": category, "price": price}
+    block_text = _menu_item_block(item_name, category, price)
+    block = _find_block(content, _resource_pattern("terraform_data", "menu_item"))
+    if block:
+        if _read_menu_item(content) == desired:
+            raise PortalError("terraform_data.menu_item už má rovnaké hodnoty; nie je čo meniť.")
+        updated = content[: block[0]] + block_text + content[block[2] + 1 :]
+        detail = "terraform_data.menu_item updated (" + item_name + ", " + category + ", " + price + ")"
+        return updated, detail
+    updated = _insert_before_outputs(content, block_text)
+    detail = "terraform_data.menu_item added (" + item_name + ", " + category + ", " + price + ")"
+    return updated, detail
+
+
+def _ensure_local_provider(content: str) -> str:
+    block = _find_block(content, r"required_providers\s*\{")
+    if not block:
+        raise PortalError("V súbore sa nenašiel blok required_providers.")
+    _start, open_idx, close_idx = block
+    body = content[open_idx + 1 : close_idx]
+    if re.search(r"\blocal\s*=\s*\{", body):
+        return content
+    addition = (
+        '\n    local = {\n'
+        '      source  = "hashicorp/local"\n'
+        '      version = "2.5.2"\n'
+        '    }'
+    )
+    stripped = body.rstrip()
+    trailing = body[len(stripped) :]
+    if stripped:
+        new_body = stripped + addition + (trailing if trailing else "\n  ")
+    else:
+        new_body = addition + (trailing if trailing else "\n  ")
+    return content[: open_idx + 1] + new_body + content[close_idx:]
+
+
+def add_local_menu_file(content: str) -> tuple[str, str]:
+    if _find_block(content, _resource_pattern("local_file", "menu")):
+        raise PortalError("Resource local_file.menu už v stategraph-lab/main.tf existuje.")
+    updated = _ensure_local_provider(content)
+    block_text = (
+        'resource "local_file" "menu" {\n'
+        '  filename        = "${path.module}/menu.txt"\n'
+        '  content         = "Cafe Lab menu\\nrevision: ${var.lab_revision}\\n"\n'
+        '  file_permission = "0644"\n'
+        '}'
+    )
+    updated = _insert_before_outputs(updated, block_text)
+    return updated, "stategraph-lab/main.tf: added local provider + local_file.menu (menu.txt)"
+
+
+def add_policy_blast_radius(content: str) -> tuple[str, str]:
+    if BLAST_RADIUS_MARKER in content:
+        raise PortalError("Policy pravidlo blast-radius už v policy/main.rego existuje.")
+    snippet = (
+        f"\n# {BLAST_RADIUS_MARKER}\n"
+        "violation contains msg if {\n"
+        '  changed := [c | c := input.resource_changes[_]; c.change.actions != ["no-op"]]\n'
+        "  count(changed) > 5\n"
+        '  msg := sprintf("plan changes %d resources; limit is 5", [count(changed)])\n'
+        "}\n"
+    )
+    return content.rstrip("\n") + "\n" + snippet, "policy/main.rego: added blast-radius guard (max 5 changes)"
+
+
+def add_policy_menu_prefix(content: str) -> tuple[str, str]:
+    if MENU_PREFIX_MARKER in content:
+        raise PortalError("Policy pravidlo allowlistu prefixov už v policy/main.rego existuje.")
+    snippet = (
+        f"\n# {MENU_PREFIX_MARKER}\n"
+        'allowed_menu_prefixes := {"lab-menu", "lab-cafe", "lab-special"}\n\n'
+        "violation contains msg if {\n"
+        "  change := input.resource_changes[_]\n"
+        '  change.address == "random_pet.menu"\n'
+        "  change.change.after.prefix != null\n"
+        "  not allowed_menu_prefixes[change.change.after.prefix]\n"
+        '  msg := sprintf("%s: random_pet.menu prefix must be one of lab-menu, lab-cafe, lab-special", [change.address])\n'
+        "}\n"
+    )
+    return content.rstrip("\n") + "\n" + snippet, "policy/main.rego: added random_pet.menu prefix allowlist"
+
+
+def add_policy_touch_output(content: str, output_name: str, value_expr: str) -> tuple[str, str]:
+    """Touch stategraph-lab so Stategraph evaluates a policy-only change too."""
+    pattern = 'output\\s+"' + re.escape(output_name) + '"\\s*\\{'
+    if re.search(pattern, content):
+        raise PortalError(f'Output {output_name} už v stategraph-lab/main.tf existuje.')
+    updated = content.rstrip("\n") + (
+        '\n\noutput "' + output_name + '" {\n'
+        "  value = " + value_expr + "\n"
+        "}\n"
+    )
+    return updated, f'stategraph-lab/main.tf: added output "{output_name}"'
+
+
 def get_lab_revision(content: str) -> str:
     match = re.search(
         r'variable\s+"lab_revision"\s*\{.*?default\s*=\s*"(v\d+)"', content, re.DOTALL
@@ -721,6 +1156,30 @@ def template_available(template: dict, main_content: str, policy_content: str) -
         if re.search(r'output\s+"policy_guard"\s*\{', main_content):
             return False, "Output policy_guard už existuje"
         return True, ""
+    if operation in ("set_app_channel", "set_release_note"):
+        if not _resource_input_span(main_content, "terraform_data", "app_config"):
+            return False, "Chýba terraform_data.app_config"
+        return True, ""
+    if operation == "set_menu_item":
+        return True, ""
+    if operation == "set_local_menu_file":
+        if _find_block(main_content, _resource_pattern("local_file", "menu")):
+            return False, "Resource local_file.menu už existuje"
+        if not re.search(r"required_providers\s*\{", main_content):
+            return False, "Chýba required_providers"
+        return True, ""
+    if operation == "add_policy_blast_radius":
+        if BLAST_RADIUS_MARKER in policy_content:
+            return False, "Pravidlo blast-radius už existuje"
+        if re.search(r'output\s+"policy_blast_radius"\s*\{', main_content):
+            return False, "Output policy_blast_radius už existuje"
+        return True, ""
+    if operation == "add_policy_menu_prefix":
+        if MENU_PREFIX_MARKER in policy_content:
+            return False, "Pravidlo allowlistu prefixov už existuje"
+        if re.search(r'output\s+"policy_menu_prefix"\s*\{', main_content):
+            return False, "Output policy_menu_prefix už existuje"
+        return True, ""
     return False, "Neznáma operácia"
 
 
@@ -741,7 +1200,15 @@ def utc_now() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="seconds")
 
 
-ICON_SYMBOLS = {"rocket": "↗", "undo": "↺", "sparkles": "✦", "shield": "◈"}
+ICON_SYMBOLS = {
+    "rocket": "↗",
+    "undo": "↺",
+    "sparkles": "✦",
+    "shield": "◈",
+    "tag": "◆",
+    "note": "✎",
+    "file": "▤",
+}
 
 
 def html_page(
@@ -824,6 +1291,24 @@ def html_page(
                 inner.append(
                     f'<div class="field"><label for="{fid}">{html.escape(field["label"])}</label>'
                     f'<select id="{fid}" name="{html.escape(field["name"])}">{opts}</select></div>'
+                )
+            elif field["type"] == "text":
+                value = html.escape(str(form.get(field["name"], field.get("default", ""))))
+                placeholder = html.escape(str(field.get("placeholder", "")))
+                maxlength = str(int(field.get("maxlength", 80)))
+                inner.append(
+                    '<div class="field"><label for="' + fid + '">' + html.escape(field["label"]) + '</label>'
+                    '<input type="text" id="' + fid + '" name="' + html.escape(field["name"]) + '" value="' + value + '" placeholder="' + placeholder + '" maxlength="' + maxlength + '" autocomplete="off" required></div>'
+                )
+            elif field["type"] == "number":
+                value = html.escape(str(form.get(field["name"], field.get("default", ""))))
+                attrs = ""
+                for attr in ("min", "max", "step"):
+                    if attr in field:
+                        attrs += ' ' + attr + '="' + html.escape(str(field[attr])) + '"'
+                inner.append(
+                    '<div class="field"><label for="' + fid + '">' + html.escape(field["label"]) + '</label>'
+                    '<input type="number" id="' + fid + '" name="' + html.escape(field["name"]) + '" value="' + value + '"' + attrs + ' inputmode="decimal" required></div>'
                 )
         if not inner:
             inner.append('<p class="no-fields">Táto šablóna nemá ďalšie parametre.</p>')
@@ -1279,6 +1764,55 @@ class PortalHandler(BaseHTTPRequestHandler):
                 }
                 detail = f"{detail_policy}; {detail_main}"
                 audit_extra["menu_version"] = "policy-guard"
+            elif operation == "set_app_channel":
+                file_path = "stategraph-lab/main.tf"
+                channel = form.get("channel", "")
+                updated, detail = set_release_channel(main_content, channel)
+                files = {file_path: updated}
+                audit_extra["menu_version"] = f"channel={channel}"
+            elif operation == "set_release_note":
+                file_path = "stategraph-lab/main.tf"
+                note = form.get("note", "")
+                updated, detail = set_release_note(main_content, note)
+                files = {file_path: updated}
+                audit_extra["menu_version"] = "release-note"
+            elif operation == "set_menu_item":
+                file_path = "stategraph-lab/main.tf"
+                item_name = form.get("item_name", "")
+                category = form.get("category", "")
+                price = form.get("price", "")
+                updated, detail = set_menu_item(main_content, item_name, category, price)
+                files = {file_path: updated}
+                audit_extra["menu_version"] = "item=" + item_name.strip()[:20]
+            elif operation == "set_local_menu_file":
+                file_path = "stategraph-lab/main.tf"
+                updated, detail = add_local_menu_file(main_content)
+                files = {file_path: updated}
+                audit_extra["menu_version"] = "menu-file"
+            elif operation == "add_policy_blast_radius":
+                updated_policy, detail_policy = add_policy_blast_radius(policy_content)
+                updated_main, detail_main = add_policy_touch_output(
+                    main_content, "policy_blast_radius", '"max 5 resource changes"'
+                )
+                file_path = "policy/main.rego, stategraph-lab/main.tf"
+                files = {
+                    "policy/main.rego": updated_policy,
+                    "stategraph-lab/main.tf": updated_main,
+                }
+                detail = f"{detail_policy}; {detail_main}"
+                audit_extra["menu_version"] = "policy-blast-radius"
+            elif operation == "add_policy_menu_prefix":
+                updated_policy, detail_policy = add_policy_menu_prefix(policy_content)
+                updated_main, detail_main = add_policy_touch_output(
+                    main_content, "policy_menu_prefix", '"lab-menu, lab-cafe, lab-special"'
+                )
+                file_path = "policy/main.rego, stategraph-lab/main.tf"
+                files = {
+                    "policy/main.rego": updated_policy,
+                    "stategraph-lab/main.tf": updated_main,
+                }
+                detail = f"{detail_policy}; {detail_main}"
+                audit_extra["menu_version"] = "policy-menu-prefix"
             else:
                 raise PortalError("Neznáma operácia šablóny.")
             branch = make_branch(template_id, change_name)

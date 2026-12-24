@@ -15,12 +15,23 @@ galériu šablón zmien pre projekt `ondrej-group/stategraph-oxid-lab` (id 5):
 | `rollback-v2` | `set_revision` | `stategraph-lab/main.tf` | `lab_revision` späť na `v2` |
 | `add-menu` | `set_menu_resource` | `stategraph-lab/main.tf` | nastaví prefix `random_pet.menu` (`lab-menu` / `lab-cafe` / `lab-special`); ak resource chýba, pridá ho a `output "menu_id"` |
 | `policy-guard` | `add_policy_guard` | `policy/main.rego` + `stategraph-lab/main.tf` | pridá Rego pravidlo `random_pet.length <= 4` a output `policy_guard` (aby zmena spustila Stategraph workflow pre `dir:stategraph-lab`) |
+| `release-v4` | `set_revision` | `stategraph-lab/main.tf` | `lab_revision` na `v4` |
+| `rollback-v1` | `set_revision` | `stategraph-lab/main.tf` | `lab_revision` späť na `v1` |
+| `release-channel` | `set_app_channel` | `stategraph-lab/main.tf` | do `terraform_data.app_config.input` pridá/upraví `channel` (`dev` / `staging` / `prod`) |
+| `release-note` | `set_release_note` | `stategraph-lab/main.tf` | do `terraform_data.app_config.input` pridá/upraví `release_note` (3–80 znakov) |
+| `menu-item` | `set_menu_item` | `stategraph-lab/main.tf` | upsert `terraform_data.menu_item` s `name`, `category` (`coffee` / `tea` / `dessert` / `food`) a `price` (0.50–99.99) |
+| `menu-file` | `set_local_menu_file` | `stategraph-lab/main.tf` | pridá provider `local` a `local_file.menu` generujúci `menu.txt` s aktuálnou `lab_revision` (create-only) |
+| `policy-blast-radius` | `add_policy_blast_radius` | `policy/main.rego` + `stategraph-lab/main.tf` | Rego pravidlo `count(changed) > 5` + output `policy_blast_radius` |
+| `policy-menu-prefix` | `add_policy_menu_prefix` | `policy/main.rego` + `stategraph-lab/main.tf` | allowlist prefixov `random_pet.menu` (`lab-menu` / `lab-cafe` / `lab-special`) + output `policy_menu_prefix` |
 
 Karty šablón sa načítajú z `main` a zobrazia stav: šablóna, ktorá už je na
 `main` aplikovaná (napr. `lab_revision = "v3"` alebo policy marker), je
 zašednutá s dôvodom. `add-menu` funguje ako upsert — existujúci
 `random_pet.menu` vie prepnúť na iný prefix, rovnaký prefix odmietne s
-vysvetlením. Dashboard ďalej zobrazuje aktuálnu verziu `lab_revision`, počet
+vysvetlením. Nové šablóny upravujú iba create/update cesty, aby neporušili
+politiku zákazu delete/replace (`random_pet` zmena prefixu/length je
+`RequiresReplace`); `menu-file` je create-only a po vytvorení sa karta
+zašedne. Dashboard ďalej zobrazuje aktuálnu verziu `lab_revision`, počet
 otvorených MR a štatistiky z auditu.
 
 Dostupnosť šablón sa v otvorenej stránke automaticky kontroluje (pri návrate
@@ -110,7 +121,7 @@ do in-cluster registru:
 
 ```bash
 scp -r app/gitops-portal cloud-worker:/tmp/gitops-portal-build
-ssh cloud-worker 'cd /tmp/gitops-portal-build && podman build -t 192.168.93.10:30500/ondrej-group/k3s-gitops/gitops-portal:main-20261224-ui8 . && podman push --tls-verify=false 192.168.93.10:30500/ondrej-group/k3s-gitops/gitops-portal:main-20261224-ui8'
+ssh cloud-worker 'cd /tmp/gitops-portal-build && podman build -t 192.168.93.10:30500/ondrej-group/k3s-gitops/gitops-portal:main-20261224-ui9 . && podman push --tls-verify=false 192.168.93.10:30500/ondrej-group/k3s-gitops/gitops-portal:main-20261224-ui9'
 ```
 
 Po zmene tagu uprav `image:` v `clusters/k3s-lab/gitops-portal/deployment.yaml`

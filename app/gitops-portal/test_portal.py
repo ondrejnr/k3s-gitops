@@ -279,5 +279,169 @@ class PortalTests(unittest.TestCase):
             self.assertEqual(store.apply_state(21)["state"], "skipped")
 
 
+SAMPLE_MAIN = '''terraform {
+  required_providers {
+    random = {
+      source  = "hashicorp/random"
+      version = "3.7.2"
+    }
+  }
+}
+
+variable "lab_revision" {
+  type    = string
+  default = "v2"
+}
+
+resource "random_pet" "network" {
+  prefix = "lab-network"
+  length = 2
+}
+
+resource "random_pet" "app" {
+  prefix = "lab-app"
+  length = 2
+}
+
+resource "terraform_data" "app_config" {
+  input = {
+    network_id = random_pet.network.id
+    app_id     = random_pet.app.id
+    revision   = var.lab_revision
+  }
+}
+
+output "sandbox_inventory" {
+  value = "ok"
+}
+'''
+
+
+class TemplateTransformTests(unittest.TestCase):
+    def test_set_release_channel_adds_updates_and_rejects_same(self):
+        updated, detail = portal.set_release_channel(SAMPLE_MAIN, "prod")
+        self.assertIn('    channel = "prod"', updated)
+        self.assertEqual(portal.get_app_config_attr(updated, "channel"), "prod")
+        self.assertIn("channel added (prod)", detail)
+        updated2, detail2 = portal.set_release_channel(updated, "staging")
+        self.assertEqual(portal.get_app_config_attr(updated2, "channel"), "staging")
+        self.assertNotIn('channel = "prod"', updated2)
+        self.assertIn("prod -> staging", detail2)
+        with self.assertRaises(portal.PortalError):
+            portal.set_release_channel(updated2, "staging")
+        with self.assertRaises(portal.PortalError):
+            portal.set_release_channel(updated2, "bad")
+
+    def test_set_release_note_validates_and_updates(self):
+        updated, detail = portal.set_release_note(SAMPLE_MAIN, "jesenne-menu-2026")
+        self.assertIn('    release_note = "jesenne-menu-2026"', updated)
+        self.assertIn("release_note added", detail)
+        updated2, detail2 = portal.set_release_note(updated, "zima-2026")
+        self.assertIn("jesenne-menu-2026", detail2)
+        self.assertEqual(portal.get_app_config_attr(updated2, "release_note"), "zima-2026")
+        with self.assertRaises(portal.PortalError):
+            portal.set_release_note(updated2, "zima-2026")
+        for bad in ("", "ab", 'x"y', "x\\y", "a" * 81):
+            with self.assertRaises(portal.PortalError):
+                portal.set_release_note(SAMPLE_MAIN, bad)
+
+    def test_set_menu_item_inserts_updates_and_validates(self):
+        updated, detail = portal.set_menu_item(SAMPLE_MAIN, "Latte", "coffee", "3.5")
+        self.assertIn('resource "terraform_data" "menu_item" {', updated)
+        self.assertIn('price    = 3.50', updated)
+        self.assertIn("menu_item added", detail)
+        self.assertLess(
+            updated.index('resource "terraform_data" "menu_item"'),
+            updated.index('output "sandbox_inventory"'),
+        )
+        updated2, detail2 = portal.set_menu_item(updated, "Zeleny caj", "tea", "2.75")
+        self.assertEqual(updated2.count('resource "terraform_data" "menu_item" {'), 1)
+        self.assertIn('name     = "Zeleny caj"', updated2)
+        self.assertIn("menu_item updated", detail2)
+        with self.assertRaises(portal.PortalError):
+            portal.set_menu_item(updated2, "Zeleny caj", "tea", "2.75")
+        with self.assertRaises(portal.PortalError):
+            portal.set_menu_item(SAMPLE_MAIN, "Latte", "coffee", "100")
+        with self.assertRaises(portal.PortalError):
+            portal.set_menu_item(SAMPLE_MAIN, "Latte", "coffee", "0.10")
+        with self.assertRaises(portal.PortalError):
+            portal.set_menu_item(SAMPLE_MAIN, "Latte", "coffee", "3.999")
+        with self.assertRaises(portal.PortalError):
+            portal.set_menu_item(SAMPLE_MAIN, 'Latte"x', "coffee", "3.50")
+        with self.assertRaises(portal.PortalError):
+            portal.set_menu_item(SAMPLE_MAIN, "Latte", "soup", "3.50")
+
+    def test_add_local_menu_file_adds_provider_and_resource_once(self):
+        updated, detail = portal.add_local_menu_file(SAMPLE_MAIN)
+        self.assertIn('    local = {', updated)
+        self.assertIn('source  = "hashicorp/local"', updated)
+        self.assertIn('resource "local_file" "menu" {', updated)
+        self.assertIn('content         = "Cafe Lab menu\\nrevision: ${var.lab_revision}\\n"', updated)
+        self.assertLess(
+            updated.index('resource "local_file" "menu"'),
+            updated.index('output "sandbox_inventory"'),
+        )
+        self.assertIn("local_file.menu", detail)
+        with self.assertRaises(portal.PortalError):
+            portal.add_local_menu_file(updated)
+        self.assertEqual(portal.template_available(portal.TEMPLATES_BY_ID["menu-file"], updated, "package main\n")[0], False)
+
+    def test_policy_blast_radius_adds_rule_output_and_guards(self):
+        rego = "package main\n"
+        updated, detail = portal.add_policy_blast_radius(rego)
+        self.assertIn(portal.BLAST_RADIUS_MARKER, updated)
+        self.assertIn('c.change.actions != ["no-op"]', updated)
+        self.assertIn("count(changed) > 5", updated)
+        with self.assertRaises(portal.PortalError):
+            portal.add_policy_blast_radius(updated)
+        main_updated, main_detail = portal.add_policy_touch_output(
+            SAMPLE_MAIN, "policy_blast_radius", '"max 5 resource changes"'
+        )
+        self.assertIn('output "policy_blast_radius" {', main_updated)
+        self.assertIn("stategraph-lab/main.tf", main_detail)
+        with self.assertRaises(portal.PortalError):
+            portal.add_policy_touch_output(main_updated, "policy_blast_radius", '"x"')
+        self.assertEqual(
+            portal.template_available(portal.TEMPLATES_BY_ID["policy-blast-radius"], SAMPLE_MAIN, rego)[0], True
+        )
+        self.assertEqual(
+            portal.template_available(portal.TEMPLATES_BY_ID["policy-blast-radius"], main_updated, rego)[0], False
+        )
+        self.assertEqual(
+            portal.template_available(portal.TEMPLATES_BY_ID["policy-blast-radius"], SAMPLE_MAIN, updated)[0], False
+        )
+
+    def test_policy_menu_prefix_adds_allowlist_rule_and_output(self):
+        rego = "package main\n"
+        updated, detail = portal.add_policy_menu_prefix(rego)
+        self.assertIn(portal.MENU_PREFIX_MARKER, updated)
+        self.assertIn('allowed_menu_prefixes := {"lab-menu", "lab-cafe", "lab-special"}', updated)
+        self.assertIn('change.address == "random_pet.menu"', updated)
+        self.assertIn("not allowed_menu_prefixes[change.change.after.prefix]", updated)
+        with self.assertRaises(portal.PortalError):
+            portal.add_policy_menu_prefix(updated)
+        main_updated, _ = portal.add_policy_touch_output(
+            SAMPLE_MAIN, "policy_menu_prefix", '"lab-menu, lab-cafe, lab-special"'
+        )
+        self.assertIn('output "policy_menu_prefix" {', main_updated)
+        self.assertEqual(
+            portal.template_available(portal.TEMPLATES_BY_ID["policy-menu-prefix"], SAMPLE_MAIN, updated)[0], False
+        )
+        self.assertEqual(
+            portal.template_available(portal.TEMPLATES_BY_ID["policy-menu-prefix"], main_updated, rego)[0], False
+        )
+
+    def test_new_templates_render_text_and_number_fields(self):
+        body = portal.html_page([], "labops-admin", form={"template_id": "menu-item"})
+        self.assertIn('type="text" id="field-menu-item-item_name"', body)
+        self.assertIn('type="number" id="field-menu-item-price"', body)
+        self.assertIn('name="item_name"', body)
+        self.assertIn('name="price"', body)
+        self.assertIn('data-template-id="menu-file"', body)
+        self.assertIn('data-template-id="policy-menu-prefix"', body)
+        self.assertIn('data-template-action="set_local_menu_file"', body)
+        self.assertIn('type="text" id="field-release-note-note"', body)
+
+
 if __name__ == "__main__":
     unittest.main()
