@@ -13,6 +13,6 @@ metadata:
 data:
   menu.txt: |
     Cafe Lab menu
-    revision: v3
+    revision: v2
     app: cafe-app-warm-hen
     network: cafe-net-loyal-pegasus
