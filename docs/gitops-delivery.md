@@ -66,6 +66,7 @@ The active pipeline is **lab-ci**:
 | ImageRepository / ImagePolicy / ImageUpdateAutomation | `clusters/k3s-lab/image-automation.yaml` | Scan `192.168.93.10:30500/ondrej-group/k3s-gitops/{demo,telemetry}`, push rewritten pins to `main` |
 | Previews | `clusters/k3s-lab/previews/`, `deploy/preview/demo/` | ResourceSetInputProvider `GitHubPullRequest` (label `preview`), GitHub PR comments and commit statuses |
 | Flux Operator Web UI | `clusters/k3s-lab/flux-operator/` | ResourceSets and the Flux Web UI at `https://192.168.93.10/` |
+| GitOps Self-Service Portal | `app/gitops-portal/`, `clusters/k3s-lab/gitops-portal/` | BasicAuth-protected form at `https://192.168.93.10/portal` that creates a GitLab branch/commit/MR for `stategraph-lab`; SQLite audit on PVC; see `app/gitops-portal/README.md` |
 
 ## lab-ci installation and operation
 

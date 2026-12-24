@@ -8,6 +8,7 @@ tools=$(mktemp -d)
 trap 'rm -rf -- "$tools"' EXIT
 
 python3 clusters/k3s-lab/test_event_pruner.py
+(cd app/gitops-portal && python3 -m unittest -q test_portal.py)
 python3 clusters/k3s-lab/terrakube/test_backup.py
 python3 scripts/test_compact_kine.py
 
