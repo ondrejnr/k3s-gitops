@@ -37,7 +37,70 @@ TOKEN = os.environ.get("PORTAL_GITLAB_TOKEN", "")
 AUDIT_DB = os.environ.get("PORTAL_AUDIT_DB", "/data/audit.db")
 LISTEN = os.environ.get("PORTAL_LISTEN", "0.0.0.0:8080")
 BRANCH_PREFIX = os.environ.get("PORTAL_BRANCH_PREFIX", "portal")
-ALLOWED_VERSIONS = ("v2", "v3")
+
+TEMPLATES = [
+    {
+        "id": "release-v3",
+        "name": "Vydať menu v3",
+        "kicker": "Release",
+        "description": "Nastaví lab_revision na v3 a spustí Stategraph plan + Conftest. Ideálne pre novú verziu menu.",
+        "operation": "set_revision",
+        "version": "v3",
+        "file": "stategraph-lab/main.tf",
+        "icon": "rocket",
+        "accent": "green",
+        "tags": ["lab_revision", "Stategraph"],
+        "fields": [],
+    },
+    {
+        "id": "rollback-v2",
+        "name": "Rollback na v2",
+        "kicker": "Rollback",
+        "description": "Vráti lab_revision na predchádzajúcu verziu v2 cez rovnaký MR a schvaľovací proces.",
+        "operation": "set_revision",
+        "version": "v2",
+        "file": "stategraph-lab/main.tf",
+        "icon": "undo",
+        "accent": "blue",
+        "tags": ["lab_revision", "Rollback"],
+        "fields": [],
+    },
+    {
+        "id": "add-menu",
+        "name": "Pridať menu resource",
+        "kicker": "Terraform",
+        "description": "Pridá random_pet.menu s vybraným prefixom a output menu_id do stategraph-lab/main.tf.",
+        "operation": "add_menu_resource",
+        "file": "stategraph-lab/main.tf",
+        "icon": "sparkles",
+        "accent": "violet",
+        "tags": ["random_pet", "output"],
+        "fields": [
+            {
+                "name": "prefix",
+                "label": "Prefix resource",
+                "type": "select",
+                "options": ["lab-menu", "lab-cafe", "lab-special"],
+                "default": "lab-menu",
+            }
+        ],
+    },
+    {
+        "id": "policy-guard",
+        "name": "Ochrana dĺžky názvu",
+        "kicker": "Policy",
+        "description": "Pridá Rego pravidlo: random_pet nesmie mať length > 4. Zmena policy/main.rego prejde Conftestom.",
+        "operation": "add_policy_guard",
+        "file": "policy/main.rego",
+        "icon": "shield",
+        "accent": "amber",
+        "tags": ["Rego", "Conftest"],
+        "fields": [],
+    },
+]
+TEMPLATES_BY_ID = {t["id"]: t for t in TEMPLATES}
+MENU_RESOURCE_PREFIXES = ["lab-menu", "lab-cafe", "lab-special"]
+POLICY_GUARD_MARKER = "portal-template: random-pet-length-guard"
 
 OIDC_ISSUER = os.environ.get("PORTAL_OIDC_ISSUER", "https://192.168.93.10/auth/application/o/gitops-portal/")
 OIDC_CLIENT_ID = os.environ.get("PORTAL_OIDC_CLIENT_ID", "")
@@ -52,14 +115,6 @@ OIDC_STATE_TTL = 600
 # Only members of this Authentik group may use the portal. Authentik enforces
 # the application policy; this is defence in depth when the claim is present.
 ALLOWED_GROUP = "labops-sso-admins"
-
-# Target -> file in GitLab sandbox project whose lab_revision default changes.
-TARGETS = {
-    "stategraph-lab": {
-        "file": "stategraph-lab/main.tf",
-        "label": "stategraph-lab (Stategraph brána)",
-    },
-}
 
 CHANGE_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9 ._-]{2,59}$")
 SLUG_RE = re.compile(r"[^a-z0-9]+")
@@ -97,6 +152,9 @@ class AuditStore:
                 )
                 """
             )
+            columns = [row[1] for row in conn.execute("PRAGMA table_info(audit)")]
+            if "template_id" not in columns:
+                conn.execute("ALTER TABLE audit ADD COLUMN template_id TEXT NOT NULL DEFAULT ''")
             conn.commit()
         finally:
             conn.close()
@@ -113,9 +171,9 @@ class AuditStore:
                 cur = conn.execute(
                     """
                     INSERT INTO audit
-                        (ts, actor, client_ip, action, target, change_name, menu_version,
+                        (ts, actor, client_ip, action, target, template_id, change_name, menu_version,
                          status, detail, branch, mr_iid, mr_url)
-                    VALUES (:ts, :actor, :client_ip, :action, :target, :change_name, :menu_version,
+                    VALUES (:ts, :actor, :client_ip, :action, :target, :template_id, :change_name, :menu_version,
                             :status, :detail, :branch, :mr_iid, :mr_url)
                     """,
                     entry,
@@ -133,6 +191,19 @@ class AuditStore:
                     "SELECT * FROM audit ORDER BY id DESC LIMIT ?", (limit,)
                 ).fetchall()
                 return [dict(r) for r in rows]
+            finally:
+                conn.close()
+
+    def stats(self) -> dict:
+        with self.lock:
+            conn = self._connect()
+            try:
+                row = conn.execute(
+                    "SELECT COUNT(*) AS total, "
+                    "COALESCE(SUM(CASE WHEN status = 'success' THEN 1 ELSE 0 END), 0) AS success, "
+                    "COALESCE(SUM(CASE WHEN status = 'error' THEN 1 ELSE 0 END), 0) AS error FROM audit"
+                ).fetchone()
+                return {"total": row["total"], "success": row["success"], "error": row["error"]}
             finally:
                 conn.close()
 
@@ -205,6 +276,10 @@ class GitLabClient:
             self._request("DELETE", f"repository/branches/{urllib.parse.quote(branch, safe='')}")
         except PortalError:
             pass
+
+    def list_open_merge_requests(self) -> list[dict]:
+        data = self._request("GET", "merge_requests?state=opened&per_page=100")
+        return data if isinstance(data, list) else []
 
 
 def _b64url(data: bytes) -> str:
@@ -359,6 +434,13 @@ class OIDCClient:
         return BASE_PATH + "/"
 
 
+def get_lab_revision(content: str) -> str:
+    match = re.search(
+        r'variable\s+"lab_revision"\s*\{.*?default\s*=\s*"(v\d+)"', content, re.DOTALL
+    )
+    return match.group(1) if match else ""
+
+
 def set_lab_revision(content: str, version: str) -> tuple[str, str]:
     """Update default = "vN" inside variable "lab_revision"; return (new, old)."""
     pattern = re.compile(
@@ -373,96 +455,291 @@ def set_lab_revision(content: str, version: str) -> tuple[str, str]:
     return content[: match.start(2)] + version + content[match.end(2) :], old
 
 
-def validate_request(target: str, version: str, change_name: str) -> None:
-    if target not in TARGETS:
-        raise PortalError("Neplatný cieľ. Povolené: " + ", ".join(sorted(TARGETS)) + ".")
-    if version not in ALLOWED_VERSIONS:
-        raise PortalError("Neplatná verzia. Povolené: " + ", ".join(ALLOWED_VERSIONS) + ".")
+def add_menu_resource(content: str, prefix: str) -> tuple[str, str]:
+    if prefix not in MENU_RESOURCE_PREFIXES:
+        raise PortalError("Neplatný prefix. Povolené: " + ", ".join(MENU_RESOURCE_PREFIXES) + ".")
+    if re.search(r'resource\s+"random_pet"\s+"menu"\s*\{', content):
+        raise PortalError("Resource random_pet.menu už v stategraph-lab/main.tf existuje.")
+    snippet = (
+        f'\nresource "random_pet" "menu" {{\n'
+        f'  prefix = "{prefix}"\n'
+        f'  length = 2\n'
+        f'}}\n'
+    )
+    marker = '\noutput "sandbox_inventory"'
+    idx = content.find(marker)
+    if idx == -1:
+        updated = content.rstrip("\n") + "\n" + snippet
+    else:
+        updated = content[:idx] + "\n" + snippet + content[idx:]
+    if not re.search(r'output\s+"menu_id"\s*\{', updated):
+        updated = updated.rstrip("\n") + (
+            '\n\noutput "menu_id" {\n'
+            '  value = random_pet.menu.id\n'
+            '}\n'
+        )
+    return updated, f"random_pet.menu added (prefix={prefix})"
+
+
+def add_policy_guard(content: str) -> tuple[str, str]:
+    if POLICY_GUARD_MARKER in content:
+        raise PortalError("Policy pravidlo ochrany dĺžky už v policy/main.rego existuje.")
+    snippet = (
+        f"\n# {POLICY_GUARD_MARKER}\n"
+        "violation contains msg if {\n"
+        "  change := input.resource_changes[_]\n"
+        "  change.type == \"random_pet\"\n"
+        "  change.change.after.length != null\n"
+        "  change.change.after.length > 4\n"
+        "  msg := sprintf(\"%s: random_pet length must be at most 4\", [change.address])\n"
+        "}\n"
+    )
+    return content.rstrip("\n") + "\n" + snippet, "policy/main.rego: added random_pet length <= 4 guard"
+
+
+def template_available(template: dict, main_content: str, policy_content: str) -> tuple[bool, str]:
+    operation = template["operation"]
+    if operation == "set_revision":
+        current = get_lab_revision(main_content)
+        if current == template["version"]:
+            return False, f"Verzia {template['version']} je už na main"
+        return True, ""
+    if operation == "add_menu_resource":
+        if re.search(r'resource\s+"random_pet"\s+"menu"\s*\{', main_content):
+            return False, "random_pet.menu už existuje"
+        return True, ""
+    if operation == "add_policy_guard":
+        if POLICY_GUARD_MARKER in policy_content:
+            return False, "Pravidlo už existuje"
+        return True, ""
+    return False, "Neznáma operácia"
+
+
+def validate_change_name(change_name: str) -> None:
     if not CHANGE_RE.fullmatch(change_name):
         raise PortalError(
             "Názov zmeny musí mať 3–60 znakov (písmená, číslice, medzery, . _ -)."
         )
 
 
-def make_branch(target: str, version: str, change_name: str) -> str:
+def make_branch(template_id: str, change_name: str) -> str:
     slug = SLUG_RE.sub("-", change_name.lower()).strip("-")[:24] or "change"
     stamp = datetime.now(timezone.utc).strftime("%Y%m%d%H%M%S")
-    return f"{BRANCH_PREFIX}/{target}-{version}-{slug}-{stamp}"
+    return f"{BRANCH_PREFIX}/{template_id}-{slug}-{stamp}"
 
 
 def utc_now() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="seconds")
 
 
-def html_page(audits: list[dict], actor: str, result_html: str = "", error: str = "", form: dict | None = None) -> str:
+ICON_SYMBOLS = {"rocket": "↗", "undo": "↺", "sparkles": "✦", "shield": "◈"}
+
+
+def html_page(
+    audits: list[dict],
+    actor: str,
+    actor_name: str = "",
+    result_html: str = "",
+    error: str = "",
+    form: dict | None = None,
+    template_states: list[dict] | None = None,
+    current_rev: str = "",
+    open_mrs: int | None = None,
+    stats: dict | None = None,
+) -> str:
     form = form or {}
-    target = html.escape(form.get("target", "stategraph-lab"))
-    version = html.escape(form.get("version", "v3"))
+    stats = stats or {"total": 0, "success": 0, "error": 0}
+    template_states = template_states or [
+        {"template": t, "available": True, "reason": ""} for t in TEMPLATES
+    ]
+    selected_id = form.get("template_id", "")
+    if selected_id not in TEMPLATES_BY_ID:
+        selected_id = next(
+            (s["template"]["id"] for s in template_states if s["available"]),
+            TEMPLATES[0]["id"],
+        )
     change_name = html.escape(form.get("change_name", ""))
-    options_target = "".join(
-        f'<option value="{html.escape(k)}"{" selected" if k == form.get("target", "stategraph-lab") else ""}>{html.escape(v["label"])}</option>'
-        for k, v in TARGETS.items()
-    )
-    options_version = "".join(
-        f'<option value="{v}"{" selected" if v == form.get("version", "v3") else ""}>{v}</option>'
-        for v in ALLOWED_VERSIONS
-    )
+    selected_tpl = TEMPLATES_BY_ID.get(selected_id, TEMPLATES[0])
+
+    cards = []
+    for st in template_states:
+        t = st["template"]
+        available = st["available"]
+        selected = t["id"] == selected_id
+        classes = "template-card accent-" + t["accent"]
+        if selected:
+            classes += " selected"
+        if not available:
+            classes += " unavailable"
+        tags = "".join(f'<span class="tag">{html.escape(tag)}</span>' for tag in t["tags"])
+        status = (
+            '<span class="card-ready"><span class="dot-green"></span>Pripravené</span>'
+            if available
+            else f'<span class="card-blocked"><span class="dot-amber"></span>{html.escape(st["reason"])}</span>'
+        )
+        cards.append(
+            f'<label class="{classes}" data-template-id="{html.escape(t["id"])}" '
+            f'data-template-name="{html.escape(t["name"])}" '
+            f'data-template-summary="{html.escape(t["description"])}" '
+            f'data-template-file="{html.escape(t["file"])}" '
+            f'data-template-action="{html.escape(t["operation"])}">'
+            f'<input type="radio" name="template_id" value="{html.escape(t["id"])}" '
+            f'{"checked" if selected else ""} {"disabled" if not available else ""}>'
+            '<div class="card-top">'
+            f'<span class="tpl-icon icon-{t["accent"]}">{ICON_SYMBOLS.get(t["icon"], "✦")}</span>'
+            f'<span class="tpl-kicker">{html.escape(t["kicker"])}</span>'
+            f'<span class="tpl-radio" aria-hidden="true"></span>'
+            '</div>'
+            f'<h3>{html.escape(t["name"])}</h3>'
+            f'<p>{html.escape(t["description"])}</p>'
+            f'<div class="tags">{tags}</div>'
+            f'<div class="card-status">{status}</div>'
+            '</label>'
+        )
+
+    field_groups = []
+    for st in template_states:
+        t = st["template"]
+        hidden = " hidden" if t["id"] != selected_id else ""
+        inner = []
+        for field in t["fields"]:
+            fid = f'field-{t["id"]}-{field["name"]}'
+            if field["type"] == "select":
+                opts = "".join(
+                    f'<option value="{html.escape(o)}"{" selected" if o == form.get(field["name"], field["default"]) else ""}>{html.escape(o)}</option>'
+                    for o in field["options"]
+                )
+                inner.append(
+                    f'<div class="field"><label for="{fid}">{html.escape(field["label"])}</label>'
+                    f'<select id="{fid}" name="{html.escape(field["name"])}">{opts}</select></div>'
+                )
+        if not inner:
+            inner.append('<p class="no-fields">Táto šablóna nemá ďalšie parametre.</p>')
+        field_groups.append(
+            f'<div class="dynamic-field-group" data-template="{html.escape(t["id"])}"{hidden}>{"".join(inner)}</div>'
+        )
+
     rows = []
     for a in audits:
         mr = (
-            f'<a href="{html.escape(a["mr_url"])}" target="_blank" rel="noopener">MR !{a["mr_iid"]}</a>'
+            f'<a class="mr-link" href="{html.escape(a["mr_url"])}" target="_blank" rel="noopener">MR !{a["mr_iid"]} ↗</a>'
             if a.get("mr_iid")
-            else "—"
+            else '<span class="dash">—</span>'
         )
         badge = "ok" if a["status"] == "success" else "fail"
+        label = "Úspech" if a["status"] == "success" else "Chyba"
+        tpl_id = a.get("template_id") or a.get("target") or ""
+        tpl_name = TEMPLATES_BY_ID.get(tpl_id, {}).get("name", tpl_id)
+        ts = html.escape(str(a["ts"]).replace("T", " ").replace("+00:00", ""))
         rows.append(
             "<tr>"
-            f"<td>{html.escape(a['ts'])}</td><td>{html.escape(a['actor'])}</td>"
-            f"<td>{html.escape(a['action'])}</td><td>{html.escape(a['target'])}</td>"
-            f"<td>{html.escape(a['change_name'])}</td><td>{html.escape(a['menu_version'])}</td>"
-            f'<td><span class="badge {badge}">{html.escape(a["status"])}</span></td>'
-            f'<td>{mr}</td><td class="detail">{html.escape(a["detail"])}</td>'
+            f'<td class="mono">{ts}</td><td><span class="actor-cell">{html.escape(a["actor"])}</span></td>'
+            f"<td>{html.escape(tpl_name)}</td>"
+            f"<td>{html.escape(a['change_name'])}</td>"
+            f'<td><span class="badge {badge}"><span class="badge-dot"></span>{label}</span></td>'
+            f"<td>{mr}</td><td class=\"detail\">{html.escape(a['detail'])}</td>"
             "</tr>"
         )
     audit_html = (
-        "<table><thead><tr><th>Čas (UTC)</th><th>Actor</th><th>Akcia</th><th>Cieľ</th>"
-        "<th>Názov zmeny</th><th>Verzia</th><th>Stav</th><th>MR</th><th>Detail</th></tr></thead>"
-        f"<tbody>{''.join(rows) or '<tr><td colspan=\"9\">Zatiaľ žiadne akcie.</td></tr>'}</tbody></table>"
+        '<div class="table-wrap"><table><thead><tr><th>Čas (UTC)</th><th>Actor</th><th>Šablóna</th>'
+        "<th>Názov zmeny</th><th>Stav</th><th>MR</th><th>Detail</th></tr></thead>"
+        f"<tbody>{''.join(rows) or '<tr><td colspan=\"7\"><div class=\"empty\"><span>◌</span>Zatiaľ žiadne akcie. Vytvor prvý merge request.</div></td></tr>'}</tbody></table></div>"
     )
-    error_html = f'<div class="alert error">{html.escape(error)}</div>' if error else ""
+
+    initials = "".join(part[0].upper() for part in (actor_name or actor or "?").replace("_", " ").replace("-", " ").split()[:2]) or "?"
+    display_name = actor_name or actor or "používateľ"
+    error_html = f'<div class="alert error"><span class="alert-icon">!</span><div>{html.escape(error)}</div></div>' if error else ""
+    open_mrs_txt = "…" if open_mrs is None else str(open_mrs)
+    rev_txt = current_rev or "?"
     return f"""<!doctype html>
 <html lang="sk"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>GitOps Self-Service Portal</title>
-<style>
-:root{{color-scheme:dark}}body{{font-family:system-ui,Segoe UI,Roboto,sans-serif;margin:0;background:#0d1117;color:#e6edf3}}
-header{{background:#161b22;border-bottom:1px solid #30363d;padding:16px 28px;display:flex;justify-content:space-between;align-items:center}}
-h1{{font-size:20px;margin:0}}h2{{font-size:16px;margin:0 0 14px}}main{{max-width:1180px;margin:24px auto;padding:0 20px}}
-.panel{{background:#161b22;border:1px solid #30363d;border-radius:10px;padding:20px;margin-bottom:20px}}
-label{{display:block;font-size:13px;color:#8b949e;margin:12px 0 4px}}select,input{{width:100%;max-width:520px;padding:9px 10px;border-radius:6px;border:1px solid #30363d;background:#0d1117;color:#e6edf3;font-size:14px}}
-button{{margin-top:16px;padding:10px 16px;border-radius:6px;border:0;background:#238636;color:white;font-size:14px;font-weight:600;cursor:pointer}}
-button:hover{{background:#2ea043}}a{{color:#58a6ff}}table{{width:100%;border-collapse:collapse;font-size:13px}}th,td{{text-align:left;padding:8px;border-bottom:1px solid #21262d;vertical-align:top}}th{{color:#8b949e;font-weight:500}}.detail{{max-width:340px;word-break:break-word}}
-.badge{{padding:2px 8px;border-radius:10px;font-size:12px}}.badge.ok{{background:#1f6f3f;color:#b7f7c8}}.badge.fail{{background:#7d2a2a;color:#ffd0d0}}
-.alert{{padding:12px 14px;border-radius:8px;margin-bottom:16px}}.alert.error{{background:#3d1717;border:1px solid #8b3a3a;color:#ffd7d7}}.alert.ok{{background:#12351f;border:1px solid #2f7a4a;color:#d7ffe4}}
-.muted{{color:#8b949e;font-size:13px}}code{{background:#0d1117;border:1px solid #30363d;border-radius:4px;padding:1px 5px}}
-</style></head><body>
-<header><h1>GitOps Self-Service Portal</h1><div class="muted">Prihlásený: {html.escape(actor)} · <a href="{BASE_PATH}/logout">Odhlásiť</a></div></header>
-<main>
-{result_html}
-{error_html}
-<div class="panel">
-<h2>Návrh zmeny menu (GitLab MR → Stategraph brána)</h2>
-<p class="muted">Vyber verziu menu a názov zmeny. Portál cez GitLab API založí vetvu, commitne zmenu do
-<code>stategraph-lab/main.tf</code> (variable <code>lab_revision</code>) a otvorí merge request.
-Stategraph následne spustí <code>plan</code> a politiku; merge robíš ručne v GitLabe po zelenej kontrole.</p>
-<form method="post" action="/portal/create">
-<label for="target">Cieľ</label><select id="target" name="target">{options_target}</select>
-<label for="version">Menu verzia</label><select id="version" name="version">{options_version}</select>
-<label for="change_name">Názov zmeny</label><input id="change_name" name="change_name" value="{change_name}" placeholder="napr. jesenne-menu" maxlength="60" required>
-<button type="submit">Vytvor merge request</button>
-</form>
+<title>GitOps Portal</title>
+<link rel="stylesheet" href="{BASE_PATH}/static/style.css">
+</head><body>
+<div class="layout">
+  <aside class="sidebar">
+    <a class="brand" href="#top"><span class="brand-mark">G</span><span><strong>GitOps</strong><small>Self-Service Portal</small></span></a>
+    <nav class="nav">
+      <a class="nav-item active" href="#top"><span>◈</span> Prehľad</a>
+      <a class="nav-item" href="#templates"><span>✦</span> Šablóny zmien</a>
+      <a class="nav-item" href="#audit"><span>≡</span> Audit log</a>
+      <a class="nav-item" href="https://192.168.93.10/gitlab/ondrej-group/stategraph-oxid-lab" target="_blank" rel="noopener"><span>↗</span> GitLab projekt</a>
+    </nav>
+    <div class="sidebar-note">
+      <span class="pulse-dot"></span>
+      <div><strong>Lab je online</strong><small>Authentik SSO · GitLab MR</small></div>
+    </div>
+  </aside>
+  <div class="content" id="top">
+    <header class="topbar">
+      <div><p class="eyebrow">Self-service change</p><h1>Prehľad zmien</h1></div>
+      <div class="topbar-right">
+        <span class="env-pill"><span class="pulse-dot"></span>stategraph-oxid-lab</span>
+        <div class="user-chip"><span class="avatar">{html.escape(initials)}</span><div><strong>{html.escape(actor)}</strong><small>{html.escape(display_name)}</small></div></div>
+        <a class="logout-btn" href="{BASE_PATH}/logout">Odhlásiť</a>
+      </div>
+    </header>
+    <main>
+      {result_html}
+      {error_html}
+      <section class="hero">
+        <div class="hero-copy">
+          <span class="eyebrow">GitLab → Stategraph → Flux</span>
+          <h2>Bezpečná zmena bez ručného commitu</h2>
+          <p>Vyber pripravenú šablónu, pomenuj zmenu a portál cez GitLab API vytvorí vetvu, commit aj merge request. Stategraph spustí plán a politiku — merge ostáva na tebe.</p>
+        </div>
+        <div class="hero-steps">
+          <div class="hero-step"><span>01</span><strong>Šablóna</strong><small>vyber zmenu</small></div>
+          <div class="hero-step"><span>02</span><strong>MR</strong><small>vetva + commit</small></div>
+          <div class="hero-step"><span>03</span><strong>Stategraph</strong><small>plan &amp; policy</small></div>
+          <div class="hero-step"><span>04</span><strong>Merge</strong><small>ručne v GitLabe</small></div>
+        </div>
+      </section>
+      <section class="stats-grid">
+        <div class="stat-card"><span class="stat-label">Aktuálna verzia na main</span><strong class="stat-accent">{html.escape(rev_txt)}</strong><small>variable <code>lab_revision</code></small></div>
+        <div class="stat-card"><span class="stat-label">Otvorené MR</span><strong>{html.escape(open_mrs_txt)}</strong><small>v GitLab sandboxe</small></div>
+        <div class="stat-card"><span class="stat-label">Audit záznamy</span><strong>{stats["total"]}</strong><small>{stats["success"]} úspešné · {stats["error"]} chyby</small></div>
+        <div class="stat-card"><span class="stat-label">Ochrana vetvy</span><strong class="stat-small">main · protected</strong><small>Merge iba Maintaineri</small></div>
+      </section>
+      <section class="panel" id="templates">
+        <div class="section-head">
+          <div><span class="eyebrow">Krok 1</span><h2>Vyber šablónu zmeny</h2></div>
+          <span class="muted">Klikni na kartu · vybraná šablóna sa zobrazí vpravo dole</span>
+        </div>
+        <form id="change-form" method="post" action="{BASE_PATH}/create">
+          <input type="hidden" name="target" value="stategraph-lab">
+          <div class="template-grid">{''.join(cards)}</div>
+          <div class="config-layout">
+            <div class="config-card">
+              <div class="config-head"><div><span class="eyebrow">Krok 2</span><h3 id="preview-template">{html.escape(selected_tpl["name"])}</h3></div><span class="config-icon icon-{selected_tpl["accent"]}" id="preview-icon">{ICON_SYMBOLS.get(selected_tpl["icon"], "✦")}</span></div>
+              <p class="config-desc" id="preview-summary">{html.escape(selected_tpl["description"])}</p>
+              <div class="field">
+                <label for="change_name">Názov zmeny <span class="req">*</span></label>
+                <input id="change_name" name="change_name" value="{change_name}" placeholder="napr. jesenne-menu" maxlength="60" required autocomplete="off">
+                <div class="field-meta"><span>Krátky popis pre audit a názov MR</span><span id="change-counter">0/60</span></div>
+              </div>
+              <div id="dynamic-fields">{''.join(field_groups)}</div>
+              <div class="preview-box">
+                <span class="preview-label">Zmena súboru</span>
+                <code id="preview-file">{html.escape(selected_tpl["file"])}</code>
+                <span class="preview-action" id="preview-action">operation: {html.escape(selected_tpl["operation"])}</span>
+              </div>
+              <button type="submit" id="submit-btn" class="btn-primary">Vytvoriť merge request <span aria-hidden="true">→</span></button>
+              <p class="hint">Portál nevie mergovať do <code>main</code>; MR schvaľuješ ručne v GitLabe po zelenom Stategraph behu.</p>
+            </div>
+          </div>
+        </form>
+      </section>
+      <section class="panel" id="audit">
+        <div class="section-head"><div><span class="eyebrow">História</span><h2>Audit log</h2></div><span class="muted">Posledných 20 akcií · SQLite PVC + JSON logy</span></div>
+        {audit_html}
+      </section>
+    </main>
+    <footer class="footer">GitOps Self-Service Portal · Authentik SSO · token je project-scoped a read-only voči <code>main</code></footer>
+  </div>
 </div>
-<div class="panel"><h2>Audit log (posledných 20 akcií)</h2>{audit_html}</div>
-</main></body></html>"""
+<script src="{BASE_PATH}/static/app.js"></script>
+</body></html>"""
 
 
 class PortalHandler(BaseHTTPRequestHandler):
@@ -594,14 +871,79 @@ class PortalHandler(BaseHTTPRequestHandler):
         entry = {
             "ts": utc_now(), "actor": kw.get("actor", "portal-user"),
             "client_ip": kw.get("client_ip", ""), "action": kw.get("action", "create_mr"),
-            "target": kw.get("target", ""), "change_name": kw.get("change_name", ""),
-            "menu_version": kw.get("menu_version", ""), "status": kw.get("status", "error"),
-            "detail": kw.get("detail", ""), "branch": kw.get("branch", ""),
-            "mr_iid": kw.get("mr_iid"), "mr_url": kw.get("mr_url", ""),
+            "target": kw.get("target", "stategraph-lab"), "template_id": kw.get("template_id", ""),
+            "change_name": kw.get("change_name", ""), "menu_version": kw.get("menu_version", ""),
+            "status": kw.get("status", "error"), "detail": kw.get("detail", ""),
+            "branch": kw.get("branch", ""), "mr_iid": kw.get("mr_iid"),
+            "mr_url": kw.get("mr_url", ""),
         }
         self.store.record(entry)
         sys.stdout.write(json.dumps({"component": "gitops-portal", "event": "audit", **entry}) + "\n")
         sys.stdout.flush()
+
+    def _portal_context(self) -> dict:
+        main_content = ""
+        policy_content = ""
+        current_rev = ""
+        open_mrs: int | None = None
+        try:
+            main_content = self.gitlab.get_file("stategraph-lab/main.tf", "main")
+            current_rev = get_lab_revision(main_content)
+            policy_content = self.gitlab.get_file("policy/main.rego", "main")
+        except PortalError:
+            pass
+        try:
+            open_mrs = len(self.gitlab.list_open_merge_requests())
+        except PortalError:
+            open_mrs = None
+        states = []
+        for t in TEMPLATES:
+            available, reason = template_available(t, main_content, policy_content)
+            states.append({"template": t, "available": available, "reason": reason})
+        return {
+            "template_states": states,
+            "current_rev": current_rev or "?",
+            "open_mrs": open_mrs,
+            "stats": self.store.stats(),
+        }
+
+    def _render_page(self, status: int, session: dict, result_html: str = "", error: str = "", form: dict | None = None) -> None:
+        ctx = self._portal_context()
+        self._send_html(
+            status,
+            html_page(
+                self.store.recent(),
+                session.get("username", ""),
+                actor_name=session.get("name", ""),
+                result_html=result_html,
+                error=error,
+                form=form,
+                template_states=ctx["template_states"],
+                current_rev=ctx["current_rev"],
+                open_mrs=ctx["open_mrs"],
+                stats=ctx["stats"],
+            ),
+        )
+
+    def _send_static(self, path: str) -> None:
+        static_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), "static")
+        name = os.path.basename(path)
+        if name not in ("style.css", "app.js"):
+            self._send_json(404, {"error": "not found"})
+            return
+        full = os.path.join(static_dir, name)
+        try:
+            data = open(full, "rb").read()
+        except OSError:
+            self._send_json(404, {"error": "not found"})
+            return
+        ctype = "text/css; charset=utf-8" if name.endswith(".css") else "application/javascript; charset=utf-8"
+        self.send_response(200)
+        self.send_header("Content-Type", ctype)
+        self.send_header("Content-Length", str(len(data)))
+        self.send_header("Cache-Control", "public, max-age=300")
+        self.end_headers()
+        self.wfile.write(data)
 
     def _send_html(self, status: int, body: str) -> None:
         data = body.encode("utf-8")
@@ -637,6 +979,9 @@ class PortalHandler(BaseHTTPRequestHandler):
         if path == "/healthz":
             self._send_json(200, {"status": "ok"})
             return
+        if path.startswith("/static/"):
+            self._send_static(path)
+            return
         if path == "/login":
             self._handle_login()
             return
@@ -651,7 +996,7 @@ class PortalHandler(BaseHTTPRequestHandler):
             if not session:
                 self._redirect(BASE_PATH + "/login")
                 return
-            self._send_html(200, html_page(self.store.recent(), session["username"]))
+            self._render_page(200, session)
             return
         self._send_json(404, {"error": "not found"})
 
@@ -672,65 +1017,86 @@ class PortalHandler(BaseHTTPRequestHandler):
             return
         raw = self.rfile.read(length).decode("utf-8", errors="replace")
         form = {k: v[0] for k, v in urllib.parse.parse_qs(raw, keep_blank_values=True).items()}
-        target = form.get("target", "")
-        version = form.get("version", "")
+        template_id = form.get("template_id", "").strip()
         change_name = form.get("change_name", "").strip()
+        template = TEMPLATES_BY_ID.get(template_id)
+        audit_extra = {"template_id": template_id, "target": "stategraph-lab",
+                       "menu_version": "", "change_name": change_name}
+        if template:
+            audit_extra["menu_version"] = template.get("version", "") or template["operation"]
         if not self._origin_ok():
             err = "Zamietnuté: chýba alebo nesedí Origin/Referer (ochrana proti CSRF)."
-            self._audit(actor=actor, client_ip=client_ip, target=target, change_name=change_name,
-                        menu_version=version, status="error", detail=err)
-            self._send_html(403, html_page(self.store.recent(), actor, error=err, form=form))
+            self._audit(actor=actor, client_ip=client_ip, status="error", detail=err, **audit_extra)
+            self._render_page(403, session, error=err, form=form)
             return
         branch = ""
         try:
-            validate_request(target, version, change_name)
+            if not template:
+                raise PortalError("Neplatná šablóna zmeny.")
+            validate_change_name(change_name)
             if not TOKEN:
                 raise PortalError("Chýba PORTAL_GITLAB_TOKEN.")
-            file_path = TARGETS[target]["file"]
-            original = self.gitlab.get_file(file_path, "main")
-            updated, old_version = set_lab_revision(original, version)
-            branch = make_branch(target, version, change_name)
+            main_content = self.gitlab.get_file("stategraph-lab/main.tf", "main")
+            policy_content = self.gitlab.get_file("policy/main.rego", "main")
+            available, reason = template_available(template, main_content, policy_content)
+            if not available:
+                raise PortalError(f"Šablóna „{template['name']}“ teraz nie je dostupná: {reason}.")
+            operation = template["operation"]
+            file_path = template["file"]
+            if operation == "set_revision":
+                updated, old_version = set_lab_revision(main_content, template["version"])
+                detail = f"{file_path}: lab_revision {old_version} -> {template['version']}"
+            elif operation == "add_menu_resource":
+                prefix = form.get("prefix", "")
+                updated, detail = add_menu_resource(main_content, prefix)
+                audit_extra["menu_version"] = f"prefix={prefix}"
+            elif operation == "add_policy_guard":
+                updated, detail = add_policy_guard(policy_content)
+                audit_extra["menu_version"] = "policy-guard"
+            else:
+                raise PortalError("Neznáma operácia šablóny.")
+            branch = make_branch(template_id, change_name)
             self.gitlab.create_branch(branch, "main")
             message = (
-                f"self-service({target}): menu {version} - {change_name}\n\n"
+                f"self-service({template_id}): {template['name']} - {change_name}\n\n"
                 f"Requested by {actor} via GitOps Self-Service Portal.\n"
             )
             commit = self.gitlab.commit_file(branch, file_path, updated, message)
-            title = f"Self-service: {target} menu {version} - {change_name}"
+            title = f"Self-service: {template['name']} - {change_name}"
             description = (
-                f"## Self-service změna z GitOps Portálu\n\n"
+                "## Self-service zmena z GitOps Portálu\n\n"
+                f"- **Šablóna:** {template['name']} (`{template_id}`)\n"
                 f"- **Requested by:** `{actor}`\n"
                 f"- **Change name:** `{change_name}`\n"
-                f"- **Target:** `{target}` (`{file_path}`)\n"
-                f"- **Menu revision:** `{old_version}` → `{version}`\n"
+                f"- **Súbor:** `{file_path}`\n"
+                f"- **Detail:** {detail}\n"
                 f"- **Commit:** `{commit.get('short_id', '')}`\n\n"
                 "Stategraph spustí `tf/init`, `tf/plan`, `env` a `tf/conftest`. "
                 "MR merguj ručne až po zelenom pláne a politike; token portálu nemá právo pushovať do `main`.\n"
             )
             mr = self.gitlab.create_merge_request(branch, title, description)
-            detail = f"{file_path}: lab_revision {old_version} -> {version}; branch {branch}"
-            self._audit(actor=actor, client_ip=client_ip, target=target, change_name=change_name,
-                        menu_version=version, status="success", detail=detail, branch=branch,
-                        mr_iid=mr.get("iid"), mr_url=mr.get("web_url", ""))
+            audit_extra["menu_version"] = audit_extra["menu_version"] or template_id
+            self._audit(actor=actor, client_ip=client_ip, status="success",
+                        detail=f"{detail}; branch {branch}", branch=branch,
+                        mr_iid=mr.get("iid"), mr_url=mr.get("web_url", ""), **audit_extra)
             result_html = (
-                '<div class="alert ok"><strong>Merge request vytvorený.</strong><br>'
-                f'Vetva: <code>{html.escape(branch)}</code> · '
-                f'<a href="{html.escape(mr.get("web_url", ""))}" target="_blank" rel="noopener">'
-                f'Open MR !{mr.get("iid")} v GitLabe</a><br>'
-                "Ďalší krok: otvor MR, počkaj na Stategraph plan + Conftest a potom ho manuálne mergni."
-                "</div>"
+                '<div class="alert ok"><span class="alert-icon">✓</span><div>'
+                '<strong>Merge request vytvorený.</strong>'
+                f'<p>Šablóna <b>{html.escape(template["name"])}</b> · vetva <code>{html.escape(branch)}</code></p>'
+                f'<p><a class="mr-link" href="{html.escape(mr.get("web_url", ""))}" target="_blank" rel="noopener">'
+                f'Otvoriť MR !{mr.get("iid")} v GitLabe ↗</a></p>'
+                '<p class="muted">Ďalší krok: otvor MR, počkaj na Stategraph plan + Conftest a potom ho manuálne mergni.</p>'
+                '</div></div>'
             )
-            self._send_html(200, html_page(self.store.recent(), actor, result_html=result_html, form=form))
+            self._render_page(200, session, result_html=result_html, form=form)
         except PortalError as exc:
             detail = str(exc)
-            self._audit(actor=actor, client_ip=client_ip, target=target, change_name=change_name,
-                        menu_version=version, status="error", detail=detail, branch=branch)
-            self._send_html(400, html_page(self.store.recent(), actor, error=detail, form=form))
+            self._audit(actor=actor, client_ip=client_ip, status="error", detail=detail, branch=branch, **audit_extra)
+            self._render_page(400, session, error=detail, form=form)
         except Exception as exc:  # noqa: BLE001 - never leak internals/token to the page
             detail = f"Neočakávaná chyba: {type(exc).__name__}"
-            self._audit(actor=actor, client_ip=client_ip, target=target, change_name=change_name,
-                        menu_version=version, status="error", detail=detail, branch=branch)
-            self._send_html(500, html_page(self.store.recent(), actor, error=detail, form=form))
+            self._audit(actor=actor, client_ip=client_ip, status="error", detail=detail, branch=branch, **audit_extra)
+            self._render_page(500, session, error=detail, form=form)
 
 
 def build_server(host: str, port: int, store: AuditStore, gitlab: GitLabClient, oidc: OIDCClient) -> ThreadingHTTPServer:

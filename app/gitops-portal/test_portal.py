@@ -21,18 +21,58 @@ class PortalTests(unittest.TestCase):
         with self.assertRaises(portal.PortalError):
             portal.set_lab_revision(src, "v2")
 
-    def test_validate_request(self):
-        portal.validate_request("stategraph-lab", "v3", "jesenne menu")
+    def test_add_menu_resource_inserts_resource_and_output(self):
+        src = (
+            'variable "lab_revision" {\n  default = "v3"\n}\n\n'
+            'output "sandbox_inventory" {\n  value = "ok"\n}\n'
+        )
+        result, detail = portal.add_menu_resource(src, "lab-cafe")
+        self.assertIn('resource "random_pet" "menu" {', result)
+        self.assertIn('prefix = "lab-cafe"', result)
+        self.assertIn('output "menu_id" {', result)
+        self.assertLess(result.index('resource "random_pet" "menu"'), result.index('output "sandbox_inventory"'))
+        self.assertIn("prefix=lab-cafe", detail)
         with self.assertRaises(portal.PortalError):
-            portal.validate_request("stategraph-lab", "v9", "x")
+            portal.add_menu_resource(result, "lab-menu")
         with self.assertRaises(portal.PortalError):
-            portal.validate_request("unknown", "v3", "nazov")
+            portal.add_menu_resource(src, "bad-prefix")
+
+    def test_add_policy_guard_is_idempotent_guarded(self):
+        src = "package main\n\nviolation contains msg if {\n  false\n}\n"
+        result, detail = portal.add_policy_guard(src)
+        self.assertIn(portal.POLICY_GUARD_MARKER, result)
+        self.assertIn("random_pet length must be at most 4", result)
+        self.assertIn("change.change.after.length > 4", result)
+        self.assertIn("policy/main.rego", detail)
         with self.assertRaises(portal.PortalError):
-            portal.validate_request("stategraph-lab", "v3", "bad/name")
+            portal.add_policy_guard(result)
+
+    def test_template_availability(self):
+        main_src = 'variable "lab_revision" {\n  default = "v3"\n}\n'
+        rego_src = "package main\n"
+        release = portal.TEMPLATES_BY_ID["release-v3"]
+        rollback = portal.TEMPLATES_BY_ID["rollback-v2"]
+        self.assertEqual(portal.template_available(release, main_src, rego_src)[0], False)
+        self.assertEqual(portal.template_available(rollback, main_src, rego_src)[0], True)
+        self.assertEqual(portal.get_lab_revision(main_src), "v3")
+        self.assertEqual(portal.template_available(portal.TEMPLATES_BY_ID["add-menu"], main_src, rego_src)[0], True)
+        with_menu, _ = portal.add_menu_resource(main_src, "lab-menu")
+        self.assertEqual(portal.template_available(portal.TEMPLATES_BY_ID["add-menu"], with_menu, rego_src)[0], False)
+        with_rego, _ = portal.add_policy_guard(rego_src)
+        self.assertEqual(portal.template_available(portal.TEMPLATES_BY_ID["policy-guard"], main_src, with_rego)[0], False)
+
+    def test_validate_change_name(self):
+        portal.validate_change_name("jesenne menu 2026")
+        with self.assertRaises(portal.PortalError):
+            portal.validate_change_name("x")
+        with self.assertRaises(portal.PortalError):
+            portal.validate_change_name("bad/name")
+        with self.assertRaises(portal.PortalError):
+            portal.validate_change_name("a" * 61)
 
     def test_make_branch(self):
-        branch = portal.make_branch("stategraph-lab", "v3", "Jesenne menu 2026")
-        self.assertTrue(branch.startswith("portal/stategraph-lab-v3-jesenne-menu-2026-"))
+        branch = portal.make_branch("release-v3", "Jesenne menu 2026")
+        self.assertTrue(branch.startswith("portal/release-v3-jesenne-menu-2026-"))
 
     def test_signed_session_round_trip_and_tamper(self):
         payload = {"sub": "abc", "username": "labops-admin", "exp": 9999999999}
@@ -43,20 +83,67 @@ class PortalTests(unittest.TestCase):
         self.assertIsNone(portal.verify_json("", "secret"))
         self.assertIsNone(portal.verify_json(portal.sign_json({"exp": 1}, "secret"), "secret"))
 
-    def test_audit_store_round_trip(self):
+    def test_audit_store_round_trip_and_stats(self):
         with tempfile.TemporaryDirectory() as tmp:
             store = portal.AuditStore(os.path.join(tmp, "audit.db"))
             entry = {
                 "ts": "2026-01-01T00:00:00+00:00", "actor": "portal", "client_ip": "127.0.0.1",
-                "action": "create_mr", "target": "stategraph-lab", "change_name": "test",
-                "menu_version": "v3", "status": "success", "detail": "ok", "branch": "portal/test",
-                "mr_iid": 7, "mr_url": "https://example/mr/7",
+                "action": "create_mr", "target": "stategraph-lab", "template_id": "release-v3",
+                "change_name": "test", "menu_version": "v3", "status": "success", "detail": "ok",
+                "branch": "portal/test", "mr_iid": 7, "mr_url": "https://example/mr/7",
             }
             store.record(entry)
             rows = store.recent()
             self.assertEqual(len(rows), 1)
             self.assertEqual(rows[0]["mr_iid"], 7)
-            self.assertEqual(rows[0]["target"], "stategraph-lab")
+            self.assertEqual(rows[0]["template_id"], "release-v3")
+            failed = dict(entry, status="error", detail="fail", mr_iid=None)
+            store.record(failed)
+            stats = store.stats()
+            self.assertEqual(stats, {"total": 2, "success": 1, "error": 1})
+
+    def test_audit_store_migrates_old_schema(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            db = os.path.join(tmp, "audit.db")
+            import sqlite3
+            conn = sqlite3.connect(db)
+            conn.execute(
+                """CREATE TABLE audit (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT, ts TEXT NOT NULL, actor TEXT NOT NULL,
+                    client_ip TEXT NOT NULL, action TEXT NOT NULL, target TEXT NOT NULL,
+                    change_name TEXT NOT NULL, menu_version TEXT NOT NULL, status TEXT NOT NULL,
+                    detail TEXT NOT NULL, branch TEXT NOT NULL DEFAULT '',
+                    mr_iid INTEGER, mr_url TEXT NOT NULL DEFAULT ''
+                )"""
+            )
+            conn.commit()
+            conn.close()
+            store = portal.AuditStore(db)
+            entry = {
+                "ts": "2026-01-01T00:00:00+00:00", "actor": "portal", "client_ip": "127.0.0.1",
+                "action": "create_mr", "target": "stategraph-lab", "template_id": "add-menu",
+                "change_name": "test", "menu_version": "v3", "status": "success", "detail": "ok",
+                "branch": "portal/test", "mr_iid": 7, "mr_url": "https://example/mr/7",
+            }
+            store.record(entry)
+            self.assertEqual(store.recent()[0]["template_id"], "add-menu")
+
+    def test_html_page_renders_templates(self):
+        states = []
+        for t in portal.TEMPLATES:
+            available = t["id"] != "release-v3"
+            states.append({"template": t, "available": available, "reason": "" if available else "Verzia v3 je už na main"})
+        body = portal.html_page(
+            [], "labops-admin", actor_name="Lab Ops", template_states=states,
+            current_rev="v3", open_mrs=2, stats={"total": 5, "success": 4, "error": 1},
+        )
+        self.assertIn("Vyber šablónu zmeny", body)
+        self.assertIn("data-template-id=\"rollback-v2\"", body)
+        self.assertIn("Šablóna", body)
+        self.assertIn("rollback-v2", body)
+        self.assertIn("/static/style.css", body)
+        self.assertIn("Verzia v3 je už na main", body)
+        self.assertIn("<strong>labops-admin</strong>", body)
 
 
 if __name__ == "__main__":

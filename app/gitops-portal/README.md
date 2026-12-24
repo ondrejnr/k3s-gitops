@@ -6,19 +6,30 @@ requesty pre Stategraph sandbox. Je nasadená cez Flux v namespace
 
 ## Čo robí
 
-Formulár ponúka:
+Webové UI (tmavý dashboard v `static/style.css` a `static/app.js`) ponúka
+galériu šablón zmien pre projekt `ondrej-group/stategraph-oxid-lab` (id 5):
 
-- cieľ `stategraph-lab` (súbor `stategraph-lab/main.tf` v projekte
-  `ondrej-group/stategraph-oxid-lab`),
-- verziu menu `v2` / `v3` (prepíše `variable "lab_revision"` default),
-- názov zmeny (3–60 znakov).
+| Šablóna | Operácia | Súbor | Čo zmení |
+| --- | --- | --- | --- |
+| `release-v3` | `set_revision` | `stategraph-lab/main.tf` | `lab_revision` na `v3` |
+| `rollback-v2` | `set_revision` | `stategraph-lab/main.tf` | `lab_revision` späť na `v2` |
+| `add-menu` | `add_menu_resource` | `stategraph-lab/main.tf` | pridá `random_pet.menu` s prefixom `lab-menu` / `lab-cafe` / `lab-special` a `output "menu_id"` |
+| `policy-guard` | `add_policy_guard` | `policy/main.rego` | pridá Rego pravidlo `random_pet.length <= 4` pre Conftest |
 
-Po odoslaní backend cez GitLab API:
+Karty šablón sa načítajú z `main` a zobrazia stav: šablóna, ktorá už je na
+`main` aplikovaná (napr. `lab_revision = "v3"` alebo existujúci
+`random_pet.menu` / policy marker), je zašednutá s dôvodom. Dashboard ďalej
+zobrazuje aktuálnu verziu `lab_revision`, počet otvorených MR a štatistiky z
+audit logu.
 
-1. načíta `stategraph-lab/main.tf` z `main`,
-2. založí vetvu `portal/stategraph-lab-<verzia>-<slug>-<UTC čas>`,
-3. commitne zmenu `lab_revision` (autor commit `project_5_bot`),
-4. otvorí merge request do `main` s popisom a odkazom na tokenovú identitu.
+Po odoslaní formulára (názov zmeny 3–60 znakov) backend cez GitLab API:
+
+1. načíta `stategraph-lab/main.tf` a `policy/main.rego` z `main` a overí
+   dostupnosť šablóny,
+2. založí vetvu `portal/<template_id>-<slug>-<UTC čas>`,
+3. commitne zmenu podľa šablóny (autor commit `project_5_bot`),
+4. otvorí merge request do `main` s popisom šablóny, menom aktéra a detailom
+   zmeny.
 
 Stategraph na MR spustí `tf/init`, `tf/plan`, `env` a `tf/conftest`. Merge do
 `main` sa robí ručne v GitLabe až po zelenom pláne a politike.
@@ -26,7 +37,8 @@ Stategraph na MR spustí `tf/init`, `tf/plan`, `env` a `tf/conftest`. Merge do
 > Poznámka: `cafe-lab` v tomto MVP nie je samostatný cieľ — jeho GitOps
 > manifesty sú v GitHub repozitári `ondrejnr/k3s-gitops`, ktorý má vlastný
 > Flux source a token; portál je zámerne obmedzený na GitLab projekt s
-> minimálnym project-scoped tokenom.
+> minimálnym project-scoped tokenom. Šablóna `add-menu` s prefixom `lab-cafe`
+> je iba Terraform cvičenie v Stategraph sandboxe, nie nasadenie Cafe Labu.
 
 ## Bezpečnostné opatrenia
 
@@ -53,13 +65,15 @@ Stategraph na MR spustí `tf/init`, `tf/plan`, `env` a `tf/conftest`. Merge do
   `clusters/k3s-lab/secrets/authentik-portal-blueprint.sops.yaml`, klient v
   `authentik-portal-client.sops.yaml` a `gitops-portal-oidc.sops.yaml`.
 - **CSRF:** každý `POST` vyžaduje zhodu `Origin`/`Referer` s `Host`; bez nej
-  vráti 403 a zapíše audit. Validácia vstupov je allowlist cieľov, verzií a
-  regex názvu zmeny.
+  vráti 403 a zapíše audit. Validácia vstupov je allowlist šablón, prefixov a
+  regex názvu zmeny; šablóna sa pred vytvorením vetvy znova overí voči `main`.
 - **Audit:** každá požiadavka (úspech aj chyba) sa zapíše do SQLite
-  `/data/audit.db` na PVC `gitops-portal-data` a zobrazí sa v UI (posledných
-  20 akcií); zároveň ide štruktúrovaný JSON log na stdout (vidno cez
-  `kubectl -n gitops-portal logs deploy/gitops-portal` a v log stacku).
-  GitLab navyše vedie vlastnú históriu commitov/MR.
+  `/data/audit.db` na PVC `gitops-portal-data` vrátane `template_id` a
+  zobrazí sa v UI (posledných 20 akcií); zároveň ide štruktúrovaný JSON log
+  na stdout (vidno cez `kubectl -n gitops-portal logs deploy/gitops-portal` a
+  v log stacku). Staršia schéma audit tabuľky sa pri štarte automaticky
+  doplní o stĺpec `template_id`. GitLab navyše vedie vlastnú históriu
+  commitov/MR.
 - **Image:** `python:3.12-alpine`, non-root UID 65532, read-only root FS,
   žiadne ServiceAccount mounty, bez prístupu ku Kubernetes API.
 
@@ -74,7 +88,7 @@ do in-cluster registru:
 
 ```bash
 scp -r app/gitops-portal cloud-worker:/tmp/gitops-portal-build
-ssh cloud-worker 'cd /tmp/gitops-portal-build && podman build -t 192.168.93.10:30500/ondrej-group/k3s-gitops/gitops-portal:main-20261224-oidc . && podman push --tls-verify=false 192.168.93.10:30500/ondrej-group/k3s-gitops/gitops-portal:main-20261224-oidc'
+ssh cloud-worker 'cd /tmp/gitops-portal-build && podman build -t 192.168.93.10:30500/ondrej-group/k3s-gitops/gitops-portal:main-20261224-ui . && podman push --tls-verify=false 192.168.93.10:30500/ondrej-group/k3s-gitops/gitops-portal:main-20261224-ui'
 ```
 
 Po zmene tagu uprav `image:` v `clusters/k3s-lab/gitops-portal/deployment.yaml`
