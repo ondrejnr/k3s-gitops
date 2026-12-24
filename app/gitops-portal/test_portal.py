@@ -34,6 +34,15 @@ class PortalTests(unittest.TestCase):
         branch = portal.make_branch("stategraph-lab", "v3", "Jesenne menu 2026")
         self.assertTrue(branch.startswith("portal/stategraph-lab-v3-jesenne-menu-2026-"))
 
+    def test_signed_session_round_trip_and_tamper(self):
+        payload = {"sub": "abc", "username": "labops-admin", "exp": 9999999999}
+        token = portal.sign_json(payload, "secret")
+        self.assertEqual(portal.verify_json(token, "secret")["username"], "labops-admin")
+        self.assertIsNone(portal.verify_json(token + "x", "secret"))
+        self.assertIsNone(portal.verify_json(token, "wrong-secret"))
+        self.assertIsNone(portal.verify_json("", "secret"))
+        self.assertIsNone(portal.verify_json(portal.sign_json({"exp": 1}, "secret"), "secret"))
+
     def test_audit_store_round_trip(self):
         with tempfile.TemporaryDirectory() as tmp:
             store = portal.AuditStore(os.path.join(tmp, "audit.db"))

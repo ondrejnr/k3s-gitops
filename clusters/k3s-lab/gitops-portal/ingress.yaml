@@ -1,5 +1,6 @@
-# Served at https://192.168.93.10/portal behind BasicAuth. The root path "/" is
-# the Flux Web UI catch-all ingress; this more specific prefix wins.
+# Served at https://192.168.93.10/portal with Authentik OIDC login in-app.
+# The root path "/" is the Flux Web UI catch-all ingress; this more specific
+# prefix wins.
 apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:
@@ -7,7 +8,7 @@ metadata:
   namespace: gitops-portal
   annotations:
     traefik.ingress.kubernetes.io/router.entrypoints: web,websecure
-    traefik.ingress.kubernetes.io/router.middlewares: gitops-portal-gitops-portal-https@kubernetescrd,gitops-portal-gitops-portal-auth@kubernetescrd,gitops-portal-gitops-portal-strip@kubernetescrd
+    traefik.ingress.kubernetes.io/router.middlewares: gitops-portal-gitops-portal-https@kubernetescrd,gitops-portal-gitops-portal-strip@kubernetescrd
 spec:
   ingressClassName: traefik
   rules:

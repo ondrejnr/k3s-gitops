@@ -10,6 +10,7 @@ blueprints:
   secrets:
     - authentik-blueprints
     - authentik-flux-web-blueprint
+    - authentik-portal-blueprint
 global:
   env:
     - name: AUTHENTIK_WEB__PATH
@@ -35,6 +36,8 @@ global:
         name: authentik-app-clients
     - secretRef:
         name: authentik-flux-web-client
+    - secretRef:
+        name: authentik-portal-client
     - secretRef:
         name: authentik-terrakube-client
 postgresql:
@@ -72,6 +75,9 @@ server:
     - name: blueprints-authentik-flux-web-blueprint
       secret:
         secretName: authentik-flux-web-blueprint
+    - name: blueprints-authentik-portal-blueprint
+      secret:
+        secretName: authentik-portal-blueprint
     - name: blueprints-authentik-terrakube-blueprint
       configMap:
         name: authentik-terrakube-blueprint
@@ -81,6 +87,9 @@ server:
       readOnly: true
     - name: blueprints-authentik-flux-web-blueprint
       mountPath: /blueprints/mounted/secret-authentik-flux-web-blueprint
+      readOnly: true
+    - name: blueprints-authentik-portal-blueprint
+      mountPath: /blueprints/mounted/secret-authentik-portal-blueprint
       readOnly: true
     - name: blueprints-authentik-terrakube-blueprint
       mountPath: /blueprints/mounted/configmap-authentik-terrakube-blueprint
@@ -117,6 +126,9 @@ worker:
     - name: blueprints-authentik-flux-web-blueprint
       secret:
         secretName: authentik-flux-web-blueprint
+    - name: blueprints-authentik-portal-blueprint
+      secret:
+        secretName: authentik-portal-blueprint
     - name: blueprints-authentik-terrakube-blueprint
       configMap:
         name: authentik-terrakube-blueprint
@@ -126,6 +138,9 @@ worker:
       readOnly: true
     - name: blueprints-authentik-flux-web-blueprint
       mountPath: /blueprints/mounted/secret-authentik-flux-web-blueprint
+      readOnly: true
+    - name: blueprints-authentik-portal-blueprint
+      mountPath: /blueprints/mounted/secret-authentik-portal-blueprint
       readOnly: true
     - name: blueprints-authentik-terrakube-blueprint
       mountPath: /blueprints/mounted/configmap-authentik-terrakube-blueprint

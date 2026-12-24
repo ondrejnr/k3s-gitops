@@ -28,7 +28,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: portal
-          image: 192.168.93.10:30500/ondrej-group/k3s-gitops/gitops-portal:main-20261224
+          image: 192.168.93.10:30500/ondrej-group/k3s-gitops/gitops-portal:main-20261224-oidc
           imagePullPolicy: IfNotPresent
           ports:
             - name: http
@@ -42,11 +42,30 @@ spec:
               value: /data/audit.db
             - name: SSL_CERT_FILE
               value: /etc/ssl/portal/ca.crt
+            - name: PORTAL_BASE_URL
+              value: https://192.168.93.10/portal
+            - name: PORTAL_OIDC_ISSUER
+              value: https://192.168.93.10/auth/application/o/gitops-portal/
             - name: PORTAL_GITLAB_TOKEN
               valueFrom:
                 secretKeyRef:
                   name: gitops-portal-gitlab
                   key: token
+            - name: PORTAL_OIDC_CLIENT_ID
+              valueFrom:
+                secretKeyRef:
+                  name: gitops-portal-oidc
+                  key: PORTAL_OIDC_CLIENT_ID
+            - name: PORTAL_OIDC_CLIENT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: gitops-portal-oidc
+                  key: PORTAL_OIDC_CLIENT_SECRET
+            - name: PORTAL_SESSION_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: gitops-portal-oidc
+                  key: PORTAL_SESSION_SECRET
           volumeMounts:
             - name: data
               mountPath: /data

@@ -5,17 +5,20 @@ A tiny, dependency-free web UI that opens a merge request in the GitLab
 sandbox project for the Stategraph/Cafe Lab exercise.  The backend uses a
 project-scoped GitLab project access token (Developer role) and never exposes
 that token to the browser.  Every request is recorded in SQLite on /data and
-printed as a JSON audit line; Traefik BasicAuth provides the authenticated
-actor in X-Webauth-User.
+printed as a JSON audit line. Authentication is delegated to Authentik via
+OIDC (authorization code flow); the signed session cookie provides the actor.
 """
 
 from __future__ import annotations
 
 import base64
+import hashlib
+import hmac
 import html
 import json
 import os
 import re
+import secrets
 import sqlite3
 import ssl
 import sys
@@ -25,6 +28,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from datetime import datetime, timezone
+from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 API_URL = os.environ.get("PORTAL_GITLAB_API", "https://192.168.93.10/gitlab/api/v4").rstrip("/")
@@ -34,6 +38,20 @@ AUDIT_DB = os.environ.get("PORTAL_AUDIT_DB", "/data/audit.db")
 LISTEN = os.environ.get("PORTAL_LISTEN", "0.0.0.0:8080")
 BRANCH_PREFIX = os.environ.get("PORTAL_BRANCH_PREFIX", "portal")
 ALLOWED_VERSIONS = ("v2", "v3")
+
+OIDC_ISSUER = os.environ.get("PORTAL_OIDC_ISSUER", "https://192.168.93.10/auth/application/o/gitops-portal/")
+OIDC_CLIENT_ID = os.environ.get("PORTAL_OIDC_CLIENT_ID", "")
+OIDC_CLIENT_SECRET = os.environ.get("PORTAL_OIDC_CLIENT_SECRET", "")
+SESSION_SECRET = os.environ.get("PORTAL_SESSION_SECRET", "")
+BASE_URL = os.environ.get("PORTAL_BASE_URL", "https://192.168.93.10/portal").rstrip("/")
+BASE_PATH = urllib.parse.urlparse(BASE_URL).path.rstrip("/") or ""
+OIDC_CALLBACK = BASE_URL + "/oauth2/callback"
+SESSION_TTL = 12 * 3600
+OIDC_STATE_TTL = 600
+
+# Only members of this Authentik group may use the portal. Authentik enforces
+# the application policy; this is defence in depth when the claim is present.
+ALLOWED_GROUP = "labops-sso-admins"
 
 # Target -> file in GitLab sandbox project whose lab_revision default changes.
 TARGETS = {
@@ -189,6 +207,158 @@ class GitLabClient:
             pass
 
 
+def _b64url(data: bytes) -> str:
+    return base64.urlsafe_b64encode(data).rstrip(b"=").decode()
+
+
+def _unb64url(text: str) -> bytes:
+    return base64.urlsafe_b64decode(text + "=" * (-len(text) % 4))
+
+
+def sign_json(payload: dict, secret: str) -> str:
+    data = _b64url(json.dumps(payload, separators=(",", ":"), sort_keys=True).encode())
+    sig = _b64url(hmac.new(secret.encode(), data.encode(), hashlib.sha256).digest())
+    return data + "." + sig
+
+
+def verify_json(value: str, secret: str) -> dict | None:
+    if not value or not secret or "." not in value:
+        return None
+    data, sig = value.rsplit(".", 1)
+    expected = _b64url(hmac.new(secret.encode(), data.encode(), hashlib.sha256).digest())
+    if not hmac.compare_digest(sig, expected):
+        return None
+    try:
+        obj = json.loads(_unb64url(data).decode())
+    except Exception:
+        return None
+    if not isinstance(obj, dict) or int(obj.get("exp", 0)) < int(time.time()):
+        return None
+    return obj
+
+
+def decode_jwt_payload(token: str) -> dict:
+    try:
+        parts = token.split(".")
+        if len(parts) < 2:
+            raise ValueError("not a JWT")
+        return json.loads(_unb64url(parts[1]).decode())
+    except Exception as exc:
+        raise PortalError("Neplatný id_token z Authentiku.") from exc
+
+
+class OIDCClient:
+    """Minimal Authentik OIDC (authorization code) client with stdlib only."""
+
+    def __init__(self, issuer: str, client_id: str, client_secret: str) -> None:
+        self.issuer = issuer.rstrip("/")
+        self.client_id = client_id
+        self.client_secret = client_secret
+        self.context = ssl.create_default_context()
+        self.discovery: dict | None = None
+        self.lock = threading.Lock()
+
+    def get_discovery(self) -> dict:
+        if self.discovery is not None:
+            return self.discovery
+        with self.lock:
+            if self.discovery is not None:
+                return self.discovery
+            url = self.issuer + "/.well-known/openid-configuration"
+            try:
+                with urllib.request.urlopen(url, context=self.context, timeout=10) as resp:
+                    data = json.loads(resp.read().decode())
+            except urllib.error.URLError as exc:
+                raise PortalError(f"Authentik OIDC discovery zlyhalo: {exc.reason}") from exc
+            for key in ("authorization_endpoint", "token_endpoint", "userinfo_endpoint"):
+                if not data.get(key):
+                    raise PortalError(f"OIDC discovery neobsahuje {key}.")
+            self.discovery = data
+            return data
+
+    def authorization_url(self, state: str, nonce: str) -> str:
+        disco = self.get_discovery()
+        params = {
+            "response_type": "code",
+            "client_id": self.client_id,
+            "redirect_uri": OIDC_CALLBACK,
+            "scope": "openid profile email",
+            "state": state,
+            "nonce": nonce,
+        }
+        return disco["authorization_endpoint"] + "?" + urllib.parse.urlencode(params)
+
+    def exchange_code(self, code: str) -> dict:
+        disco = self.get_discovery()
+        data = urllib.parse.urlencode(
+            {
+                "grant_type": "authorization_code",
+                "code": code,
+                "redirect_uri": OIDC_CALLBACK,
+                "client_id": self.client_id,
+                "client_secret": self.client_secret,
+            }
+        ).encode()
+        req = urllib.request.Request(
+            disco["token_endpoint"],
+            data=data,
+            method="POST",
+            headers={"Content-Type": "application/x-www-form-urlencoded", "Accept": "application/json"},
+        )
+        try:
+            with urllib.request.urlopen(req, context=self.context, timeout=15) as resp:
+                return json.loads(resp.read().decode())
+        except urllib.error.HTTPError as exc:
+            detail = exc.read().decode(errors="replace")[:300]
+            raise PortalError(f"OIDC token endpoint HTTP {exc.code}: {detail}") from exc
+        except urllib.error.URLError as exc:
+            raise PortalError(f"OIDC token endpoint unavailable: {exc.reason}") from exc
+
+    def userinfo(self, access_token: str) -> dict:
+        disco = self.get_discovery()
+        req = urllib.request.Request(
+            disco["userinfo_endpoint"],
+            headers={"Authorization": "Bearer " + access_token, "Accept": "application/json"},
+        )
+        try:
+            with urllib.request.urlopen(req, context=self.context, timeout=15) as resp:
+                return json.loads(resp.read().decode())
+        except urllib.error.HTTPError as exc:
+            raise PortalError(f"OIDC userinfo HTTP {exc.code}") from exc
+        except urllib.error.URLError as exc:
+            raise PortalError(f"OIDC userinfo unavailable: {exc.reason}") from exc
+
+    def validate_id_token(self, id_token: str, nonce: str) -> dict:
+        claims = decode_jwt_payload(id_token)
+        issuer = str(claims.get("iss", "")).rstrip("/")
+        if issuer != self.issuer:
+            raise PortalError("id_token issuer nesedí.")
+        aud = claims.get("aud")
+        if isinstance(aud, list):
+            aud_ok = self.client_id in aud
+        else:
+            aud_ok = aud == self.client_id
+        if not aud_ok:
+            raise PortalError("id_token audience nesedí.")
+        if int(claims.get("exp", 0)) < int(time.time()) - 30:
+            raise PortalError("id_token expiroval.")
+        if not nonce or claims.get("nonce") != nonce:
+            raise PortalError("id_token nonce nesedí.")
+        if not claims.get("sub"):
+            raise PortalError("id_token neobsahuje sub.")
+        return claims
+
+    def end_session_url(self) -> str:
+        try:
+            disco = self.get_discovery()
+            url = disco.get("end_session_endpoint", "")
+            if url:
+                return url + "?" + urllib.parse.urlencode({"post_logout_redirect_uri": BASE_URL + "/"})
+        except PortalError:
+            pass
+        return BASE_PATH + "/"
+
+
 def set_lab_revision(content: str, version: str) -> tuple[str, str]:
     """Update default = "vN" inside variable "lab_revision"; return (new, old)."""
     pattern = re.compile(
@@ -275,7 +445,7 @@ button:hover{{background:#2ea043}}a{{color:#58a6ff}}table{{width:100%;border-col
 .alert{{padding:12px 14px;border-radius:8px;margin-bottom:16px}}.alert.error{{background:#3d1717;border:1px solid #8b3a3a;color:#ffd7d7}}.alert.ok{{background:#12351f;border:1px solid #2f7a4a;color:#d7ffe4}}
 .muted{{color:#8b949e;font-size:13px}}code{{background:#0d1117;border:1px solid #30363d;border-radius:4px;padding:1px 5px}}
 </style></head><body>
-<header><h1>GitOps Self-Service Portal</h1><div class="muted">Prihlásený: {html.escape(actor)}</div></header>
+<header><h1>GitOps Self-Service Portal</h1><div class="muted">Prihlásený: {html.escape(actor)} · <a href="{BASE_PATH}/logout">Odhlásiť</a></div></header>
 <main>
 {result_html}
 {error_html}
@@ -299,6 +469,7 @@ class PortalHandler(BaseHTTPRequestHandler):
     server_version = "GitOpsPortal/1.0"
     store: AuditStore
     gitlab: GitLabClient
+    oidc: OIDCClient
 
     def log_message(self, fmt: str, *args) -> None:
         sys.stdout.write(
@@ -307,12 +478,111 @@ class PortalHandler(BaseHTTPRequestHandler):
         )
         sys.stdout.flush()
 
-    def _actor(self) -> str:
-        for h in ("X-Webauth-User", "X-Forwarded-User"):
-            value = self.headers.get(h)
-            if value:
-                return value.split(",", 1)[0].strip()
-        return "portal-user"
+    def _cookie(self, name: str) -> str:
+        raw = self.headers.get("Cookie", "")
+        if not raw:
+            return ""
+        jar = SimpleCookie()
+        try:
+            jar.load(raw)
+        except Exception:
+            return ""
+        morsel = jar.get(name)
+        return morsel.value if morsel else ""
+
+    def _cookie_header(self, name: str, value: str, max_age: int) -> str:
+        path = BASE_PATH or "/"
+        cookie = f"{name}={value}; Path={path}; Max-Age={max_age}; HttpOnly; SameSite=Lax"
+        if BASE_URL.startswith("https://"):
+            cookie += "; Secure"
+        return cookie
+
+    def _session(self) -> dict | None:
+        payload = verify_json(self._cookie("portal_session"), SESSION_SECRET)
+        if not payload or not payload.get("sub") or not payload.get("username"):
+            return None
+        return payload
+
+    def _redirect(self, location: str, cookies: list[tuple[str, str, int]] | None = None) -> None:
+        self.send_response(302)
+        self.send_header("Location", location)
+        self.send_header("Cache-Control", "no-store")
+        for name, value, max_age in cookies or []:
+            self.send_header("Set-Cookie", self._cookie_header(name, value, max_age))
+        self.send_header("Content-Length", "0")
+        self.end_headers()
+
+    def _event(self, event: str, **fields) -> None:
+        sys.stdout.write(
+            json.dumps({"ts": utc_now(), "component": "gitops-portal", "event": event, **fields}) + "\n"
+        )
+        sys.stdout.flush()
+
+    def _handle_login(self) -> None:
+        if not (OIDC_CLIENT_ID and OIDC_CLIENT_SECRET and SESSION_SECRET):
+            self._send_html(500, html_page(self.store.recent(), "", error="SSO nie je nakonfigurované (chýba OIDC klient alebo session secret)."))
+            return
+        state = secrets.token_urlsafe(32)
+        nonce = secrets.token_urlsafe(32)
+        try:
+            auth_url = self.oidc.authorization_url(state, nonce)
+        except PortalError as exc:
+            self._send_html(502, html_page(self.store.recent(), "", error=str(exc)))
+            return
+        state_cookie = sign_json(
+            {"state": state, "nonce": nonce, "exp": int(time.time()) + OIDC_STATE_TTL},
+            SESSION_SECRET,
+        )
+        self._redirect(auth_url, cookies=[("portal_oidc", state_cookie, OIDC_STATE_TTL)])
+
+    def _handle_callback(self, qs: dict) -> None:
+        if qs.get("error"):
+            self._send_html(403, html_page(self.store.recent(), "", error="Authentik prihlásenie zamietol: " + qs["error"][0]))
+            return
+        code = qs.get("code", [""])[0]
+        state = qs.get("state", [""])[0]
+        state_payload = verify_json(self._cookie("portal_oidc"), SESSION_SECRET)
+        if not code or not state or not state_payload or state_payload.get("state") != state:
+            self._send_html(400, html_page(self.store.recent(), "", error="Neplatný alebo expirovaný OIDC state. Skús prihlásenie znova."))
+            return
+        try:
+            tokens = self.oidc.exchange_code(code)
+            id_token = tokens.get("id_token", "")
+            if not id_token:
+                raise PortalError("OIDC odpoveď neobsahuje id_token.")
+            claims = self.oidc.validate_id_token(id_token, state_payload.get("nonce", ""))
+            info = self.oidc.userinfo(tokens.get("access_token", ""))
+            groups = info.get("groups")
+            if isinstance(groups, list) and groups and ALLOWED_GROUP not in groups:
+                raise PortalError("Účet nemá prístup (chýba skupina labops-sso-admins).")
+            username = (
+                info.get("preferred_username")
+                or claims.get("preferred_username")
+                or info.get("nickname")
+                or claims.get("sub")
+            )
+            session = {
+                "sub": claims.get("sub", ""),
+                "username": str(username),
+                "name": str(info.get("name") or username),
+                "exp": int(time.time()) + SESSION_TTL,
+            }
+            session_cookie = sign_json(session, SESSION_SECRET)
+            self._event("login", username=session["username"], sub=session["sub"],
+                        client_ip=self._client_ip())
+            self._redirect(BASE_PATH + "/", cookies=[
+                ("portal_oidc", "", 0),
+                ("portal_session", session_cookie, SESSION_TTL),
+            ])
+        except PortalError as exc:
+            self._event("login_failed", detail=str(exc), client_ip=self._client_ip())
+            self._send_html(403, html_page(self.store.recent(), "", error=str(exc)))
+
+    def _handle_logout(self) -> None:
+        session = self._session()
+        if session:
+            self._event("logout", username=session.get("username", ""), client_ip=self._client_ip())
+        self._redirect(self.oidc.end_session_url(), cookies=[("portal_session", "", 0)])
 
     def _client_ip(self) -> str:
         xff = self.headers.get("X-Forwarded-For")
@@ -362,13 +632,26 @@ class PortalHandler(BaseHTTPRequestHandler):
         return parsed.netloc == host
 
     def do_GET(self) -> None:  # noqa: N802
-        path = urllib.parse.urlparse(self.path).path
+        parsed = urllib.parse.urlparse(self.path)
+        path = parsed.path
         if path == "/healthz":
             self._send_json(200, {"status": "ok"})
             return
+        if path == "/login":
+            self._handle_login()
+            return
+        if path == "/oauth2/callback":
+            self._handle_callback(urllib.parse.parse_qs(parsed.query))
+            return
+        if path == "/logout":
+            self._handle_logout()
+            return
         if path in ("/", "/index.html"):
-            actor = self._actor()
-            self._send_html(200, html_page(self.store.recent(), actor))
+            session = self._session()
+            if not session:
+                self._redirect(BASE_PATH + "/login")
+                return
+            self._send_html(200, html_page(self.store.recent(), session["username"]))
             return
         self._send_json(404, {"error": "not found"})
 
@@ -377,7 +660,11 @@ class PortalHandler(BaseHTTPRequestHandler):
         if path not in ("/create", "/api/create"):
             self._send_json(404, {"error": "not found"})
             return
-        actor = self._actor()
+        session = self._session()
+        if not session:
+            self._redirect(BASE_PATH + "/login")
+            return
+        actor = session["username"]
         client_ip = self._client_ip()
         length = int(self.headers.get("Content-Length", "0") or 0)
         if length > 16384:
@@ -446,12 +733,13 @@ class PortalHandler(BaseHTTPRequestHandler):
             self._send_html(500, html_page(self.store.recent(), actor, error=detail, form=form))
 
 
-def build_server(host: str, port: int, store: AuditStore, gitlab: GitLabClient) -> ThreadingHTTPServer:
+def build_server(host: str, port: int, store: AuditStore, gitlab: GitLabClient, oidc: OIDCClient) -> ThreadingHTTPServer:
     class Handler(PortalHandler):
         pass
 
     Handler.store = store
     Handler.gitlab = gitlab
+    Handler.oidc = oidc
     return ThreadingHTTPServer((host, port), Handler)
 
 
@@ -459,10 +747,12 @@ def main() -> None:
     host, _, port_s = LISTEN.partition(":")
     store = AuditStore(AUDIT_DB)
     gitlab = GitLabClient(API_URL, PROJECT_ID, TOKEN)
-    server = build_server(host or "0.0.0.0", int(port_s or "8080"), store, gitlab)
+    oidc = OIDCClient(OIDC_ISSUER, OIDC_CLIENT_ID, OIDC_CLIENT_SECRET)
+    server = build_server(host or "0.0.0.0", int(port_s or "8080"), store, gitlab, oidc)
     sys.stdout.write(
         json.dumps({"ts": utc_now(), "component": "gitops-portal", "event": "start",
-                    "listen": LISTEN, "gitlab_api": API_URL, "project": PROJECT_ID}) + "\n"
+                    "listen": LISTEN, "gitlab_api": API_URL, "project": PROJECT_ID,
+                    "oidc_issuer": OIDC_ISSUER, "base_url": BASE_URL}) + "\n"
     )
     sys.stdout.flush()
     server.serve_forever()
