@@ -582,7 +582,10 @@ def html_page(
         {"template": t, "available": True, "reason": ""} for t in TEMPLATES
     ]
     selected_id = form.get("template_id", "")
-    if selected_id not in TEMPLATES_BY_ID:
+    selected_state = next(
+        (s for s in template_states if s["template"]["id"] == selected_id), None
+    )
+    if selected_id not in TEMPLATES_BY_ID or (selected_state and not selected_state["available"]):
         selected_id = next(
             (s["template"]["id"] for s in template_states if s["available"]),
             TEMPLATES[0]["id"],

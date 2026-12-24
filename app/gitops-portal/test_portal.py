@@ -161,6 +161,18 @@ class PortalTests(unittest.TestCase):
         self.assertIn("Verzia v3 je už na main", body)
         self.assertIn("<strong>labops-admin</strong>", body)
 
+    def test_unavailable_template_falls_back_to_ready_one(self):
+        states = []
+        for t in portal.TEMPLATES:
+            available = t["id"] != "release-v3"
+            states.append({"template": t, "available": available, "reason": "" if available else "Verzia v3 je už na main"})
+        body = portal.html_page(
+            [], "labops-admin", form={"template_id": "release-v3", "change_name": "test"},
+            template_states=states,
+        )
+        self.assertIn('id="preview-template">Rollback na v2<', body)
+        self.assertIn('value="rollback-v2" checked', body)
+
 
 if __name__ == "__main__":
     unittest.main()
