@@ -23,9 +23,13 @@ for WS in $WORKSPACES; do
   WS_NAME=${WS#"$LAB_ROOT"/}
   cd "$WS" || continue
 
-  if ! oxid drift > /dev/null 2>&1; then
+  # oxid drift exit codes: 0 = clean, 2 = drift, anything else = error
+  # (e.g. an uninitialized workspace). Only 2 is drift; errors are logged
+  # but must never be reported as a "mimo-Terraform zmena" issue.
+  RC=0
+  DRIFT_OUTPUT=$(oxid drift 2>&1) || RC=$?
+  if [ "$RC" -eq 2 ]; then
     DRIFT_FOUND=1
-    DRIFT_OUTPUT=$(oxid drift 2>&1 || true)
 
     ISSUE_TITLE="[Drift] $WS_NAME - mimo-Terraform zmena detekovana"
 
@@ -58,6 +62,8 @@ Opravte pomocou \`oxid apply -auto-approve\` v adresari \`$WS_NAME\`.
       -d "{\"title\": $(printf '%s' "$ISSUE_TITLE" | jq -Rs .), \"body\": $(printf '%s' "$ISSUE_BODY" | jq -Rs .)}" > /dev/null
 
     echo "Issue vytvoreny pre drift v $WS_NAME"
+  elif [ "$RC" -ne 0 ]; then
+    echo "ERROR rc=$RC v $WS_NAME (nie je drift) - preskacujem"
   fi
 done
 

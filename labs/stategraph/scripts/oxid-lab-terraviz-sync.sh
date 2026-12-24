@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Exports the Oxid lab state as a Terraform v4 .tfstate snapshot and uploads it
-# to TerraViz, so the dashboard graph stays current without a manual upload.
+# Exports every Oxid lab state as a Terraform v4 .tfstate snapshot and uploads
+# it to TerraViz, so the dashboard graphs stay current without manual uploads.
 # TerraViz runs in the cluster (namespace terraviz) on this node; the script
 # talks to its ClusterIP service directly, bypassing the SSO-protected ingress.
 # If the terraviz Service is ever recreated its ClusterIP can change; update
@@ -36,5 +36,11 @@ sync_one() {
 
 rc=0
 # workspace directory -> TerraViz state name (add more pairs as needed)
-sync_one /root/oxid-lab/stategraph-integrated/oxid-lab stategraph-oxid-lab || rc=1
+sync_one /root/oxid-lab/week1                            oxid-week1-current     || rc=1
+sync_one /root/oxid-lab/week2/refactor                   oxid-week2-refactor    || rc=1
+sync_one /root/oxid-lab/week2/mtx/network                oxid-week2-mtx-network || rc=1
+sync_one /root/oxid-lab/week2/mtx/app                    oxid-week2-mtx-app     || rc=1
+sync_one /root/oxid-lab/week2/lifecycle                  oxid-week2-lifecycle   || rc=1
+sync_one /root/oxid-lab/week4/drift                      oxid-week4-drift       || rc=1
+sync_one /root/oxid-lab/stategraph-integrated/oxid-lab   stategraph-oxid-lab    || rc=1
 exit "$rc"

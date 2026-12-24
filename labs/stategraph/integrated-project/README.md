@@ -83,7 +83,8 @@ SQLite state.
 [`../../scripts/`](../../scripts/), units `oxid-lab-terraviz-sync.service` /
 `.timer`) exports this workspace with `oxid state export` and uploads it to
 TerraViz through its ClusterIP every 15 minutes, upserting the
-`stategraph-oxid-lab` entry. The dashboard graph is therefore current within
+`stategraph-oxid-lab` entry (the same timer syncs the other lab workspaces
+under their own names). The dashboard graph is therefore current within
 15 minutes of any Oxid apply; no manual upload is needed. For an immediate
 refresh run `systemctl start oxid-lab-terraviz-sync.service` and check
 `/var/log/oxid-lab-terraviz-sync.log`. Existing Oxid network/app states are

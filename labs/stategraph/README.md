@@ -180,7 +180,10 @@ tail -5 /var/log/oxid-lab-terraviz-sync.log
 
 The service exits `0` even when drift is found (a `SUMMARY: drift detected`
 line is logged) and non-zero only when a workspace check fails to run. Reconcile
-a drifted workspace with `oxid apply -auto-approve`.
+a drifted workspace with `oxid apply -auto-approve`. The `oxid-drift-issue`
+CronJob (see [runbooks](../../docs/runbooks.md)) files GitHub issues only for
+real drift (`oxid drift` exit 2); other non-zero exits (e.g. an uninitialized
+workspace) are logged as errors without creating an issue.
 
 ### GitOps, policies and PR simulation (`week4/gitops`)
 
@@ -225,7 +228,9 @@ Ready-to-use Stategraph Orchestration repository files:
 
 ## TerraViz upload
 
-Exported states from all labs were ingested into TerraViz's SQLite database:
+All lab states are auto-synced into TerraViz's SQLite database by
+`oxid-lab-terraviz-sync.timer` on `cloud-worker` (every 15 minutes, upsert by
+state name):
 
 | TerraViz state | Resources |
 | --- | --- |
@@ -236,6 +241,9 @@ Exported states from all labs were ingested into TerraViz's SQLite database:
 | `oxid-week2-lifecycle` | 3 |
 | `oxid-week4-drift` | 1 |
 | `stategraph-oxid-lab` | 4 (auto-synced every 15 min) |
+
+`oxid-week1` is a frozen historical duplicate of `oxid-week1-current` (same
+lineage); the timer keeps only `oxid-week1-current` current.
 
 Open `https://terraviz.k3s-lab.local/` and sign in through Authentik
 (`labops-sso-admins`). TerraViz is read-only for plans/applies; use `oxid` on
