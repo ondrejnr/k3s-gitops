@@ -2,10 +2,11 @@
 # existing CNPG cluster pg-ha-lab in postgres-lab; the database and role are
 # created by clusters/k3s-lab/postgres-lab/puppet-db.yaml.
 #
-# The image entrypoint waits for PUPPETDB_POSTGRES_HOSTNAME (default
-# "postgres") and PUPPETSERVER_HOSTNAME (default "puppet") to resolve, then
-# reads database.conf which needs PUPPETDB_POSTGRES_HOSTNAME/PORT/DATABASE,
-# PUPPETDB_USER and PUPPETDB_PASSWORD.
+# The image entrypoint runs /docker-entrypoint.d/*.sh; 10-wait-for-hosts.sh
+# calls /wtfc.sh which is mode --x (readable only by root), so the DNS wait
+# fails when running as the non-root puppetdb user. We skip that script and
+# run the remaining entrypoint steps directly; DNS in the cluster is fine.
+# USE_PUPPETSERVER=false keeps PuppetDB on plain HTTP (lab-internal traffic).
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -39,10 +40,22 @@ spec:
         - name: puppetdb
           image: 192.168.93.10:30500/ondrej-group/k3s-gitops/puppetdb:latest
           imagePullPolicy: IfNotPresent
+          command: ["/bin/bash", "-c"]
+          args:
+            - |
+              set -e
+              . /etc/puppetlabs/puppetdb/conf.d/.dockerenv
+              for f in /docker-entrypoint.d/00-analytics.sh /docker-entrypoint.d/20-configure-ssl.sh; do
+                echo "Running $f"
+                "$f"
+              done
+              exec /opt/puppetlabs/bin/puppetdb "$@"
           ports:
             - name: http
               containerPort: 8080
           env:
+            - name: USE_PUPPETSERVER
+              value: "false"
             - name: PUPPETDB_POSTGRES_HOSTNAME
               value: pg-ha-lab-rw.postgres-lab.svc.cluster.local
             - name: PUPPETDB_POSTGRES_PORT
@@ -56,12 +69,6 @@ spec:
                 secretKeyRef:
                   name: puppetdb-db-auth
                   key: password
-            - name: PUPPETSERVER_HOSTNAME
-              value: puppetserver.puppet.svc.cluster.local
-            - name: PUPPETDB_WAITFORHEALTH_SECONDS
-              value: "60"
-            - name: PUPPETDB_WAITFORPOSTGRES_SECONDS
-              value: "120"
             - name: PUPPETDB_NODE_TTL
               value: 14d
             - name: PUPPETDB_NODE_PURGE_TTL
