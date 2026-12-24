@@ -47,6 +47,15 @@ class PortalTests(unittest.TestCase):
         with self.assertRaises(portal.PortalError):
             portal.add_policy_guard(result)
 
+    def test_add_policy_guard_output_touches_terraform_dir(self):
+        main_src = 'variable "lab_revision" {\n  default = "v3"\n}\n'
+        updated, detail = portal.add_policy_guard_output(main_src)
+        self.assertIn('output "policy_guard" {', updated)
+        self.assertIn('"random_pet.length <= 4"', updated)
+        self.assertIn("stategraph-lab/main.tf", detail)
+        with self.assertRaises(portal.PortalError):
+            portal.add_policy_guard_output(updated)
+
     def test_template_availability(self):
         main_src = 'variable "lab_revision" {\n  default = "v3"\n}\n'
         rego_src = "package main\n"
@@ -60,6 +69,8 @@ class PortalTests(unittest.TestCase):
         self.assertEqual(portal.template_available(portal.TEMPLATES_BY_ID["add-menu"], with_menu, rego_src)[0], False)
         with_rego, _ = portal.add_policy_guard(rego_src)
         self.assertEqual(portal.template_available(portal.TEMPLATES_BY_ID["policy-guard"], main_src, with_rego)[0], False)
+        main_with_output, _ = portal.add_policy_guard_output(main_src)
+        self.assertEqual(portal.template_available(portal.TEMPLATES_BY_ID["policy-guard"], main_with_output, rego_src)[0], False)
 
     def test_validate_change_name(self):
         portal.validate_change_name("jesenne menu 2026")

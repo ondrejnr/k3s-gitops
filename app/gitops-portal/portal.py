@@ -89,9 +89,9 @@ TEMPLATES = [
         "id": "policy-guard",
         "name": "Ochrana dĺžky názvu",
         "kicker": "Policy",
-        "description": "Pridá Rego pravidlo: random_pet nesmie mať length > 4. Zmena policy/main.rego prejde Conftestom.",
+        "description": "Pridá Rego pravidlo random_pet.length <= 4 a Terraform output, takže Stategraph spustí plan + Conftest.",
         "operation": "add_policy_guard",
-        "file": "policy/main.rego",
+        "file": "policy/main.rego + stategraph-lab/main.tf",
         "icon": "shield",
         "accent": "amber",
         "tags": ["Rego", "Conftest"],
@@ -247,16 +247,19 @@ class GitLabClient:
     def create_branch(self, branch: str, ref: str = "main") -> None:
         self._request("POST", "repository/branches", {"branch": branch, "ref": ref})
 
-    def commit_file(self, branch: str, file_path: str, content: str, message: str) -> dict:
+    def commit_files(self, branch: str, files: dict[str, str], message: str) -> dict:
+        actions = [
+            {"action": "update", "file_path": file_path, "content": content}
+            for file_path, content in files.items()
+        ]
         return self._request(
             "POST",
             "repository/commits",
-            {
-                "branch": branch,
-                "commit_message": message,
-                "actions": [{"action": "update", "file_path": file_path, "content": content}],
-            },
+            {"branch": branch, "commit_message": message, "actions": actions},
         )
+
+    def commit_file(self, branch: str, file_path: str, content: str, message: str) -> dict:
+        return self.commit_files(branch, {file_path: content}, message)
 
     def create_merge_request(self, source: str, title: str, description: str) -> dict:
         return self._request(
@@ -497,6 +500,18 @@ def add_policy_guard(content: str) -> tuple[str, str]:
     return content.rstrip("\n") + "\n" + snippet, "policy/main.rego: added random_pet length <= 4 guard"
 
 
+def add_policy_guard_output(content: str) -> tuple[str, str]:
+    """Touch stategraph-lab so Stategraph evaluates the policy change too."""
+    if re.search(r'output\s+"policy_guard"\s*\{', content):
+        raise PortalError("Output policy_guard už v stategraph-lab/main.tf existuje.")
+    updated = content.rstrip("\n") + (
+        '\n\noutput "policy_guard" {\n'
+        '  value = "random_pet.length <= 4"\n'
+        '}\n'
+    )
+    return updated, 'stategraph-lab/main.tf: added output "policy_guard"'
+
+
 def template_available(template: dict, main_content: str, policy_content: str) -> tuple[bool, str]:
     operation = template["operation"]
     if operation == "set_revision":
@@ -511,6 +526,8 @@ def template_available(template: dict, main_content: str, policy_content: str) -
     if operation == "add_policy_guard":
         if POLICY_GUARD_MARKER in policy_content:
             return False, "Pravidlo už existuje"
+        if re.search(r'output\s+"policy_guard"\s*\{', main_content):
+            return False, "Output policy_guard už existuje"
         return True, ""
     return False, "Neznáma operácia"
 
@@ -1042,16 +1059,26 @@ class PortalHandler(BaseHTTPRequestHandler):
             if not available:
                 raise PortalError(f"Šablóna „{template['name']}“ teraz nie je dostupná: {reason}.")
             operation = template["operation"]
-            file_path = template["file"]
             if operation == "set_revision":
+                file_path = "stategraph-lab/main.tf"
                 updated, old_version = set_lab_revision(main_content, template["version"])
+                files = {file_path: updated}
                 detail = f"{file_path}: lab_revision {old_version} -> {template['version']}"
             elif operation == "add_menu_resource":
+                file_path = "stategraph-lab/main.tf"
                 prefix = form.get("prefix", "")
                 updated, detail = add_menu_resource(main_content, prefix)
+                files = {file_path: updated}
                 audit_extra["menu_version"] = f"prefix={prefix}"
             elif operation == "add_policy_guard":
-                updated, detail = add_policy_guard(policy_content)
+                updated_policy, detail_policy = add_policy_guard(policy_content)
+                updated_main, detail_main = add_policy_guard_output(main_content)
+                file_path = "policy/main.rego, stategraph-lab/main.tf"
+                files = {
+                    "policy/main.rego": updated_policy,
+                    "stategraph-lab/main.tf": updated_main,
+                }
+                detail = f"{detail_policy}; {detail_main}"
                 audit_extra["menu_version"] = "policy-guard"
             else:
                 raise PortalError("Neznáma operácia šablóny.")
@@ -1061,14 +1088,14 @@ class PortalHandler(BaseHTTPRequestHandler):
                 f"self-service({template_id}): {template['name']} - {change_name}\n\n"
                 f"Requested by {actor} via GitOps Self-Service Portal.\n"
             )
-            commit = self.gitlab.commit_file(branch, file_path, updated, message)
+            commit = self.gitlab.commit_files(branch, files, message)
             title = f"Self-service: {template['name']} - {change_name}"
             description = (
                 "## Self-service zmena z GitOps Portálu\n\n"
                 f"- **Šablóna:** {template['name']} (`{template_id}`)\n"
                 f"- **Requested by:** `{actor}`\n"
                 f"- **Change name:** `{change_name}`\n"
-                f"- **Súbor:** `{file_path}`\n"
+                f"- **Súbory:** `{file_path}`\n"
                 f"- **Detail:** {detail}\n"
                 f"- **Commit:** `{commit.get('short_id', '')}`\n\n"
                 "Stategraph spustí `tf/init`, `tf/plan`, `env` a `tf/conftest`. "
