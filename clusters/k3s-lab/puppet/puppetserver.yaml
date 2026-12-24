@@ -42,7 +42,20 @@ spec:
           imagePullPolicy: IfNotPresent
           command: ["/bin/bash", "-c"]
           args:
-            - /docker-entrypoint.d/20-use-templates-initially.sh
+            - |
+              set -e
+              # Copy pristine config templates once (cp -n keeps existing).
+              cd /etc/puppetlabs/puppet
+              for f in auth.conf hiera.yaml puppet.conf puppetdb.conf; do
+                test -f "/var/tmp/puppet/$f" && cp -n "/var/tmp/puppet/$f" .
+              done
+              # Seed vendored gems into the data volume and hand them to the
+              # puppet user, so the main container's entrypoint cleanup works.
+              DEST=/opt/puppetlabs/server/data/puppetserver/vendored-jruby-gems
+              if [ -d /var/tmp/puppetserver/vendored-jruby-gems ] && [ ! -d "$DEST" ]; then
+                cp -R /var/tmp/puppetserver/vendored-jruby-gems "$DEST"
+                chown -R 999:999 "$DEST"
+              fi
           securityContext:
             runAsNonRoot: false
             runAsUser: 0
@@ -50,6 +63,10 @@ spec:
             capabilities:
               drop:
                 - ALL
+              add:
+                - CHOWN
+                - DAC_OVERRIDE
+                - FOWNER
           volumeMounts:
             - name: data
               mountPath: /opt/puppetlabs/server/data/puppetserver
