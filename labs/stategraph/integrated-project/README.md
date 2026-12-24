@@ -48,6 +48,14 @@ The current demo MR is !5. Its Stategraph plan succeeded with `3 to add, 0 to
 change, 0 to destroy`; these are additions to Stategraph's intentionally empty
 backend, not resources being added to the K3s cluster.
 
+The console's stale failed run from an intermediate MR !4 commit (work
+manifest `dfcf9d29-a8eb-4b55-93b3-7d3777302135`, run 5359, `tf/init`:
+`workspaces not supported`) was dismissed on 2026-12-24 without deleting
+history: its row in `orchestration.workflow_step_outputs` of the `stategraph`
+Postgres DB has `ignore_errors = true`, which excludes it from the Needs
+attention and failed-run counters. Set `ignore_errors = false` on that row to
+restore the warning.
+
 ## Safety rules
 
 - The configured Stategraph workflow is plan and policy-check only. Do not use

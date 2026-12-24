@@ -1,0 +1,17 @@
+{
+  "format_version": "1.2",
+  "resource_changes": [
+    {
+      "address": "random_pet.app",
+      "type": "random_pet",
+      "name": "app",
+      "change": {
+        "actions": ["create"],
+        "after": {
+          "prefix": "bad-app",
+          "length": 2
+        }
+      }
+    }
+  ]
+}

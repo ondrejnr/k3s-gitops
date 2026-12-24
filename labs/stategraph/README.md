@@ -36,6 +36,28 @@ owners; never let both apply the same state. The Stategraph workflow is plan
 and policy-check only; the only apply is the manually run local-only Oxid
 example used to create a graphable state snapshot.
 
+## Cafe Lab — prepojená misia (Terraform + Oxid + Stategraph + GitOps + TerraViz)
+
+[`cafe-lab/`](cafe-lab/README.md) je malý projekt pre začiatočníka, ktorý
+prepojí všetky nástroje na jednej zmene menu `v1 -> v2`:
+
+- `cafe-network` a `cafe-app` (Oxid na `cloud-worker`, `/root/oxid-lab/cafe-lab`)
+  so stavmi oddelenými cez `terraform_remote_state`;
+- politika `cafe-lab/policy/main.rego` a Stategraph MR !6 vo vetve
+  `lab/cafe-gate-demo` (commit s `bad-menu` politika odmietne, `lab-menu`
+  prejde; MR zostáva otvorený, plan-only);
+- GitOps: `clusters/k3s-lab/cafe-lab/` (namespace `cafe-lab`, ConfigMap
+  `cafe-menu` s vygenerovaným menu v2) riadený Flux Kustomization
+  `cafe-lab` (`clusters/k3s-lab/cafe-lab.yaml`);
+- TerraViz stavy `cafe-network`, `cafe-app-v1` a `cafe-app` (aktuálny v2)
+  spolu s väzbou `cafe-app -> cafe-network`;
+- `oxid-lab-drift.timer` aj `oxid-lab-terraviz-sync.timer` už kontrolujú a
+  synchronizujú aj oba cafe-lab priečinky.
+
+Podrobný návod, príkazy a záznam o zmene sú v
+[`cafe-lab/README.md`](cafe-lab/README.md) a
+[`cafe-lab/change-record.md`](cafe-lab/change-record.md).
+
 ## Week 1 — local state, plans and exit codes
 
 Directory: `/root/oxid-lab/week1` (`week1/main.tf`)
@@ -165,7 +187,8 @@ Oxid has no built-in scheduler or GitHub/GitLab issue hook. A systemd timer on
 - Companion timer `oxid-lab-terraviz-sync.timer` (units in
   [`scripts/`](scripts/)) exports the integrated sandbox state with
   `oxid state export` and uploads it to TerraViz through its ClusterIP every
-  15 minutes, upserting the `stategraph-oxid-lab` entry; output goes to
+  15 minutes, upserting the `stategraph-oxid-lab` entry (plus the Cafe Lab
+  `cafe-network` and `cafe-app` states); output goes to
   `/var/log/oxid-lab-terraviz-sync.log`.
 
 ```bash
@@ -241,12 +264,26 @@ state name):
 | `oxid-week2-lifecycle` | 3 |
 | `oxid-week4-drift` | 1 |
 | `stategraph-oxid-lab` | 4 (auto-synced every 15 min) |
+| `cafe-network` | 2 (Cafe Lab, auto-synced every 15 min) |
+| `cafe-app` | 3 (Cafe Lab current v2, auto-synced every 15 min) |
+| `cafe-app-v1` | 3 (Cafe Lab v1 history, manual snapshot) |
 
 The stale `oxid-week1` duplicate (same lineage as `oxid-week1-current`) was
 removed from TerraViz on 2026-12-24; the timer keeps `oxid-week1-current`
 current. TerraViz has no delete API, so the removal was a direct SQLite edit
 on the `terraviz-data` hostPath with `terraviz` scaled to 0 (backup taken
 first, `PRAGMA integrity_check` ok afterwards).
+
+The database runs in SQLite WAL mode and the pod keeps `terraviz.db-wal` and
+`terraviz.db-shm` open: never delete, truncate or overwrite those files while
+`terraviz` is running. The process then keeps the unlinked WAL/SHM inodes, so
+every read API (`/api/states`, `/api/summary`, `/api/edges`, `/api/resources`)
+returns `{"error":"disk I/O error (522)"}` (SQLITE_IOERR_SHORT_READ) while
+`/api/health` still says `ok` and `POST /api/states` appears to succeed but
+does not persist. Fix: `kubectl -n terraviz rollout restart deployment/terraviz`
+(the checkpointed DB on the volume is consistent and the 15-minute sync
+re-ingests all states). For backups or direct SQLite edits always scale
+`terraviz` to 0 first, or copy the files out and inspect the copy.
 
 Open `https://terraviz.k3s-lab.local/` and sign in through Authentik
 (`labops-sso-admins`). TerraViz is read-only for plans/applies; use `oxid` on

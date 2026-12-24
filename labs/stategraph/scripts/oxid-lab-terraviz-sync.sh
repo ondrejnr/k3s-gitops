@@ -43,4 +43,6 @@ sync_one /root/oxid-lab/week2/mtx/app                    oxid-week2-mtx-app     
 sync_one /root/oxid-lab/week2/lifecycle                  oxid-week2-lifecycle   || rc=1
 sync_one /root/oxid-lab/week4/drift                      oxid-week4-drift       || rc=1
 sync_one /root/oxid-lab/stategraph-integrated/oxid-lab   stategraph-oxid-lab    || rc=1
+sync_one /root/oxid-lab/cafe-lab/cafe-network            cafe-network           || rc=1
+sync_one /root/oxid-lab/cafe-lab/cafe-app                cafe-app               || rc=1
 exit "$rc"

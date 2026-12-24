@@ -1,0 +1,5 @@
+# Oxid state and generated lab artifacts (never commit these)
+.oxid/
+menu.txt
+terraform.tfstate
+plan.json
