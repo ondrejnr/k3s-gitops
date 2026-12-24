@@ -42,7 +42,10 @@ Po apply: `oxid drift` → `No drift detected` (exit 0).
 | `tf/conftest` | `90af93bd` | OK – `2 tests, 2 passed` |
 
 MR: `https://192.168.93.10/gitlab/ondrej-group/stategraph-oxid-lab/-/merge_requests/6`
-(zostáva otvorený, nemerguje sa).
+(zostáva otvorený, nemerguje sa). Zámerný `FAIL` beh
+(`d051c6ac-797d-4c0e-9037-64ebfa7619bc`) bol po zdokumentovaní skrytý z
+„Needs attention“ cez `ignore_errors = true` v
+`orchestration.workflow_step_outputs`; história aj dôkaz ostávajú v DB.
 
 ## 3. Dôkazy pred / po (TerraViz)
 

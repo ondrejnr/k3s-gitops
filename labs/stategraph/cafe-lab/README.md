@@ -98,7 +98,9 @@ conftest test --policy policy policy/testdata/plan-bad.json   # FAIL, exit 1
 conftest test --policy policy policy/testdata/plan-good.json  # PASS, exit 0
 ```
 
-MR zostáva otvorený ako ukážka; **nemerguje sa**.
+MR zostáva otvorený ako ukážka; **nemerguje sa**. Zámerný zlyhaný beh
+`bad-menu` je v DB označený `ignore_errors = true`, takže sekcia „Needs
+attention“ zostáva čistá, ale história a dôkaz politiky ostávajú zachované.
 
 ## Fáza 3 — Zmena na v2 (Oxid + Terraform)
 
