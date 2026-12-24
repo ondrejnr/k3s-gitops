@@ -155,6 +155,16 @@ class AuditStore:
             columns = [row[1] for row in conn.execute("PRAGMA table_info(audit)")]
             if "template_id" not in columns:
                 conn.execute("ALTER TABLE audit ADD COLUMN template_id TEXT NOT NULL DEFAULT ''")
+            conn.execute(
+                """
+                CREATE TABLE IF NOT EXISTS apply_requests (
+                    mr_iid INTEGER PRIMARY KEY,
+                    branch TEXT NOT NULL DEFAULT '',
+                    requested_at TEXT NOT NULL,
+                    state TEXT NOT NULL DEFAULT 'requested'
+                )
+                """
+            )
             conn.commit()
         finally:
             conn.close()
@@ -204,6 +214,52 @@ class AuditStore:
                     "COALESCE(SUM(CASE WHEN status = 'error' THEN 1 ELSE 0 END), 0) AS error FROM audit"
                 ).fetchone()
                 return {"total": row["total"], "success": row["success"], "error": row["error"]}
+            finally:
+                conn.close()
+
+    def apply_state(self, mr_iid: int) -> dict | None:
+        with self.lock:
+            conn = self._connect()
+            try:
+                row = conn.execute(
+                    "SELECT * FROM apply_requests WHERE mr_iid = ?", (int(mr_iid),)
+                ).fetchone()
+                return dict(row) if row else None
+            finally:
+                conn.close()
+
+    def mark_apply_requested(self, mr_iid: int, branch: str, state: str = "requested") -> None:
+        with self.lock:
+            conn = self._connect()
+            try:
+                conn.execute(
+                    "INSERT OR IGNORE INTO apply_requests (mr_iid, branch, requested_at, state) "
+                    "VALUES (?, ?, ?, ?)",
+                    (int(mr_iid), branch, utc_now(), state),
+                )
+                conn.commit()
+            finally:
+                conn.close()
+
+    def update_apply_state(self, mr_iid: int, state: str) -> None:
+        with self.lock:
+            conn = self._connect()
+            try:
+                conn.execute(
+                    "UPDATE apply_requests SET state = ? WHERE mr_iid = ?", (state, int(mr_iid))
+                )
+                conn.commit()
+            finally:
+                conn.close()
+
+    def pending_apply_requests(self) -> list[dict]:
+        with self.lock:
+            conn = self._connect()
+            try:
+                rows = conn.execute(
+                    "SELECT * FROM apply_requests WHERE state = 'requested' ORDER BY mr_iid"
+                ).fetchall()
+                return [dict(r) for r in rows]
             finally:
                 conn.close()
 
@@ -285,6 +341,128 @@ class GitLabClient:
     def list_open_merge_requests(self) -> list[dict]:
         data = self._request("GET", "merge_requests?state=opened&per_page=100")
         return data if isinstance(data, list) else []
+
+    def get_merge_request(self, iid: int) -> dict:
+        data = self._request("GET", f"merge_requests/{int(iid)}")
+        return data if isinstance(data, dict) else {}
+
+    def branch_exists(self, branch: str) -> bool:
+        try:
+            self._request("GET", f"repository/branches/{urllib.parse.quote(branch, safe='')}")
+            return True
+        except PortalError:
+            return False
+
+    def get_commit_statuses(self, sha: str) -> list[dict]:
+        if not sha:
+            return []
+        data = self._request(
+            "GET", f"repository/commits/{urllib.parse.quote(sha, safe='')}/statuses?per_page=50&all=true"
+        )
+        return data if isinstance(data, list) else []
+
+    def create_merge_request_note(self, iid: int, body: str) -> dict:
+        return self._request("POST", f"merge_requests/{int(iid)}/notes", {"body": body})
+
+
+APPLY_CHECK_NAME = "stategraph apply"
+PLAN_CHECK_NAME = "terrateam_job"
+AUTO_APPLY_INTERVAL = int(os.environ.get("PORTAL_AUTO_APPLY_INTERVAL", "20"))
+
+
+def apply_gate_state(statuses: list[dict]) -> str:
+    """Classify Stategraph checks for a commit: needs_apply/done/failed/not_ready."""
+    latest: dict[str, str] = {}
+    for status in statuses:
+        name = status.get("name")
+        if name and name not in latest:
+            latest[name] = str(status.get("status", ""))
+    apply_status = latest.get(APPLY_CHECK_NAME, "")
+    if apply_status == "success":
+        return "done"
+    if apply_status in ("failed", "canceled"):
+        return "failed"
+    if latest.get(PLAN_CHECK_NAME) == "success" and apply_status in ("", "pending"):
+        return "needs_apply"
+    return "not_ready"
+
+
+def _auto_log(event: str, **fields) -> None:
+    sys.stdout.write(json.dumps({"ts": utc_now(), "component": "gitops-portal", "event": event, **fields}) + "\n")
+    sys.stdout.flush()
+
+
+def _cleanup_merged_branch(gitlab: GitLabClient, branch: str) -> None:
+    if branch.startswith(BRANCH_PREFIX + "/"):
+        gitlab.delete_branch(branch)
+
+
+def auto_apply_once(store: AuditStore, gitlab: GitLabClient) -> None:
+    """Complete Stategraph apply for merged portal MRs whose plan is green.
+
+    The human merge in GitLab is the approval. Stategraph still requires an
+    explicit `stategraph apply` comment; the portal posts it as `project_5_bot`
+    so the external check does not stay Pending after merge.
+    """
+    for req in store.pending_apply_requests():
+        try:
+            mr = gitlab.get_merge_request(req["mr_iid"])
+            state = apply_gate_state(gitlab.get_commit_statuses(str(mr.get("sha", ""))))
+            if state == "done":
+                _cleanup_merged_branch(gitlab, req.get("branch", ""))
+                store.update_apply_state(req["mr_iid"], "done")
+                _auto_log("apply_completed", mr_iid=req["mr_iid"])
+            elif state == "failed":
+                store.update_apply_state(req["mr_iid"], "failed")
+                _auto_log("apply_failed", mr_iid=req["mr_iid"])
+        except PortalError as exc:
+            _auto_log("apply_poll_error", mr_iid=req.get("mr_iid"), detail=str(exc))
+
+    for row in store.recent(50):
+        if row.get("action") != "create_mr" or row.get("status") != "success" or not row.get("mr_iid"):
+            continue
+        iid = int(row["mr_iid"])
+        if store.apply_state(iid) is not None:
+            continue
+        try:
+            mr = gitlab.get_merge_request(iid)
+            if mr.get("state") != "merged":
+                continue
+            branch = row.get("branch") or str(mr.get("source_branch", ""))
+            gate = apply_gate_state(gitlab.get_commit_statuses(str(mr.get("sha", ""))))
+            if gate == "needs_apply":
+                if not branch.startswith(BRANCH_PREFIX + "/") or not gitlab.branch_exists(branch):
+                    store.mark_apply_requested(iid, branch, "skipped")
+                    _auto_log("apply_skipped", mr_iid=iid, reason="source branch missing")
+                    continue
+                gitlab.create_merge_request_note(iid, "stategraph apply")
+                store.mark_apply_requested(iid, branch, "requested")
+                store.record({
+                    "ts": utc_now(), "actor": "gitops-portal", "client_ip": "",
+                    "action": "stategraph_apply", "target": "stategraph-lab",
+                    "template_id": row.get("template_id", ""), "change_name": row.get("change_name", ""),
+                    "menu_version": row.get("menu_version", ""), "status": "success",
+                    "detail": f"MR !{iid}: po merge odoslané 'stategraph apply' (plan bol zelený)",
+                    "branch": branch, "mr_iid": iid, "mr_url": row.get("mr_url", ""),
+                })
+                _auto_log("apply_requested", mr_iid=iid, branch=branch)
+            elif gate == "done":
+                store.mark_apply_requested(iid, branch, "done")
+                _cleanup_merged_branch(gitlab, branch)
+            elif gate == "failed":
+                store.mark_apply_requested(iid, branch, "failed")
+        except PortalError as exc:
+            _auto_log("auto_apply_error", mr_iid=iid, detail=str(exc))
+
+
+def auto_apply_loop(store: AuditStore, gitlab: GitLabClient, stop_event: threading.Event) -> None:
+    while not stop_event.is_set():
+        try:
+            auto_apply_once(store, gitlab)
+        except Exception as exc:  # noqa: BLE001 - background loop must stay alive
+            _auto_log("auto_apply_loop_error", detail=f"{type(exc).__name__}: {exc}")
+        if stop_event.wait(AUTO_APPLY_INTERVAL):
+            return
 
 
 def _b64url(data: bytes) -> str:
@@ -763,7 +941,7 @@ def html_page(
                 <span class="preview-action" id="preview-action">operation: {html.escape(selected_tpl["operation"])}</span>
               </div>
               <button type="submit" id="submit-btn" class="btn-primary">Vytvoriť merge request <span aria-hidden="true">→</span></button>
-              <p class="hint">Portál nevie mergovať do <code>main</code>. Po vytvorení MR počkaj na komentár Stategraph „Plans 👍“, prípadne komentuj <code>stategraph apply</code>, až potom mergni. Skorý merge zruší bežiaci Stategraph job a pipeline ostane Pending/Failed.</p>
+              <p class="hint">Portál nevie mergovať do <code>main</code>. Po vytvorení MR počkaj na komentár Stategraph „Plans 👍“, potom MR mergni. Portál po merge sám pridá komentár <code>stategraph apply</code> a pipeline sa dorovná na Success.</p>
             </div>
           </div>
         </form>
@@ -1133,7 +1311,7 @@ class PortalHandler(BaseHTTPRequestHandler):
                 f'<p>Šablóna <b>{html.escape(template["name"])}</b> · vetva <code>{html.escape(branch)}</code></p>'
                 f'<p><a class="mr-link" href="{html.escape(mr.get("web_url", ""))}" target="_blank" rel="noopener">'
                 f'Otvoriť MR !{mr.get("iid")} v GitLabe ↗</a></p>'
-                '<p class="muted">Ďalší krok: počkaj 60–90 s na komentár Stategraph „Plans 👍“ (zelený terrateam_job). Nemerguj hneď — skorý merge zablokuje bežiaci Stategraph job. Potom môžeš v MR komentovať <code>stategraph apply</code> a mergnúť.</p>'
+                '<p class="muted">Ďalší krok: počkaj 60–90 s na komentár Stategraph „Plans 👍“ (zelený terrateam_job). Potom MR mergni. Po merge portál automaticky komentuje <code>stategraph apply</code> a check sa prepne na Success. Nemerguj skôr než po zelenom pláne.</p>'
                 '</div></div>'
             )
             self._render_page(200, session, result_html=result_html, form=form)
@@ -1163,6 +1341,12 @@ def main() -> None:
     gitlab = GitLabClient(API_URL, PROJECT_ID, TOKEN)
     oidc = OIDCClient(OIDC_ISSUER, OIDC_CLIENT_ID, OIDC_CLIENT_SECRET)
     server = build_server(host or "0.0.0.0", int(port_s or "8080"), store, gitlab, oidc)
+    if TOKEN:
+        stop_event = threading.Event()
+        threading.Thread(
+            target=auto_apply_loop, args=(store, gitlab, stop_event),
+            name="portal-auto-apply", daemon=True,
+        ).start()
     sys.stdout.write(
         json.dumps({"ts": utc_now(), "component": "gitops-portal", "event": "start",
                     "listen": LISTEN, "gitlab_api": API_URL, "project": PROJECT_ID,

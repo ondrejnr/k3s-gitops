@@ -44,10 +44,17 @@ Stategraph na MR spustí `tf/init`, `tf/plan`, `env` a `tf/conftest`. Merge do
 Dôležité pri skorom merge: MR sa vytvára s `remove_source_branch=false`, aby
 Stategraph job vedel fetchovať vetvu aj vtedy, keď niekto klikne Merge skôr,
 než sa plan stihne dokončiť. Aj tak však neodporúčame mergovať hneď — počkaj
-60–90 s na komentár `Plans 👍` a zelený `terrateam_job`. Ak chceš zmenu aj
-aplikovať v Stategraph sandboxe, komentuj v MR `stategraph apply` a počkaj na
-`Applies ✅`; externý check `stategraph apply` sa tým prepne z `Pending` na
-`Success`.
+60–90 s na komentár `Plans 👍` a zelený `terrateam_job`.
+
+**Automatické dokončenie apply po merge:** portál na pozadí každých
+`PORTAL_AUTO_APPLY_INTERVAL` sekúnd (predvolene 20 s) kontroluje ním vytvorené
+MR. Keď je MR zlúčený, `terrateam_job` je zelený a externý check
+`stategraph apply` je ešte `Pending`, portál sám pridá komentár
+`stategraph apply` (ako `project_5_bot`) a po úspešnom apply zmaže vetvu
+`portal/...`. Stavy si pamätá v tabuľke `apply_requests` v SQLite, takže
+komentár nepridá dvakrát. Ak vetva už neexistuje (napr. staré MR), auto-apply
+sa preskočí. Manuálne sa dá apply kedykoľvek spustiť aj komentárom
+`stategraph apply` priamo v MR; externý check sa prepne na `Success`.
 
 > Poznámka: `cafe-lab` v tomto MVP nie je samostatný cieľ — jeho GitOps
 > manifesty sú v GitHub repozitári `ondrejnr/k3s-gitops`, ktorý má vlastný
@@ -103,7 +110,7 @@ do in-cluster registru:
 
 ```bash
 scp -r app/gitops-portal cloud-worker:/tmp/gitops-portal-build
-ssh cloud-worker 'cd /tmp/gitops-portal-build && podman build -t 192.168.93.10:30500/ondrej-group/k3s-gitops/gitops-portal:main-20261224-ui7 . && podman push --tls-verify=false 192.168.93.10:30500/ondrej-group/k3s-gitops/gitops-portal:main-20261224-ui7'
+ssh cloud-worker 'cd /tmp/gitops-portal-build && podman build -t 192.168.93.10:30500/ondrej-group/k3s-gitops/gitops-portal:main-20261224-ui8 . && podman push --tls-verify=false 192.168.93.10:30500/ondrej-group/k3s-gitops/gitops-portal:main-20261224-ui8'
 ```
 
 Po zmene tagu uprav `image:` v `clusters/k3s-lab/gitops-portal/deployment.yaml`

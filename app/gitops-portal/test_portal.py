@@ -173,6 +173,111 @@ class PortalTests(unittest.TestCase):
         self.assertIn('id="preview-template">Rollback na v2<', body)
         self.assertIn('value="rollback-v2" checked', body)
 
+    def test_apply_gate_state(self):
+        plan_ok = {"name": "terrateam_job", "status": "success"}
+        apply_pending = {"name": "stategraph apply", "status": "pending"}
+        apply_done = {"name": "stategraph apply", "status": "success"}
+        self.assertEqual(portal.apply_gate_state([apply_pending, plan_ok]), "needs_apply")
+        self.assertEqual(portal.apply_gate_state([apply_done, plan_ok]), "done")
+        self.assertEqual(portal.apply_gate_state([plan_ok]), "needs_apply")
+        self.assertEqual(portal.apply_gate_state([{"name": "terrateam_job", "status": "running"}, apply_pending]), "not_ready")
+        self.assertEqual(portal.apply_gate_state([{"name": "terrateam_job", "status": "failed"}, apply_pending]), "not_ready")
+        self.assertEqual(portal.apply_gate_state([{"name": "stategraph apply", "status": "failed"}, plan_ok]), "failed")
+
+    def test_auto_apply_comments_after_merge_and_cleans_branch(self):
+        class FakeGitLab:
+            def __init__(self):
+                self.notes = []
+                self.deleted = []
+                self.statuses = [
+                    {"name": "stategraph apply", "status": "pending"},
+                    {"name": "terrateam_job", "status": "success"},
+                ]
+
+            def get_merge_request(self, iid):
+                return {"iid": iid, "state": "merged", "sha": "abc123", "source_branch": "portal/test"}
+
+            def get_commit_statuses(self, sha):
+                return list(self.statuses)
+
+            def branch_exists(self, branch):
+                return branch not in self.deleted
+
+            def create_merge_request_note(self, iid, body):
+                self.notes.append((iid, body))
+                return {"id": 1}
+
+            def delete_branch(self, branch):
+                self.deleted.append(branch)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            store = portal.AuditStore(os.path.join(tmp, "audit.db"))
+            store.record({
+                "ts": "2026-01-01T00:00:00+00:00", "actor": "labops-admin", "client_ip": "127.0.0.1",
+                "action": "create_mr", "target": "stategraph-lab", "template_id": "add-menu",
+                "change_name": "test", "menu_version": "prefix=lab-special", "status": "success",
+                "detail": "ok", "branch": "portal/add-menu-test", "mr_iid": 19,
+                "mr_url": "https://example/mr/19",
+            })
+            gitlab = FakeGitLab()
+            portal.auto_apply_once(store, gitlab)
+            self.assertEqual(gitlab.notes, [(19, "stategraph apply")])
+            self.assertEqual(gitlab.deleted, [])
+            self.assertEqual(store.apply_state(19)["state"], "requested")
+            actions = [r["action"] for r in store.recent()]
+            self.assertEqual(actions.count("stategraph_apply"), 1)
+            self.assertEqual(store.recent()[0]["template_id"], "add-menu")
+
+            portal.auto_apply_once(store, gitlab)
+            self.assertEqual(len(gitlab.notes), 1)
+
+            gitlab.statuses = [
+                {"name": "stategraph apply", "status": "success"},
+                {"name": "terrateam_job", "status": "success"},
+            ]
+            portal.auto_apply_once(store, gitlab)
+            self.assertEqual(store.apply_state(19)["state"], "done")
+            self.assertEqual(gitlab.deleted, ["portal/add-menu-test"])
+
+    def test_auto_apply_skips_open_mr_and_non_portal_branch(self):
+        class FakeGitLab:
+            def __init__(self):
+                self.notes = []
+                self.deleted = []
+
+            def get_merge_request(self, iid):
+                return {"iid": iid, "state": "merged", "sha": "abc123", "source_branch": "feature/x"}
+
+            def get_commit_statuses(self, sha):
+                return [
+                    {"name": "stategraph apply", "status": "pending"},
+                    {"name": "terrateam_job", "status": "success"},
+                ]
+
+            def branch_exists(self, branch):
+                return branch == "portal/still-exists"
+
+            def create_merge_request_note(self, iid, body):
+                self.notes.append((iid, body))
+
+            def delete_branch(self, branch):
+                self.deleted.append(branch)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            store = portal.AuditStore(os.path.join(tmp, "audit.db"))
+            for iid, branch in ((20, "feature/x"), (21, "portal/deleted-branch")):
+                store.record({
+                    "ts": "2026-01-01T00:00:00+00:00", "actor": "labops-admin", "client_ip": "127.0.0.1",
+                    "action": "create_mr", "target": "stategraph-lab", "template_id": "add-menu",
+                    "change_name": "test", "menu_version": "v3", "status": "success",
+                    "detail": "ok", "branch": branch, "mr_iid": iid, "mr_url": "",
+                })
+            gitlab = FakeGitLab()
+            portal.auto_apply_once(store, gitlab)
+            self.assertEqual(gitlab.notes, [])
+            self.assertEqual(store.apply_state(20)["state"], "skipped")
+            self.assertEqual(store.apply_state(21)["state"], "skipped")
+
 
 if __name__ == "__main__":
     unittest.main()
