@@ -15,3 +15,22 @@ spec:
     kind: GitRepository
     name: flux-system
   timeout: 10m
+---
+# The puppetboard secret key lives in the puppet namespace, which only the
+# puppet Kustomization creates. The secrets Kustomization would fail on the
+# missing namespace, so this tiny Kustomization creates the namespace first
+# and the secrets Kustomization can then apply the namespaced secrets.
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: puppet-namespace
+  namespace: flux-system
+spec:
+  interval: 10m
+  path: ./clusters/k3s-lab/puppet/namespace-only
+  prune: true
+  wait: true
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+  timeout: 2m
