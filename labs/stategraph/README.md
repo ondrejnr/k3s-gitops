@@ -8,7 +8,7 @@ that runs without a Stategraph Enterprise licence:
   applies, moves, removes, exports state, queries SQLite state and detects drift.
 - **TerraViz** (`https://terraviz.k3s-lab.local/`) shows the exported state
   graphs and runs read-only SQL across all lab states.
-- **Stategraph OSS 4.0.12** still runs Orchestration only. Its `/api/v1/states`
+- **Stategraph OSS 4.0.17** still runs Orchestration only. Its `/api/v1/states`
   and `/api/v1/tx/session` routes return 404, so the Enterprise IaDB commands
   (`states create`, `import tf`, `tf plan/apply`, `refactor`, `mtx`, `sql`,
   `blast-radius`, `gaps`, scheduled drift) cannot be used until a valid
