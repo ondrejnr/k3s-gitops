@@ -84,4 +84,44 @@
       submitBtn.innerHTML = 'Vytváram merge request…';
     }
   });
+
+  function availabilitySignature(root) {
+    return Array.from(root.querySelectorAll('.template-card'))
+      .map((c) => c.dataset.templateId + ':' + (c.classList.contains('unavailable') ? '0' : '1'))
+      .join(',');
+  }
+
+  // Availability changes when a merge request lands on main. Refresh the page
+  // before the user submits a stale form (tab switch back, bfcache, idle tab).
+  async function refreshIfStale() {
+    if (document.hidden) return;
+    try {
+      const resp = await fetch(window.location.href, {
+        credentials: 'same-origin',
+        cache: 'no-store',
+        headers: { Accept: 'text/html' },
+      });
+      if (!resp.ok) return;
+      const html = await resp.text();
+      const doc = new DOMParser().parseFromString(html, 'text/html');
+      const freshForm = doc.getElementById('change-form');
+      if (!freshForm) {
+        if (!doc.querySelector('.template-card')) window.location.reload();
+        return;
+      }
+      if (availabilitySignature(freshForm) !== availabilitySignature(form)) {
+        window.location.reload();
+      }
+    } catch (err) {
+      // Offline or session redirect: keep the current page.
+    }
+  }
+
+  window.addEventListener('pageshow', (ev) => {
+    if (ev.persisted) window.location.reload();
+  });
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) refreshIfStale();
+  });
+  window.setInterval(refreshIfStale, 30000);
 })();

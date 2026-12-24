@@ -21,7 +21,13 @@ Karty šablón sa načítajú z `main` a zobrazia stav: šablóna, ktorá už je
 zašednutá s dôvodom. `add-menu` funguje ako upsert — existujúci
 `random_pet.menu` vie prepnúť na iný prefix, rovnaký prefix odmietne s
 vysvetlením. Dashboard ďalej zobrazuje aktuálnu verziu `lab_revision`, počet
-otvorených MR a štatistiky z audit logu.
+otvorených MR a štatistiky z auditu.
+
+Dostupnosť šablón sa v otvorenej stránke automaticky kontroluje (pri návrate
+na tab, po `bfcache` a každých 30 s). Keď sa medzitým zmení `main`, stránka
+sa obnoví, takže sa nedá omylom odoslať formulár so šablónou, ktorá už nie je
+dostupná. Aj tak server stav vždy overí znova pred vytvorením vetvy a pri
+nezhode vráti 400 s audit záznamom a výberom presunie na dostupnú šablónu.
 
 Po odoslaní formulára (názov zmeny 3–60 znakov) backend cez GitLab API:
 
@@ -97,7 +103,7 @@ do in-cluster registru:
 
 ```bash
 scp -r app/gitops-portal cloud-worker:/tmp/gitops-portal-build
-ssh cloud-worker 'cd /tmp/gitops-portal-build && podman build -t 192.168.93.10:30500/ondrej-group/k3s-gitops/gitops-portal:main-20261224-ui6 . && podman push --tls-verify=false 192.168.93.10:30500/ondrej-group/k3s-gitops/gitops-portal:main-20261224-ui6'
+ssh cloud-worker 'cd /tmp/gitops-portal-build && podman build -t 192.168.93.10:30500/ondrej-group/k3s-gitops/gitops-portal:main-20261224-ui7 . && podman push --tls-verify=false 192.168.93.10:30500/ondrej-group/k3s-gitops/gitops-portal:main-20261224-ui7'
 ```
 
 Po zmene tagu uprav `image:` v `clusters/k3s-lab/gitops-portal/deployment.yaml`
