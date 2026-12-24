@@ -1,0 +1,31 @@
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: gitops-portal-https
+  namespace: gitops-portal
+spec:
+  redirectScheme:
+    scheme: https
+    permanent: true
+---
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: gitops-portal-auth
+  namespace: gitops-portal
+spec:
+  basicAuth:
+    secret: gitops-portal-auth
+    realm: GitOps Portal
+    headerField: X-Webauth-User
+    removeHeader: true
+---
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: gitops-portal-strip
+  namespace: gitops-portal
+spec:
+  stripPrefix:
+    prefixes:
+      - /portal

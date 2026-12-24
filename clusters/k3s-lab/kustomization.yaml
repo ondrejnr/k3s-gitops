@@ -66,4 +66,5 @@ resources:
   - terraviz-namespace.yaml
   - terraviz.yaml
   - cafe-lab.yaml
+  - gitops-portal.yaml
   - n8n.yaml
