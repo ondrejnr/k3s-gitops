@@ -35,6 +35,14 @@ Po odoslaní formulára (názov zmeny 3–60 znakov) backend cez GitLab API:
 Stategraph na MR spustí `tf/init`, `tf/plan`, `env` a `tf/conftest`. Merge do
 `main` sa robí ručne v GitLabe až po zelenom pláne a politike.
 
+Dôležité pri skorom merge: MR sa vytvára s `remove_source_branch=false`, aby
+Stategraph job vedel fetchovať vetvu aj vtedy, keď niekto klikne Merge skôr,
+než sa plan stihne dokončiť. Aj tak však neodporúčame mergovať hneď — počkaj
+60–90 s na komentár `Plans 👍` a zelený `terrateam_job`. Ak chceš zmenu aj
+aplikovať v Stategraph sandboxe, komentuj v MR `stategraph apply` a počkaj na
+`Applies ✅`; externý check `stategraph apply` sa tým prepne z `Pending` na
+`Success`.
+
 > Poznámka: `cafe-lab` v tomto MVP nie je samostatný cieľ — jeho GitOps
 > manifesty sú v GitHub repozitári `ondrejnr/k3s-gitops`, ktorý má vlastný
 > Flux source a token; portál je zámerne obmedzený na GitLab projekt s
@@ -89,7 +97,7 @@ do in-cluster registru:
 
 ```bash
 scp -r app/gitops-portal cloud-worker:/tmp/gitops-portal-build
-ssh cloud-worker 'cd /tmp/gitops-portal-build && podman build -t 192.168.93.10:30500/ondrej-group/k3s-gitops/gitops-portal:main-20261224-ui4 . && podman push --tls-verify=false 192.168.93.10:30500/ondrej-group/k3s-gitops/gitops-portal:main-20261224-ui4'
+ssh cloud-worker 'cd /tmp/gitops-portal-build && podman build -t 192.168.93.10:30500/ondrej-group/k3s-gitops/gitops-portal:main-20261224-ui5 . && podman push --tls-verify=false 192.168.93.10:30500/ondrej-group/k3s-gitops/gitops-portal:main-20261224-ui5'
 ```
 
 Po zmene tagu uprav `image:` v `clusters/k3s-lab/gitops-portal/deployment.yaml`

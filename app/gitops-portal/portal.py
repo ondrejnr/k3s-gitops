@@ -270,7 +270,9 @@ class GitLabClient:
                 "target_branch": "main",
                 "title": title,
                 "description": description,
-                "remove_source_branch": True,
+                # Keep the branch so Stategraph can still fetch it if the MR
+                # is merged while a plan job is still starting.
+                "remove_source_branch": False,
             },
         )
 
@@ -757,7 +759,7 @@ def html_page(
                 <span class="preview-action" id="preview-action">operation: {html.escape(selected_tpl["operation"])}</span>
               </div>
               <button type="submit" id="submit-btn" class="btn-primary">Vytvoriť merge request <span aria-hidden="true">→</span></button>
-              <p class="hint">Portál nevie mergovať do <code>main</code>; MR schvaľuješ ručne v GitLabe po zelenom Stategraph behu.</p>
+              <p class="hint">Portál nevie mergovať do <code>main</code>. Po vytvorení MR počkaj na komentár Stategraph „Plans 👍“, prípadne komentuj <code>stategraph apply</code>, až potom mergni. Skorý merge zruší bežiaci Stategraph job a pipeline ostane Pending/Failed.</p>
             </div>
           </div>
         </form>
@@ -1127,7 +1129,7 @@ class PortalHandler(BaseHTTPRequestHandler):
                 f'<p>Šablóna <b>{html.escape(template["name"])}</b> · vetva <code>{html.escape(branch)}</code></p>'
                 f'<p><a class="mr-link" href="{html.escape(mr.get("web_url", ""))}" target="_blank" rel="noopener">'
                 f'Otvoriť MR !{mr.get("iid")} v GitLabe ↗</a></p>'
-                '<p class="muted">Ďalší krok: otvor MR, počkaj na Stategraph plan + Conftest a potom ho manuálne mergni.</p>'
+                '<p class="muted">Ďalší krok: počkaj 60–90 s na komentár Stategraph „Plans 👍“ (zelený terrateam_job). Nemerguj hneď — skorý merge zablokuje bežiaci Stategraph job. Potom môžeš v MR komentovať <code>stategraph apply</code> a mergnúť.</p>'
                 '</div></div>'
             )
             self._render_page(200, session, result_html=result_html, form=form)
