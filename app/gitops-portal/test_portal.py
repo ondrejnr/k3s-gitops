@@ -279,6 +279,39 @@ class PortalTests(unittest.TestCase):
             self.assertEqual(store.apply_state(21)["state"], "skipped")
 
 
+SAMPLE_CAFE_MAIN = '''terraform {
+  required_providers {
+    random = {
+      source  = "hashicorp/random"
+      version = "3.7.2"
+    }
+  }
+}
+
+variable "lab_revision" {
+  type    = string
+  default = "v2"
+}
+
+resource "random_pet" "app" {
+  prefix = "cafe-app"
+  length = 2
+}
+'''
+
+SAMPLE_FLUX_CONFIG = '''apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: cafe-menu
+  namespace: cafe-lab
+data:
+  menu.txt: |
+    Cafe Lab menu
+    revision: v2
+    app: cafe-app-warm-hen
+    network: cafe-net-loyal-pegasus
+'''
+
 SAMPLE_MAIN = '''terraform {
   required_providers {
     random = {
@@ -441,6 +474,87 @@ class TemplateTransformTests(unittest.TestCase):
         self.assertIn('data-template-id="policy-menu-prefix"', body)
         self.assertIn('data-template-action="set_local_menu_file"', body)
         self.assertIn('type="text" id="field-release-note-note"', body)
+        self.assertIn('data-template-id="cafe-release-v3"', body)
+        self.assertIn('data-template-id="flux-cafe-release-v3"', body)
+        self.assertIn('data-template-action="set_flux_revision"', body)
+
+    def test_set_flux_menu_revision_updates_and_guards(self):
+        self.assertEqual(portal.get_flux_menu_revision(SAMPLE_FLUX_CONFIG), "v2")
+        updated, detail = portal.set_flux_menu_revision(SAMPLE_FLUX_CONFIG, "v3")
+        self.assertEqual(portal.get_flux_menu_revision(updated), "v3")
+        self.assertIn("revision: v3", updated)
+        self.assertNotIn("revision: v2", updated)
+        self.assertIn("v2 -> v3", detail)
+        with self.assertRaises(portal.PortalError):
+            portal.set_flux_menu_revision(updated, "v3")
+        with self.assertRaises(portal.PortalError):
+            portal.set_flux_menu_revision(SAMPLE_FLUX_CONFIG, "v9")
+        with self.assertRaises(portal.PortalError):
+            portal.set_flux_menu_revision("apiVersion: v1\nkind: ConfigMap\n", "v3")
+
+    def test_cafe_and_flux_template_availability(self):
+        states = {t["id"]: t for t in portal.TEMPLATES}
+        cafe_release = states["cafe-release-v3"]
+        cafe_rollback = states["cafe-rollback-v2"]
+        self.assertEqual(portal.template_available(cafe_release, SAMPLE_CAFE_MAIN, "")[0], True)
+        self.assertEqual(portal.template_available(cafe_rollback, SAMPLE_CAFE_MAIN, "")[0], False)
+        self.assertEqual(portal.template_available(cafe_release, "", "")[0], False)
+        flux_release = states["flux-cafe-release-v3"]
+        flux_rollback = states["flux-cafe-rollback-v2"]
+        self.assertEqual(portal.template_available(flux_release, SAMPLE_FLUX_CONFIG, "")[0], True)
+        self.assertEqual(portal.template_available(flux_rollback, SAMPLE_FLUX_CONFIG, "")[0], False)
+        self.assertEqual(portal.template_available(flux_release, "", "")[0], False)
+        self.assertEqual(cafe_release["target"], "cafe-lab")
+        self.assertEqual(flux_release["provider"], "github")
+        self.assertEqual(flux_release["target"], "flux-cafe-lab")
+
+    def test_github_client_branch_commit_and_pr(self):
+        gh = portal.GitHubClient("https://api.github.com", "ondrejnr/k3s-gitops", "test-token")
+        calls = []
+
+        def fake_request(method, path, payload=None):
+            calls.append((method, path, payload))
+            if method == "GET" and path.startswith("branches/"):
+                return {"commit": {"sha": "head1"}}
+            if method == "GET" and path == "git/commits/head1":
+                return {"tree": {"sha": "tree1"}}
+            if method == "POST" and path == "git/blobs":
+                return {"sha": "blob1"}
+            if method == "POST" and path == "git/trees":
+                return {"sha": "tree2"}
+            if method == "POST" and path == "git/commits":
+                return {"sha": "commit2"}
+            if method == "PATCH":
+                return {"ref": payload.get("sha")}
+            if method == "POST" and path == "pulls":
+                return {"number": 7, "html_url": "https://github.com/example/pull/7"}
+            return {}
+
+        gh._request = fake_request
+        content = "menu revision: v3\n"
+        gh.create_branch("portal/flux-test", "main")
+        commit = gh.commit_files("portal/flux-test", {"clusters/k3s-lab/cafe-lab/configmap.yaml": content}, "test")
+        pr = gh.create_pull_request("portal/flux-test", "title", "body")
+        self.assertEqual(commit["short_id"], "commit2")
+        self.assertEqual(pr["number"], 7)
+        self.assertIn(("POST", "git/refs", {"ref": "refs/heads/portal/flux-test", "sha": "head1"}), calls)
+        self.assertIn(("PATCH", "git/refs/heads/portal/flux-test", {"sha": "commit2"}), calls)
+        tree_call = [c for c in calls if c[1] == "git/trees"][0]
+        self.assertEqual(tree_call[2]["base_tree"], "tree1")
+        self.assertEqual(tree_call[2]["tree"][0]["path"], "clusters/k3s-lab/cafe-lab/configmap.yaml")
+        self.assertEqual(tree_call[2]["tree"][0]["sha"], "blob1")
+        self.assertIn(("POST", "pulls", {"head": "portal/flux-test", "base": "main", "title": "title", "body": "body"}), calls)
+
+    def test_html_page_shows_pr_link_for_github_audit(self):
+        audit = {
+            "ts": "2026-01-01T00:00:00+00:00", "actor": "labops-admin", "client_ip": "127.0.0.1",
+            "action": "create_pr", "target": "flux-cafe-lab", "template_id": "flux-cafe-release-v3",
+            "change_name": "flux test", "menu_version": "v3", "status": "success", "detail": "ok",
+            "branch": "portal/flux", "mr_iid": 5, "mr_url": "https://github.com/example/pull/5",
+        }
+        body = portal.html_page([audit], "labops-admin")
+        self.assertIn("PR #5", body)
+        self.assertIn("https://github.com/example/pull/5", body)
 
 
 if __name__ == "__main__":

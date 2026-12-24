@@ -23,6 +23,10 @@ galériu šablón zmien pre projekt `ondrej-group/stategraph-oxid-lab` (id 5):
 | `menu-file` | `set_local_menu_file` | `stategraph-lab/main.tf` | pridá provider `local` a `local_file.menu` generujúci `menu.txt` s aktuálnou `lab_revision` (create-only) |
 | `policy-blast-radius` | `add_policy_blast_radius` | `policy/main.rego` + `stategraph-lab/main.tf` | Rego pravidlo `count(changed) > 5` + output `policy_blast_radius` |
 | `policy-menu-prefix` | `add_policy_menu_prefix` | `policy/main.rego` + `stategraph-lab/main.tf` | allowlist prefixov `random_pet.menu` (`lab-menu` / `lab-cafe` / `lab-special`) + output `policy_menu_prefix` |
+| `cafe-release-v3` | `set_revision` | `cafe-lab/main.tf` | Cafe Lab Terraform: `lab_revision` na `v3` (GitLab MR + Stategraph workflow `dir:cafe-lab`) |
+| `cafe-rollback-v2` | `set_revision` | `cafe-lab/main.tf` | Cafe Lab Terraform: `lab_revision` späť na `v2` |
+| `flux-cafe-release-v3` | `set_flux_revision` | `clusters/k3s-lab/cafe-lab/configmap.yaml` | GitHub PR: `revision` v Cafe Lab ConfigMape na `v3`; po merge Flux nasadí |
+| `flux-cafe-rollback-v2` | `set_flux_revision` | `clusters/k3s-lab/cafe-lab/configmap.yaml` | GitHub PR: `revision` v Cafe Lab ConfigMape späť na `v2` |
 
 Karty šablón sa načítajú z `main` a zobrazia stav: šablóna, ktorá už je na
 `main` aplikovaná (napr. `lab_revision = "v3"` alebo policy marker), je
@@ -32,7 +36,20 @@ vysvetlením. Nové šablóny upravujú iba create/update cesty, aby neporušili
 politiku zákazu delete/replace (`random_pet` zmena prefixu/length je
 `RequiresReplace`); `menu-file` je create-only a po vytvorení sa karta
 zašedne. Dashboard ďalej zobrazuje aktuálnu verziu `lab_revision`, počet
-otvorených MR a štatistiky z auditu.
+otvorených MR/PR a štatistiky z auditu.
+
+Cafe Lab je podporovaný dvoma cestami:
+
+- **GitLab / Stategraph target `cafe-lab`** — portál commituje do
+  `cafe-lab/main.tf` a otvorí GitLab MR. Stategraph workflow `dir:cafe-lab`
+  spustí `init`, `plan`, `conftest` s politikou `cafe-lab/policy/main.rego`
+  (prefixy `cafe-`, zákaz delete). Po merge portál rovnako auto-applyuje
+  `stategraph apply`.
+- **GitHub / Flux target `flux-cafe-lab`** — portál cez GitHub API vytvorí
+  vetvu, commit a pull request v `ondrejnr/k3s-gitops` (zmena
+  `clusters/k3s-lab/cafe-lab/configmap.yaml`). PR sa merguje ručne v GitHube;
+  Flux potom zosynchronizuje ConfigMap do klastra. GitHub PR sa neauto-applyuje
+  a jeho audit riadok zobrazuje `PR #N` namiesto `MR !N`.
 
 Dostupnosť šablón sa v otvorenej stránke automaticky kontroluje (pri návrate
 na tab, po `bfcache` a každých 30 s). Keď sa medzitým zmení `main`, stránka
@@ -80,6 +97,13 @@ sa preskočí. Manuálne sa dá apply kedykoľvek spustiť aj komentárom
   projekt `ondrej-group/stategraph-oxid-lab` (id 5), expirácia 2027-03-24.
   Je uložený iba v SOPS `clusters/k3s-lab/secrets/gitops-portal-gitlab.sops.yaml`
   a v klastri ako Secret `gitops-portal-gitlab`; do prehliadača sa neposiela.
+- **GitHub token pre Flux target:** `PORTAL_GITHUB_TOKEN` je fine-grained PAT
+  pre repo `ondrejnr/k3s-gitops`, uložený iba v SOPS
+  `clusters/k3s-lab/secrets/gitops-portal-github.sops.yaml` a v klastri ako
+  Secret `gitops-portal-github`. Portál ho používa výhradne na čítanie
+  `clusters/k3s-lab/cafe-lab/configmap.yaml`, vytvorenie vetvy/commitu a PR;
+  nemerguje. Rovnaký token používa aj Flux source/image automation, preto pri
+  rotácii treba aktualizovať oba secrety.
 - **Ochrana vetiev:** `main` v GitLab projekte je protected branch s push a
   merge iba pre Maintainerov a `allow_force_push=false`. Token portálu je
   Developer, takže nevie pushovať ani mergovať do `main` — vie len vytvoriť
@@ -121,7 +145,7 @@ do in-cluster registru:
 
 ```bash
 scp -r app/gitops-portal cloud-worker:/tmp/gitops-portal-build
-ssh cloud-worker 'cd /tmp/gitops-portal-build && podman build -t 192.168.93.10:30500/ondrej-group/k3s-gitops/gitops-portal:main-20261224-ui9 . && podman push --tls-verify=false 192.168.93.10:30500/ondrej-group/k3s-gitops/gitops-portal:main-20261224-ui9'
+ssh cloud-worker 'cd /tmp/gitops-portal-build && podman build -t 192.168.93.10:30500/ondrej-group/k3s-gitops/gitops-portal:main-20261224-ui10 . && podman push --tls-verify=false 192.168.93.10:30500/ondrej-group/k3s-gitops/gitops-portal:main-20261224-ui10'
 ```
 
 Po zmene tagu uprav `image:` v `clusters/k3s-lab/gitops-portal/deployment.yaml`

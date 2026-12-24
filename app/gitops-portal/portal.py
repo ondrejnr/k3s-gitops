@@ -35,6 +35,10 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 API_URL = os.environ.get("PORTAL_GITLAB_API", "https://192.168.93.10/gitlab/api/v4").rstrip("/")
 PROJECT_ID = os.environ.get("PORTAL_PROJECT_ID", "5")
 TOKEN = os.environ.get("PORTAL_GITLAB_TOKEN", "")
+GITHUB_API = os.environ.get("PORTAL_GITHUB_API", "https://api.github.com").rstrip("/")
+GITHUB_REPO = os.environ.get("PORTAL_GITHUB_REPO", "ondrejnr/k3s-gitops")
+GITHUB_TOKEN = os.environ.get("PORTAL_GITHUB_TOKEN", "")
+GITHUB_BASE_BRANCH = os.environ.get("PORTAL_GITHUB_BASE_BRANCH", "main")
 AUDIT_DB = os.environ.get("PORTAL_AUDIT_DB", "/data/audit.db")
 LISTEN = os.environ.get("PORTAL_LISTEN", "0.0.0.0:8080")
 BRANCH_PREFIX = os.environ.get("PORTAL_BRANCH_PREFIX", "portal")
@@ -238,6 +242,66 @@ TEMPLATES = [
         "tags": ["Rego", "Conftest"],
         "fields": [],
     },
+    {
+        "id": "cafe-release-v3",
+        "name": "Cafe Lab: menu v3",
+        "kicker": "Cafe Lab · Terraform",
+        "description": "Nastaví lab_revision na v3 v cafe-lab/main.tf. Stategraph spustí plan a cafe politiku cez GitLab MR.",
+        "operation": "set_revision",
+        "target": "cafe-lab",
+        "provider": "gitlab",
+        "version": "v3",
+        "file": "cafe-lab/main.tf",
+        "icon": "rocket",
+        "accent": "green",
+        "tags": ["Cafe Lab", "Stategraph"],
+        "fields": [],
+    },
+    {
+        "id": "cafe-rollback-v2",
+        "name": "Cafe Lab: rollback v2",
+        "kicker": "Cafe Lab · Rollback",
+        "description": "Vráti lab_revision v cafe-lab/main.tf na v2 cez Stategraph plan, cafe politiku a GitLab MR.",
+        "operation": "set_revision",
+        "target": "cafe-lab",
+        "provider": "gitlab",
+        "version": "v2",
+        "file": "cafe-lab/main.tf",
+        "icon": "undo",
+        "accent": "blue",
+        "tags": ["Cafe Lab", "Rollback"],
+        "fields": [],
+    },
+    {
+        "id": "flux-cafe-release-v3",
+        "name": "Flux: Cafe Lab menu v3",
+        "kicker": "Flux · GitHub PR",
+        "description": "Vytvorí GitHub PR, ktorý zmení revision v Cafe Lab ConfigMape na v3. Po merge Flux nasadí zmenu do klastra.",
+        "operation": "set_flux_revision",
+        "target": "flux-cafe-lab",
+        "provider": "github",
+        "version": "v3",
+        "file": "clusters/k3s-lab/cafe-lab/configmap.yaml",
+        "icon": "flux",
+        "accent": "green",
+        "tags": ["Flux", "GitHub PR"],
+        "fields": [],
+    },
+    {
+        "id": "flux-cafe-rollback-v2",
+        "name": "Flux: Cafe Lab rollback v2",
+        "kicker": "Flux · Rollback",
+        "description": "Vytvorí GitHub PR, ktorý vráti revision v Cafe Lab ConfigMape na v2. Po merge Flux nasadí rollback.",
+        "operation": "set_flux_revision",
+        "target": "flux-cafe-lab",
+        "provider": "github",
+        "version": "v2",
+        "file": "clusters/k3s-lab/cafe-lab/configmap.yaml",
+        "icon": "undo",
+        "accent": "blue",
+        "tags": ["Flux", "Rollback"],
+        "fields": [],
+    },
 ]
 TEMPLATES_BY_ID = {t["id"]: t for t in TEMPLATES}
 MENU_RESOURCE_PREFIXES = ["lab-menu", "lab-cafe", "lab-special"]
@@ -249,6 +313,8 @@ MENU_PREFIX_MARKER = "portal-template: menu-prefix-guard"
 RELEASE_NOTE_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9 ._:-]{2,79}$")
 MENU_ITEM_NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9 ._-]{1,39}$")
 PRICE_RE = re.compile(r"^\d{1,2}(?:\.\d{1,2})?$")
+FLUX_MENU_VERSIONS = ["v1", "v2", "v3", "v4"]
+FLUX_REVISION_RE = re.compile(r"^([ \t]*revision:[ \t]*)(v\d+)([ \t]*)$", re.MULTILINE)
 
 OIDC_ISSUER = os.environ.get("PORTAL_OIDC_ISSUER", "https://192.168.93.10/auth/application/o/gitops-portal/")
 OIDC_CLIENT_ID = os.environ.get("PORTAL_OIDC_CLIENT_ID", "")
@@ -513,6 +579,98 @@ class GitLabClient:
         return self._request("POST", f"merge_requests/{int(iid)}/notes", {"body": body})
 
 
+class GitHubClient:
+    def __init__(self, api_url: str, repo: str, token: str, base_branch: str = "main") -> None:
+        self.api_url = api_url.rstrip("/")
+        self.repo = repo
+        self.token = token
+        self.base_branch = base_branch
+        self.context = ssl.create_default_context()
+
+    @property
+    def enabled(self) -> bool:
+        return bool(self.token and self.repo)
+
+    def _request(self, method: str, path: str, payload: dict | None = None) -> dict:
+        if not self.token:
+            raise PortalError("Chýba PORTAL_GITHUB_TOKEN.")
+        data = json.dumps(payload).encode() if payload is not None else None
+        headers = {
+            "Authorization": "Bearer " + self.token,
+            "Accept": "application/vnd.github+json",
+            "X-GitHub-Api-Version": "2022-11-28",
+        }
+        if data is not None:
+            headers["Content-Type"] = "application/json"
+        url = self.api_url + "/repos/" + self.repo + "/" + path.lstrip("/")
+        req = urllib.request.Request(url, data=data, headers=headers, method=method)
+        try:
+            with urllib.request.urlopen(req, context=self.context, timeout=20) as resp:
+                body = resp.read().decode()
+                return json.loads(body) if body else {}
+        except urllib.error.HTTPError as exc:
+            detail = exc.read().decode(errors="replace")[:400]
+            try:
+                detail = json.loads(detail).get("message", detail)
+            except Exception:
+                pass
+            raise PortalError(f"GitHub API {method} {path} failed (HTTP {exc.code}): {detail}") from exc
+        except urllib.error.URLError as exc:
+            raise PortalError(f"GitHub API unavailable: {exc.reason}") from exc
+
+    def get_file(self, file_path: str, ref: str | None = None) -> str:
+        branch = ref or self.base_branch
+        data = self._request(
+            "GET",
+            "contents/" + urllib.parse.quote(file_path, safe="") + "?ref=" + urllib.parse.quote(branch),
+        )
+        if isinstance(data, dict) and data.get("encoding") == "base64" and "content" in data:
+            return base64.b64decode(data["content"]).decode()
+        raise PortalError("GitHub contents API nevrátil base64 obsah.")
+
+    def get_branch_head(self, branch: str) -> str:
+        data = self._request("GET", "branches/" + urllib.parse.quote(branch, safe=""))
+        sha = str((data.get("commit") or {}).get("sha", "")) if isinstance(data, dict) else ""
+        if not sha:
+            raise PortalError("GitHub vetva nemá SHA.")
+        return sha
+
+    def create_branch(self, branch: str, ref: str | None = None) -> None:
+        source = ref or self.base_branch
+        sha = self.get_branch_head(source)
+        self._request("POST", "git/refs", {"ref": "refs/heads/" + branch, "sha": sha})
+
+    def commit_files(self, branch: str, files: dict[str, str], message: str) -> dict:
+        head_sha = self.get_branch_head(branch)
+        commit = self._request("GET", "git/commits/" + head_sha)
+        tree_sha = str((commit.get("tree") or {}).get("sha", "")) if isinstance(commit, dict) else ""
+        if not tree_sha:
+            raise PortalError("GitHub commit nemá tree SHA.")
+        entries = []
+        for file_path, content in files.items():
+            blob = self._request("POST", "git/blobs", {"content": content, "encoding": "utf-8"})
+            entries.append({"path": file_path, "mode": "100644", "type": "blob", "sha": blob["sha"]})
+        new_tree = self._request("POST", "git/trees", {"base_tree": tree_sha, "tree": entries})
+        new_commit = self._request(
+            "POST",
+            "git/commits",
+            {"message": message, "tree": new_tree["sha"], "parents": [head_sha]},
+        )
+        self._request("PATCH", "git/refs/heads/" + urllib.parse.quote(branch, safe="/"), {"sha": new_commit["sha"]})
+        return {"id": new_commit["sha"], "short_id": new_commit["sha"][:8]}
+
+    def create_pull_request(self, branch: str, title: str, body: str) -> dict:
+        return self._request(
+            "POST",
+            "pulls",
+            {"head": branch, "base": self.base_branch, "title": title, "body": body},
+        )
+
+    def list_open_pull_requests(self) -> list[dict]:
+        data = self._request("GET", "pulls?state=open&per_page=100")
+        return data if isinstance(data, list) else []
+
+
 APPLY_CHECK_NAME = "stategraph apply"
 PLAN_CHECK_NAME = "terrateam_job"
 AUTO_APPLY_INTERVAL = int(os.environ.get("PORTAL_AUTO_APPLY_INTERVAL", "20"))
@@ -587,7 +745,7 @@ def auto_apply_once(store: AuditStore, gitlab: GitLabClient) -> None:
                 store.mark_apply_requested(iid, branch, "requested")
                 store.record({
                     "ts": utc_now(), "actor": "gitops-portal", "client_ip": "",
-                    "action": "stategraph_apply", "target": "stategraph-lab",
+                    "action": "stategraph_apply", "target": row.get("target", "stategraph-lab"),
                     "template_id": row.get("template_id", ""), "change_name": row.get("change_name", ""),
                     "menu_version": row.get("menu_version", ""), "status": "success",
                     "detail": f"MR !{iid}: po merge odoslané 'stategraph apply' (plan bol zelený)",
@@ -1052,6 +1210,24 @@ def add_policy_touch_output(content: str, output_name: str, value_expr: str) -> 
     return updated, f'stategraph-lab/main.tf: added output "{output_name}"'
 
 
+def get_flux_menu_revision(content: str) -> str:
+    match = FLUX_REVISION_RE.search(content or "")
+    return match.group(2) if match else ""
+
+
+def set_flux_menu_revision(content: str, version: str) -> tuple[str, str]:
+    if version not in FLUX_MENU_VERSIONS:
+        raise PortalError("Neplatná verzia pre Flux ConfigMap.")
+    match = FLUX_REVISION_RE.search(content or "")
+    if not match:
+        raise PortalError("V ConfigMape sa nenašla položka revision.")
+    old = match.group(2)
+    if old == version:
+        raise PortalError(f"Verzia {version} je už v Cafe Lab ConfigMape.")
+    updated = content[: match.start(2)] + version + content[match.end(2) :]
+    return updated, f"clusters/k3s-lab/cafe-lab/configmap.yaml: revision {old} -> {version}"
+
+
 def get_lab_revision(content: str) -> str:
     match = re.search(
         r'variable\s+"lab_revision"\s*\{.*?default\s*=\s*"(v\d+)"', content, re.DOTALL
@@ -1145,8 +1321,17 @@ def template_available(template: dict, main_content: str, policy_content: str) -
     operation = template["operation"]
     if operation == "set_revision":
         current = get_lab_revision(main_content)
+        if not current:
+            return False, "V cieli sa nenašiel lab_revision"
         if current == template["version"]:
             return False, f"Verzia {template['version']} je už na main"
+        return True, ""
+    if operation == "set_flux_revision":
+        current = get_flux_menu_revision(main_content)
+        if not current:
+            return False, "GitHub ConfigMap sa nepodarilo načítať"
+        if current == template["version"]:
+            return False, f"Verzia {template['version']} je už v ConfigMape"
         return True, ""
     if operation == "set_menu_resource":
         return True, ""
@@ -1208,6 +1393,7 @@ ICON_SYMBOLS = {
     "tag": "◆",
     "note": "✎",
     "file": "▤",
+    "flux": "↯",
 }
 
 
@@ -1318,11 +1504,14 @@ def html_page(
 
     rows = []
     for a in audits:
-        mr = (
-            f'<a class="mr-link" href="{html.escape(a["mr_url"])}" target="_blank" rel="noopener">MR !{a["mr_iid"]} ↗</a>'
-            if a.get("mr_iid")
-            else '<span class="dash">—</span>'
-        )
+        if a.get("mr_iid"):
+            link_label = ("PR #" if a.get("action") == "create_pr" else "MR !") + str(a["mr_iid"])
+            mr = (
+                f'<a class="mr-link" href="{html.escape(a["mr_url"])}" target="_blank" rel="noopener">'
+                f'{html.escape(link_label)} ↗</a>'
+            )
+        else:
+            mr = '<span class="dash">—</span>'
         badge = "ok" if a["status"] == "success" else "fail"
         label = "Úspech" if a["status"] == "success" else "Chyba"
         tpl_id = a.get("template_id") or a.get("target") or ""
@@ -1385,20 +1574,20 @@ def html_page(
       {error_html}
       <section class="hero">
         <div class="hero-copy">
-          <span class="eyebrow">GitLab → Stategraph → Flux</span>
+          <span class="eyebrow">GitLab → Stategraph · GitHub → Flux</span>
           <h2>Bezpečná zmena bez ručného commitu</h2>
-          <p>Vyber pripravenú šablónu, pomenuj zmenu a portál cez GitLab API vytvorí vetvu, commit aj merge request. Stategraph spustí plán a politiku — merge ostáva na tebe.</p>
+          <p>Vyber pripravenú šablónu, pomenuj zmenu a portál vytvorí GitLab MR pre Stategraph alebo GitHub PR pre Flux. Plán, politika a merge ostávajú pod tvojou kontrolou.</p>
         </div>
         <div class="hero-steps">
           <div class="hero-step"><span>01</span><strong>Šablóna</strong><small>vyber zmenu</small></div>
-          <div class="hero-step"><span>02</span><strong>MR</strong><small>vetva + commit</small></div>
-          <div class="hero-step"><span>03</span><strong>Stategraph</strong><small>plan &amp; policy</small></div>
-          <div class="hero-step"><span>04</span><strong>Merge</strong><small>ručne v GitLabe</small></div>
+          <div class="hero-step"><span>02</span><strong>MR / PR</strong><small>vetva + commit</small></div>
+          <div class="hero-step"><span>03</span><strong>Plan / CI</strong><small>politika &amp; checks</small></div>
+          <div class="hero-step"><span>04</span><strong>Merge</strong><small>ručne v GitLabe / GitHube</small></div>
         </div>
       </section>
       <section class="stats-grid">
         <div class="stat-card"><span class="stat-label">Aktuálna verzia na main</span><strong class="stat-accent">{html.escape(rev_txt)}</strong><small>variable <code>lab_revision</code></small></div>
-        <div class="stat-card"><span class="stat-label">Otvorené MR</span><strong>{html.escape(open_mrs_txt)}</strong><small>v GitLab sandboxe</small></div>
+        <div class="stat-card"><span class="stat-label">Otvorené MR / PR</span><strong>{html.escape(open_mrs_txt)}</strong><small>GitLab + GitHub</small></div>
         <div class="stat-card"><span class="stat-label">Audit záznamy</span><strong>{stats["total"]}</strong><small>{stats["success"]} úspešné · {stats["error"]} chyby</small></div>
         <div class="stat-card"><span class="stat-label">Ochrana vetvy</span><strong class="stat-small">main · protected</strong><small>Merge iba Maintaineri</small></div>
       </section>
@@ -1408,7 +1597,7 @@ def html_page(
           <span class="muted">Klikni na kartu · vybraná šablóna sa zobrazí vpravo dole</span>
         </div>
         <form id="change-form" method="post" action="{BASE_PATH}/create">
-          <input type="hidden" name="target" value="stategraph-lab">
+          <input type="hidden" name="target" value="{html.escape(selected_tpl.get('target', 'stategraph-lab'))}">
           <div class="template-grid">{''.join(cards)}</div>
           <div class="config-layout">
             <div class="config-card">
@@ -1447,6 +1636,7 @@ class PortalHandler(BaseHTTPRequestHandler):
     server_version = "GitOpsPortal/1.0"
     store: AuditStore
     gitlab: GitLabClient
+    github: GitHubClient
     oidc: OIDCClient
 
     def log_message(self, fmt: str, *args) -> None:
@@ -1583,23 +1773,58 @@ class PortalHandler(BaseHTTPRequestHandler):
         sys.stdout.flush()
 
     def _portal_context(self) -> dict:
-        main_content = ""
-        policy_content = ""
-        current_rev = ""
+        gitlab_cache: dict[str, str] = {}
+        github_cache: dict[str, str] = {}
+
+        def gitlab_file(path: str) -> str:
+            if path not in gitlab_cache:
+                try:
+                    gitlab_cache[path] = self.gitlab.get_file(path, "main")
+                except PortalError:
+                    gitlab_cache[path] = ""
+            return gitlab_cache[path]
+
+        def github_file(path: str) -> str:
+            if path not in github_cache:
+                github = getattr(self, "github", None)
+                if not github or not github.enabled:
+                    github_cache[path] = ""
+                else:
+                    try:
+                        github_cache[path] = github.get_file(path, GITHUB_BASE_BRANCH)
+                    except PortalError:
+                        github_cache[path] = ""
+            return github_cache[path]
+
+        stategraph_main = gitlab_file("stategraph-lab/main.tf")
+        policy_content = gitlab_file("policy/main.rego")
+        current_rev = get_lab_revision(stategraph_main)
+        cafe_main = gitlab_file("cafe-lab/main.tf")
+        cafe_policy = gitlab_file("cafe-lab/policy/main.rego")
+        flux_config = github_file("clusters/k3s-lab/cafe-lab/configmap.yaml")
         open_mrs: int | None = None
-        try:
-            main_content = self.gitlab.get_file("stategraph-lab/main.tf", "main")
-            current_rev = get_lab_revision(main_content)
-            policy_content = self.gitlab.get_file("policy/main.rego", "main")
-        except PortalError:
-            pass
         try:
             open_mrs = len(self.gitlab.list_open_merge_requests())
         except PortalError:
             open_mrs = None
+        github = getattr(self, "github", None)
+        if github and github.enabled:
+            try:
+                pr_count = len(github.list_open_pull_requests())
+                open_mrs = pr_count if open_mrs is None else open_mrs + pr_count
+            except PortalError:
+                pass
         states = []
         for t in TEMPLATES:
-            available, reason = template_available(t, main_content, policy_content)
+            provider = t.get("provider", "gitlab")
+            target = t.get("target", "stategraph-lab")
+            if provider == "github":
+                content_main, content_policy = flux_config, ""
+            elif target == "cafe-lab":
+                content_main, content_policy = cafe_main, cafe_policy
+            else:
+                content_main, content_policy = stategraph_main, policy_content
+            available, reason = template_available(t, content_main, content_policy)
             states.append({"template": t, "available": available, "reason": reason})
         return {
             "template_states": states,
@@ -1721,7 +1946,9 @@ class PortalHandler(BaseHTTPRequestHandler):
         template_id = form.get("template_id", "").strip()
         change_name = form.get("change_name", "").strip()
         template = TEMPLATES_BY_ID.get(template_id)
-        audit_extra = {"template_id": template_id, "target": "stategraph-lab",
+        provider = template.get("provider", "gitlab") if template else "gitlab"
+        target = template.get("target", "stategraph-lab") if template else "stategraph-lab"
+        audit_extra = {"template_id": template_id, "target": target,
                        "menu_version": "", "change_name": change_name}
         if template:
             audit_extra["menu_version"] = template.get("version", "") or template["operation"]
@@ -1735,19 +1962,40 @@ class PortalHandler(BaseHTTPRequestHandler):
             if not template:
                 raise PortalError("Neplatná šablóna zmeny.")
             validate_change_name(change_name)
-            if not TOKEN:
-                raise PortalError("Chýba PORTAL_GITLAB_TOKEN.")
-            main_content = self.gitlab.get_file("stategraph-lab/main.tf", "main")
-            policy_content = self.gitlab.get_file("policy/main.rego", "main")
+            if provider == "gitlab":
+                if not TOKEN:
+                    raise PortalError("Chýba PORTAL_GITLAB_TOKEN.")
+                if target == "cafe-lab":
+                    main_content = self.gitlab.get_file("cafe-lab/main.tf", "main")
+                    try:
+                        policy_content = self.gitlab.get_file("cafe-lab/policy/main.rego", "main")
+                    except PortalError:
+                        policy_content = ""
+                else:
+                    main_content = self.gitlab.get_file("stategraph-lab/main.tf", "main")
+                    policy_content = self.gitlab.get_file("policy/main.rego", "main")
+            elif provider == "github":
+                github = getattr(self, "github", None)
+                if not github or not github.enabled:
+                    raise PortalError("Chýba PORTAL_GITHUB_TOKEN.")
+                main_content = github.get_file(template["file"], GITHUB_BASE_BRANCH)
+                policy_content = ""
+            else:
+                raise PortalError("Neznámy provider šablóny.")
             available, reason = template_available(template, main_content, policy_content)
             if not available:
                 raise PortalError(f"Šablóna „{template['name']}“ teraz nie je dostupná: {reason}.")
             operation = template["operation"]
             if operation == "set_revision":
-                file_path = "stategraph-lab/main.tf"
+                file_path = template["file"]
                 updated, old_version = set_lab_revision(main_content, template["version"])
                 files = {file_path: updated}
                 detail = f"{file_path}: lab_revision {old_version} -> {template['version']}"
+            elif operation == "set_flux_revision":
+                file_path = template["file"]
+                updated, detail = set_flux_menu_revision(main_content, template["version"])
+                files = {file_path: updated}
+                audit_extra["menu_version"] = template["version"]
             elif operation == "set_menu_resource":
                 file_path = "stategraph-lab/main.tf"
                 prefix = form.get("prefix", "")
@@ -1816,13 +2064,43 @@ class PortalHandler(BaseHTTPRequestHandler):
             else:
                 raise PortalError("Neznáma operácia šablóny.")
             branch = make_branch(template_id, change_name)
-            self.gitlab.create_branch(branch, "main")
             message = (
                 f"self-service({template_id}): {template['name']} - {change_name}\n\n"
                 f"Requested by {actor} via GitOps Self-Service Portal.\n"
             )
-            commit = self.gitlab.commit_files(branch, files, message)
             title = f"Self-service: {template['name']} - {change_name}"
+            audit_extra["menu_version"] = audit_extra["menu_version"] or template_id
+            if provider == "github":
+                self.github.create_branch(branch, GITHUB_BASE_BRANCH)
+                commit = self.github.commit_files(branch, files, message)
+                description = (
+                    "## Self-service zmena z GitOps Portálu (Flux)\n\n"
+                    f"- **Šablóna:** {template['name']} (`{template_id}`)\n"
+                    f"- **Requested by:** `{actor}`\n"
+                    f"- **Change name:** `{change_name}`\n"
+                    f"- **Súbory:** `{file_path}`\n"
+                    f"- **Detail:** {detail}\n"
+                    f"- **Commit:** `{commit.get('short_id', '')}`\n\n"
+                    "Po merge Flux zosynchronizuje zmenu do klastra. Skontroluj zelené GitHub CI checks "
+                    "a PR merguj ručne; portál nemá právo mergovať.\n"
+                )
+                pr = self.github.create_pull_request(branch, title, description)
+                self._audit(actor=actor, client_ip=client_ip, action="create_pr", status="success",
+                            detail=f"{detail}; branch {branch}", branch=branch,
+                            mr_iid=pr.get("number"), mr_url=pr.get("html_url", ""), **audit_extra)
+                result_html = (
+                    '<div class="alert ok"><span class="alert-icon">✓</span><div>'
+                    '<strong>Pull request vytvorený.</strong>'
+                    f'<p>Šablóna <b>{html.escape(template["name"])}</b> · vetva <code>{html.escape(branch)}</code></p>'
+                    f'<p><a class="mr-link" href="{html.escape(pr.get("html_url", ""))}" target="_blank" rel="noopener">'
+                    f'Otvoriť PR #{pr.get("number")} v GitHube ↗</a></p>'
+                    '<p class="muted">Ďalší krok: počkaj na zelené GitHub CI checks (lab-ci), potom PR mergni. Po merge Flux automaticky zosynchronizuje zmenu do klastra (do ~1–2 min).</p>'
+                    '</div></div>'
+                )
+                self._render_page(200, session, result_html=result_html, form=form)
+                return
+            self.gitlab.create_branch(branch, "main")
+            commit = self.gitlab.commit_files(branch, files, message)
             description = (
                 "## Self-service zmena z GitOps Portálu\n\n"
                 f"- **Šablóna:** {template['name']} (`{template_id}`)\n"
@@ -1835,7 +2113,6 @@ class PortalHandler(BaseHTTPRequestHandler):
                 "MR merguj ručne až po zelenom pláne a politike; token portálu nemá právo pushovať do `main`.\n"
             )
             mr = self.gitlab.create_merge_request(branch, title, description)
-            audit_extra["menu_version"] = audit_extra["menu_version"] or template_id
             self._audit(actor=actor, client_ip=client_ip, status="success",
                         detail=f"{detail}; branch {branch}", branch=branch,
                         mr_iid=mr.get("iid"), mr_url=mr.get("web_url", ""), **audit_extra)
@@ -1859,12 +2136,16 @@ class PortalHandler(BaseHTTPRequestHandler):
             self._render_page(500, session, error=detail, form=form)
 
 
-def build_server(host: str, port: int, store: AuditStore, gitlab: GitLabClient, oidc: OIDCClient) -> ThreadingHTTPServer:
+def build_server(
+    host: str, port: int, store: AuditStore, gitlab: GitLabClient,
+    oidc: OIDCClient, github: GitHubClient | None = None,
+) -> ThreadingHTTPServer:
     class Handler(PortalHandler):
         pass
 
     Handler.store = store
     Handler.gitlab = gitlab
+    Handler.github = github or GitHubClient(GITHUB_API, GITHUB_REPO, GITHUB_TOKEN, GITHUB_BASE_BRANCH)
     Handler.oidc = oidc
     return ThreadingHTTPServer((host, port), Handler)
 
@@ -1873,8 +2154,9 @@ def main() -> None:
     host, _, port_s = LISTEN.partition(":")
     store = AuditStore(AUDIT_DB)
     gitlab = GitLabClient(API_URL, PROJECT_ID, TOKEN)
+    github = GitHubClient(GITHUB_API, GITHUB_REPO, GITHUB_TOKEN, GITHUB_BASE_BRANCH)
     oidc = OIDCClient(OIDC_ISSUER, OIDC_CLIENT_ID, OIDC_CLIENT_SECRET)
-    server = build_server(host or "0.0.0.0", int(port_s or "8080"), store, gitlab, oidc)
+    server = build_server(host or "0.0.0.0", int(port_s or "8080"), store, gitlab, oidc, github)
     if TOKEN:
         stop_event = threading.Event()
         threading.Thread(

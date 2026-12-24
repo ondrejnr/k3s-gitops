@@ -28,7 +28,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: portal
-          image: 192.168.93.10:30500/ondrej-group/k3s-gitops/gitops-portal:main-20261224-ui9
+          image: 192.168.93.10:30500/ondrej-group/k3s-gitops/gitops-portal:main-20261224-ui10
           imagePullPolicy: IfNotPresent
           ports:
             - name: http
@@ -50,6 +50,15 @@ spec:
               valueFrom:
                 secretKeyRef:
                   name: gitops-portal-gitlab
+                  key: token
+            - name: PORTAL_GITHUB_API
+              value: https://api.github.com
+            - name: PORTAL_GITHUB_REPO
+              value: ondrejnr/k3s-gitops
+            - name: PORTAL_GITHUB_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: gitops-portal-github
                   key: token
             - name: PORTAL_OIDC_CLIENT_ID
               valueFrom:
