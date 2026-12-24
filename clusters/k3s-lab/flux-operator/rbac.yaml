@@ -58,8 +58,10 @@ rules:
       - pods/log
     verbs:
       - get
-  # Read-only access for the Flux Web UI managed-objects inventory. Secrets
-  # are intentionally excluded: the admin UI never needs to read their data.
+  # Read-only access for the Flux Web UI managed-objects inventory, including
+  # Secrets so labops-sso-admins can inspect every Flux-managed object in the
+  # UI. Secrets are read-only; changes still go through Flux and the API does
+  # not allow create/update/delete.
   - apiGroups:
       - ""
     resources:
@@ -71,6 +73,7 @@ rules:
       - persistentvolumes
       - replicationcontrollers
       - resourcequotas
+      - secrets
       - serviceaccounts
       - services
     verbs:
