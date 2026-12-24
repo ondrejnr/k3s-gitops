@@ -13,14 +13,15 @@ galériu šablón zmien pre projekt `ondrej-group/stategraph-oxid-lab` (id 5):
 | --- | --- | --- | --- |
 | `release-v3` | `set_revision` | `stategraph-lab/main.tf` | `lab_revision` na `v3` |
 | `rollback-v2` | `set_revision` | `stategraph-lab/main.tf` | `lab_revision` späť na `v2` |
-| `add-menu` | `add_menu_resource` | `stategraph-lab/main.tf` | pridá `random_pet.menu` s prefixom `lab-menu` / `lab-cafe` / `lab-special` a `output "menu_id"` |
+| `add-menu` | `set_menu_resource` | `stategraph-lab/main.tf` | nastaví prefix `random_pet.menu` (`lab-menu` / `lab-cafe` / `lab-special`); ak resource chýba, pridá ho a `output "menu_id"` |
 | `policy-guard` | `add_policy_guard` | `policy/main.rego` + `stategraph-lab/main.tf` | pridá Rego pravidlo `random_pet.length <= 4` a output `policy_guard` (aby zmena spustila Stategraph workflow pre `dir:stategraph-lab`) |
 
 Karty šablón sa načítajú z `main` a zobrazia stav: šablóna, ktorá už je na
-`main` aplikovaná (napr. `lab_revision = "v3"` alebo existujúci
-`random_pet.menu` / policy marker), je zašednutá s dôvodom. Dashboard ďalej
-zobrazuje aktuálnu verziu `lab_revision`, počet otvorených MR a štatistiky z
-audit logu.
+`main` aplikovaná (napr. `lab_revision = "v3"` alebo policy marker), je
+zašednutá s dôvodom. `add-menu` funguje ako upsert — existujúci
+`random_pet.menu` vie prepnúť na iný prefix, rovnaký prefix odmietne s
+vysvetlením. Dashboard ďalej zobrazuje aktuálnu verziu `lab_revision`, počet
+otvorených MR a štatistiky z audit logu.
 
 Po odoslaní formulára (názov zmeny 3–60 znakov) backend cez GitLab API:
 
@@ -88,7 +89,7 @@ do in-cluster registru:
 
 ```bash
 scp -r app/gitops-portal cloud-worker:/tmp/gitops-portal-build
-ssh cloud-worker 'cd /tmp/gitops-portal-build && podman build -t 192.168.93.10:30500/ondrej-group/k3s-gitops/gitops-portal:main-20261224-ui2 . && podman push --tls-verify=false 192.168.93.10:30500/ondrej-group/k3s-gitops/gitops-portal:main-20261224-ui2'
+ssh cloud-worker 'cd /tmp/gitops-portal-build && podman build -t 192.168.93.10:30500/ondrej-group/k3s-gitops/gitops-portal:main-20261224-ui3 . && podman push --tls-verify=false 192.168.93.10:30500/ondrej-group/k3s-gitops/gitops-portal:main-20261224-ui3'
 ```
 
 Po zmene tagu uprav `image:` v `clusters/k3s-lab/gitops-portal/deployment.yaml`

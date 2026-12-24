@@ -21,21 +21,26 @@ class PortalTests(unittest.TestCase):
         with self.assertRaises(portal.PortalError):
             portal.set_lab_revision(src, "v2")
 
-    def test_add_menu_resource_inserts_resource_and_output(self):
+    def test_set_menu_resource_inserts_and_updates(self):
         src = (
             'variable "lab_revision" {\n  default = "v3"\n}\n\n'
             'output "sandbox_inventory" {\n  value = "ok"\n}\n'
         )
-        result, detail = portal.add_menu_resource(src, "lab-cafe")
+        result, detail = portal.set_menu_resource(src, "lab-cafe")
         self.assertIn('resource "random_pet" "menu" {', result)
         self.assertIn('prefix = "lab-cafe"', result)
         self.assertIn('output "menu_id" {', result)
         self.assertLess(result.index('resource "random_pet" "menu"'), result.index('output "sandbox_inventory"'))
         self.assertIn("prefix=lab-cafe", detail)
+        updated, detail = portal.set_menu_resource(result, "lab-special")
+        self.assertIn('prefix = "lab-special"', updated)
+        self.assertNotIn('prefix = "lab-cafe"', updated)
+        self.assertEqual(updated.count('resource "random_pet" "menu" {'), 1)
+        self.assertIn("lab-cafe -> lab-special", detail)
         with self.assertRaises(portal.PortalError):
-            portal.add_menu_resource(result, "lab-menu")
+            portal.set_menu_resource(updated, "lab-special")
         with self.assertRaises(portal.PortalError):
-            portal.add_menu_resource(src, "bad-prefix")
+            portal.set_menu_resource(src, "bad-prefix")
 
     def test_add_policy_guard_is_idempotent_guarded(self):
         src = "package main\n\nviolation contains msg if {\n  false\n}\n"
@@ -65,8 +70,8 @@ class PortalTests(unittest.TestCase):
         self.assertEqual(portal.template_available(rollback, main_src, rego_src)[0], True)
         self.assertEqual(portal.get_lab_revision(main_src), "v3")
         self.assertEqual(portal.template_available(portal.TEMPLATES_BY_ID["add-menu"], main_src, rego_src)[0], True)
-        with_menu, _ = portal.add_menu_resource(main_src, "lab-menu")
-        self.assertEqual(portal.template_available(portal.TEMPLATES_BY_ID["add-menu"], with_menu, rego_src)[0], False)
+        with_menu, _ = portal.set_menu_resource(main_src, "lab-menu")
+        self.assertEqual(portal.template_available(portal.TEMPLATES_BY_ID["add-menu"], with_menu, rego_src)[0], True)
         with_rego, _ = portal.add_policy_guard(rego_src)
         self.assertEqual(portal.template_available(portal.TEMPLATES_BY_ID["policy-guard"], main_src, with_rego)[0], False)
         main_with_output, _ = portal.add_policy_guard_output(main_src)

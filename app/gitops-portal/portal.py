@@ -67,10 +67,10 @@ TEMPLATES = [
     },
     {
         "id": "add-menu",
-        "name": "Pridať menu resource",
+        "name": "Menu resource a prefix",
         "kicker": "Terraform",
-        "description": "Pridá random_pet.menu s vybraným prefixom a output menu_id do stategraph-lab/main.tf.",
-        "operation": "add_menu_resource",
+        "description": "Nastaví prefix random_pet.menu (lab-menu / lab-cafe / lab-special). Ak resource chýba, pridá ho aj s output menu_id.",
+        "operation": "set_menu_resource",
         "file": "stategraph-lab/main.tf",
         "icon": "sparkles",
         "accent": "violet",
@@ -458,11 +458,25 @@ def set_lab_revision(content: str, version: str) -> tuple[str, str]:
     return content[: match.start(2)] + version + content[match.end(2) :], old
 
 
-def add_menu_resource(content: str, prefix: str) -> tuple[str, str]:
+def set_menu_resource(content: str, prefix: str) -> tuple[str, str]:
     if prefix not in MENU_RESOURCE_PREFIXES:
         raise PortalError("Neplatný prefix. Povolené: " + ", ".join(MENU_RESOURCE_PREFIXES) + ".")
-    if re.search(r'resource\s+"random_pet"\s+"menu"\s*\{', content):
-        raise PortalError("Resource random_pet.menu už v stategraph-lab/main.tf existuje.")
+    block = re.search(r'(resource\s+"random_pet"\s+"menu"\s*\{)(.*?)(\n\})', content, re.DOTALL)
+    if block:
+        body = block.group(2)
+        current = re.search(r'(\bprefix\s*=\s*")([^"]*)(")', body)
+        if current:
+            old_prefix = current.group(2)
+            if old_prefix == prefix:
+                raise PortalError(f'Prefix "{prefix}" je už nastavený na random_pet.menu; vyber iný.')
+            new_body = body[: current.start(2)] + prefix + body[current.end(2) :]
+        else:
+            old_prefix = ""
+            new_body = f'\n  prefix = "{prefix}"' + body
+        updated = content[: block.start(2)] + new_body + content[block.end(2) :]
+        if old_prefix:
+            return updated, f"random_pet.menu prefix {old_prefix} -> {prefix}"
+        return updated, f"random_pet.menu prefix added ({prefix})"
     snippet = (
         f'\nresource "random_pet" "menu" {{\n'
         f'  prefix = "{prefix}"\n'
@@ -519,9 +533,7 @@ def template_available(template: dict, main_content: str, policy_content: str) -
         if current == template["version"]:
             return False, f"Verzia {template['version']} je už na main"
         return True, ""
-    if operation == "add_menu_resource":
-        if re.search(r'resource\s+"random_pet"\s+"menu"\s*\{', main_content):
-            return False, "random_pet.menu už existuje"
+    if operation == "set_menu_resource":
         return True, ""
     if operation == "add_policy_guard":
         if POLICY_GUARD_MARKER in policy_content:
@@ -1064,10 +1076,10 @@ class PortalHandler(BaseHTTPRequestHandler):
                 updated, old_version = set_lab_revision(main_content, template["version"])
                 files = {file_path: updated}
                 detail = f"{file_path}: lab_revision {old_version} -> {template['version']}"
-            elif operation == "add_menu_resource":
+            elif operation == "set_menu_resource":
                 file_path = "stategraph-lab/main.tf"
                 prefix = form.get("prefix", "")
-                updated, detail = add_menu_resource(main_content, prefix)
+                updated, detail = set_menu_resource(main_content, prefix)
                 files = {file_path: updated}
                 audit_extra["menu_version"] = f"prefix={prefix}"
             elif operation == "add_policy_guard":
