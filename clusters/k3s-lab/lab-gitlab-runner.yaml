@@ -1,15 +1,16 @@
 # GitLab Runner in the cluster (Kubernetes executor). Replaces the
 # lab-gitlab-ci libvirt VM: CI jobs run as ephemeral pods on the k3s nodes.
 # The runner authenticates to the internal GitLab VM (https://192.168.93.10/gitlab)
-# with the existing glrt tokens (SOPS secret gitlab-runner-auth) and trusts the
-# lab root CA (ConfigMap lab-gitlab-ca) that signs the Traefik default
-# certificate for 192.168.93.10.
+# with the existing glrt tokens (runners.configOverride) and trusts the lab
+# root CA (Secret lab-gitlab-ca, mounted via certsSecretName) that signs the
+# Traefik default certificate for 192.168.93.10.
 apiVersion: v1
-kind: ConfigMap
+kind: Secret
 metadata:
   name: lab-gitlab-ca
   namespace: lab-gitlab
-data:
+type: Opaque
+stringData:
   lab-ca.crt: |
     -----BEGIN CERTIFICATE-----
     MIIENDCCApygAwIBAgIUPU/7EGrZGbULlXffaQ+nTUshI/IwDQYJKoZIhvcNAQEL
@@ -97,14 +98,10 @@ spec:
       clusterWideAccess: false
     serviceAccount:
       name: gitlab-runner
-    volumeMounts:
-      - name: lab-ca
-        mountPath: /etc/gitlab-runner/certs
-        readOnly: true
-    volumes:
-      - name: lab-ca
-        configMap:
-          name: lab-gitlab-ca
+    # certsSecretName mounts the lab root CA into /etc/gitlab-runner/certs
+    # with permissions the pod can read (a plain volumeMount under
+    # /etc/gitlab-runner is blocked by the root-owned 0700 directory).
+    certsSecretName: lab-gitlab-ca
     terminationGracePeriodSeconds: 3600
     replicas: 1
     resources:
