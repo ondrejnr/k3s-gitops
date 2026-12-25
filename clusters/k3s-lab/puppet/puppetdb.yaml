@@ -44,10 +44,20 @@ spec:
               # 20-configure-ssl.sh chowns $SSLDIR even when USE_PUPPETSERVER
               # is false; create it first.
               mkdir -p /opt/puppetlabs/server/data/puppetdb/certs
-              # CNPG enforces ssl=on; the old pgjdbc bundled with PuppetDB 7
-              # needs an explicit sslmode and a non-validating factory for the
-              # lab CA. The subname is a JDBC URL prefix, so append params.
-              sed -i 's#"/"${PUPPETDB_POSTGRES_HOSTNAME}":"${PUPPETDB_POSTGRES_PORT}"/"${PUPPETDB_POSTGRES_DATABASE}#"/"${PUPPETDB_POSTGRES_HOSTNAME}":"${PUPPETDB_POSTGRES_PORT}"/"${PUPPETDB_POSTGRES_DATABASE}?ssl=true\&sslfactory=org.postgresql.ssl.NonValidatingFactory#' /etc/puppetlabs/puppetdb/conf.d/database.conf
+              # Rewrite database.conf with concrete values: the bundled HOCON
+              # config relies on env substitution that PuppetDB does not
+              # resolve, and CNPG enforces ssl=on so the JDBC URL needs TLS
+              # params. Values are quoted to keep HOCON happy.
+              cat > /etc/puppetlabs/puppetdb/conf.d/database.conf <<EOF
+              database: {
+                subname: "//${PUPPETDB_POSTGRES_HOSTNAME}:${PUPPETDB_POSTGRES_PORT}/${PUPPETDB_POSTGRES_DATABASE}?ssl=true&sslfactory=org.postgresql.ssl.NonValidatingFactory"
+                username: "${PUPPETDB_USER}"
+                password: "${PUPPETDB_PASSWORD}"
+                node-ttl: ${PUPPETDB_NODE_TTL}
+                node-purge-ttl: ${PUPPETDB_NODE_PURGE_TTL}
+                report-ttl: ${PUPPETDB_REPORT_TTL}
+              }
+              EOF
               exec /docker-entrypoint.sh start
           ports:
             - name: http
