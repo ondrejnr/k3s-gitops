@@ -67,6 +67,8 @@ spec:
                 - FOWNER
                 - SETUID
                 - SETGID
+                - AUDIT_WRITE
+                - SYS_RESOURCE
           readinessProbe:
             tcpSocket:
               port: puppet
