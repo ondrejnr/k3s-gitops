@@ -1,5 +1,6 @@
 import datetime as dt
 import json
+import os
 import signal
 import time
 
@@ -18,6 +19,9 @@ RECLAIM_INTERVAL_S = 60
 # worker never meets a month without a partition.
 PARTITION_INTERVAL_S = 24 * 60 * 60
 DEAD_LETTER_MAXLEN = 1000
+# Liveness probes check the mtime of this file (read-only rootfs, /tmp is the only
+# writable place without a volume); a hung worker stops refreshing it.
+HEARTBEAT_PATH = "/tmp/telemetry-worker-hb"
 
 
 def _parse_entry(fields):
@@ -100,8 +104,44 @@ def reclaim_stale(client, conn, stats, min_idle_ms=RECLAIM_MIN_IDLE_MS):
     return recovered
 
 
+def _redis_client():
+    """Redis client that survives a redis restart: retry on timeout/error and
+    keep checking the connection so a recreated redis pod is reconnected to."""
+    return redis.Redis.from_url(
+        config.REDIS_URL,
+        decode_responses=True,
+        socket_timeout=10,
+        socket_connect_timeout=10,
+        retry_on_timeout=True,
+        health_check_interval=30,
+        retry=redis.retry.Retry(redis.backoff.ExponentialBackoff(cap=10, base=1), retries=5),
+    )
+
+
+def _beat():
+    """Refresh the liveness heartbeat; a hung worker stops touching this file."""
+    try:
+        with open(HEARTBEAT_PATH, "a"):
+            os.utime(HEARTBEAT_PATH, None)
+    except OSError:
+        pass
+
+
+def _wait_for_redis(client):
+    """Block until redis answers PING; redis pod restarts must not kill the worker."""
+    while True:
+        _beat()
+        try:
+            client.ping()
+            return
+        except redis.exceptions.RedisError as exc:
+            print(f"waiting for redis: {exc!r}", flush=True)
+            time.sleep(5)
+
+
 def main():
-    client = redis.Redis.from_url(config.REDIS_URL, decode_responses=True)
+    client = _redis_client()
+    _wait_for_redis(client)
     try:
         client.xgroup_create(config.STREAM, config.GROUP, id="0", mkstream=True)
     except redis.exceptions.ResponseError as exc:
@@ -124,6 +164,7 @@ def main():
     next_reclaim = 0.0
     next_partitions = time.monotonic() + PARTITION_INTERVAL_S
     while not stopping:
+        _beat()
         if time.monotonic() >= next_partitions:
             db.ensure_partitions(conn)
             conn.commit()
@@ -131,9 +172,17 @@ def main():
         if time.monotonic() >= next_reclaim:
             reclaim_stale(client, conn, stats)
             next_reclaim = time.monotonic() + RECLAIM_INTERVAL_S
-        response = client.xreadgroup(
-            config.GROUP, CONSUMER, {config.STREAM: ">"}, count=BATCH, block=5000
-        )
+        try:
+            response = client.xreadgroup(
+                config.GROUP, CONSUMER, {config.STREAM: ">"}, count=BATCH, block=5000
+            )
+        except redis.exceptions.RedisError as exc:
+            # Redis restarted or is briefly unreachable: reconnect instead of dying.
+            print(f"redis error, reconnecting: {exc!r}", flush=True)
+            time.sleep(5)
+            client = _redis_client()
+            _wait_for_redis(client)
+            continue
         for _stream, entries in response:
             if entries:
                 process_entries(client, conn, stats, entries)

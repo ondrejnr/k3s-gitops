@@ -34,8 +34,11 @@ spec:
       readinessProbe:
         periodSeconds: 15
         failureThreshold: 2
+      # Stream data must survive a pod recreation (emptyDir lost it during the
+      # 2026-12-25 redis pod restart incident).
       persistence:
-        enabled: false
+        enabled: true
+        size: 1Gi
       resources:
         requests:
           cpu: 25m

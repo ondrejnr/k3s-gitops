@@ -383,10 +383,20 @@ Large Helm history also slows every Secret list, because a release secret holds 
 - Pipeline: simulator → ingester (FastAPI) → Redis Stream `telemetry:raw` → worker → PostgreSQL `telemetry` (CNPG).
 - Redis is pinned to `cloud-worker` together with the ingester, worker and
   simulator, so the stream traffic stays inside that node. Only the database
-  writes cross the node network to the PostgreSQL primary on `k3s-cp`. Its
-  storage is ephemeral: replacing the Redis pod loses its streams, pending
-  entries, and status keys. PostgreSQL retains readings already committed by
-  the worker.
+  writes cross the node network to the PostgreSQL primary on `k3s-cp`. Since
+  2026-12-25 the Redis master persists to a 1 GiB local-path PVC, so replacing
+  the Redis pod keeps its streams, pending entries and status keys (before
+  that the `emptyDir` storage lost them; the PVC starts empty once at the
+  migration). PostgreSQL retains readings already committed by the worker.
+- Failure resilience (2026-12-25, after a Redis pod recreation sent the worker
+  and simulator into CrashLoopBackOff): the worker waits for Redis at start and
+  reconnects with backoff instead of exiting on a Redis error; the simulator
+  retries transport errors (`httpx` retries plus next-interval retry) and never
+  exits on an ingester failure; the ingester answers 503 while Redis is
+  unavailable instead of crashing. Worker and simulator refresh a heartbeat
+  file in `/tmp` (an `emptyDir`, the root filesystem is read-only) every loop
+  iteration and a liveness probe restarts them if the file goes stale for over
+  two minutes; the ingester probes `/healthz`.
 - Unacknowledged entries: the worker acknowledges a stream entry only after its reading is committed, so an entry read by a worker that then crashes stays pending in the `telemetry-workers` group while Redis survives. The worker claims back entries that have been pending for more than 60 seconds (at start and then every minute, with `XAUTOCLAIM`) and stores them; it runs anomaly detection only for readings stored for the first time, so a redelivered entry creates no duplicate anomaly. Malformed entries are moved to the `telemetry:dead` stream (capped at about 1000 entries) and acknowledged. Check: `kubectl -n telemetry exec telemetry-redis-master-0 -- redis-cli XPENDING telemetry:raw telemetry-workers` shows 0 or only a few seconds-old entries; `redis-cli XRANGE telemetry:dead - +` lists rejected entries.
 - Database: partitioned `readings` table (monthly), `anomalies`, `reports`. Schema is created by the worker; it creates the monthly partitions from last month to three months ahead at start and refreshes them once a day.
 - Backfill history: the suspended `telemetry-backfill` CronJob writes 30 days of one-minute samples (about 520k rows, about 6 minutes) straight into the database. Start it with `kubectl -n telemetry create job --from=cronjob/telemetry-backfill telemetry-backfill-manual` and follow it with `kubectl -n telemetry logs -f job/telemetry-backfill-manual` (the Job is removed one hour after it finishes; delete it earlier with `kubectl -n telemetry delete job telemetry-backfill-manual` before a re-run). The pod is capped at 256Mi, so do not run the backfill inside the worker (128Mi).

@@ -1,6 +1,7 @@
 import argparse
 import datetime as dt
 import math
+import os
 import random
 import time
 
@@ -23,6 +24,8 @@ METRICS = [
 LIVE_INTERVAL_S = 10
 ANOMALIES_PER_DAY = 2.0
 ANOMALY_DURATION_S = 300
+# Liveness probes check the mtime of this file; a hung simulator stops refreshing it.
+HEARTBEAT_PATH = "/tmp/telemetry-simulator-hb"
 
 
 def _daily_phase(ts):
@@ -117,16 +120,32 @@ def backfill(days, interval_s, seed=7):
     print(f"backfill complete: {total} rows", flush=True)
 
 
+def _beat():
+    """Refresh the liveness heartbeat; a hung simulator stops touching this file."""
+    try:
+        with open(HEARTBEAT_PATH, "a"):
+            os.utime(HEARTBEAT_PATH, None)
+    except OSError:
+        pass
+
+
 def live(interval_s):
     rng = random.Random()
     anomaly_state = {}
-    with httpx.Client(timeout=10) as client:
+    # Retry transient transport errors and 5xx: an ingester restart (e.g. while
+    # redis is recreated) must not crash the simulator.
+    transport = httpx.HTTPTransport(retries=3)
+    with httpx.Client(timeout=10, transport=transport) as client:
         while True:
+            _beat()
             ts = dt.datetime.now(dt.timezone.utc)
             points = generate_points_at(ts, rng, anomaly_state, interval_s)
-            response = client.post(f"{config.INGEST_URL}/ingest", json={"points": points})
-            response.raise_for_status()
-            print(f"sent {len(points)} points at {ts:%H:%M:%S} UTC", flush=True)
+            try:
+                response = client.post(f"{config.INGEST_URL}/ingest", json={"points": points})
+                response.raise_for_status()
+                print(f"sent {len(points)} points at {ts:%H:%M:%S} UTC", flush=True)
+            except httpx.HTTPError as exc:
+                print(f"ingest failed, will retry next interval: {exc!r}", flush=True)
             time.sleep(interval_s)
 
 

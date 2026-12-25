@@ -147,6 +147,9 @@ spec:
           image: 192.168.93.10:30500/ondrej-group/k3s-gitops/telemetry:main-20261225133737-7c5d9cd9@sha256:1e93659e41607cf4c436f868d91a97bee1d5ad75cb24fe0483c4c231865f9083 # {"$imagepolicy": "flux-system:telemetry"}
           imagePullPolicy: IfNotPresent
           command: ["python", "-m", "telemetry.worker"]
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
           env:
             - name: REDIS_URL
               value: redis://telemetry-redis-master.telemetry.svc.cluster.local:6379/0
@@ -182,12 +185,34 @@ spec:
             limits:
               cpu: 200m
               memory: 128Mi
+          # The worker refreshes /tmp/telemetry-worker-hb every loop (~5s); a stale
+          # file means the loop is hung (e.g. blocked on redis or the database).
+          livenessProbe:
+            exec:
+              command:
+                - python
+                - -c
+                - "import os,sys,time; sys.exit(0 if time.time()-os.path.getmtime('/tmp/telemetry-worker-hb')<120 else 1)"
+            periodSeconds: 30
+            timeoutSeconds: 5
+            failureThreshold: 3
+          readinessProbe:
+            exec:
+              command:
+                - python
+                - -c
+                - "import os,sys,time; sys.exit(0 if time.time()-os.path.getmtime('/tmp/telemetry-worker-hb')<120 else 1)"
+            periodSeconds: 15
+            timeoutSeconds: 5
           securityContext:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true
             capabilities:
               drop:
                 - ALL
+      volumes:
+        - name: tmp
+          emptyDir: {}
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -224,6 +249,9 @@ spec:
           image: 192.168.93.10:30500/ondrej-group/k3s-gitops/telemetry:main-20261225133737-7c5d9cd9@sha256:1e93659e41607cf4c436f868d91a97bee1d5ad75cb24fe0483c4c231865f9083 # {"$imagepolicy": "flux-system:telemetry"}
           imagePullPolicy: IfNotPresent
           command: ["python", "-m", "telemetry.simulator", "live", "--interval", "10"]
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
           env:
             - name: INGEST_URL
               value: http://ingester.telemetry.svc.cluster.local:8000
@@ -234,12 +262,34 @@ spec:
             limits:
               cpu: 200m
               memory: 64Mi
+          # The simulator refreshes /tmp/telemetry-simulator-hb every interval (10s);
+          # a stale file means the send loop is hung.
+          livenessProbe:
+            exec:
+              command:
+                - python
+                - -c
+                - "import os,sys,time; sys.exit(0 if time.time()-os.path.getmtime('/tmp/telemetry-simulator-hb')<120 else 1)"
+            periodSeconds: 30
+            timeoutSeconds: 5
+            failureThreshold: 3
+          readinessProbe:
+            exec:
+              command:
+                - python
+                - -c
+                - "import os,sys,time; sys.exit(0 if time.time()-os.path.getmtime('/tmp/telemetry-simulator-hb')<120 else 1)"
+            periodSeconds: 15
+            timeoutSeconds: 5
           securityContext:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true
             capabilities:
               drop:
                 - ALL
+      volumes:
+        - name: tmp
+          emptyDir: {}
 ---
 # Suspended on purpose: start a run with
 #   kubectl -n telemetry create job --from=cronjob/telemetry-backfill telemetry-backfill-manual

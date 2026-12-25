@@ -2,7 +2,7 @@ import datetime as dt
 
 import redis
 import uvicorn
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel, Field
 
 from . import config, db
@@ -23,7 +23,17 @@ class Batch(BaseModel):
 
 
 def _redis():
-    return redis.Redis.from_url(config.REDIS_URL, decode_responses=True)
+    # Retry on transient redis errors (pod restart, brief unavailability) so a
+    # redis recreation returns 503 instead of crashing the ingester.
+    return redis.Redis.from_url(
+        config.REDIS_URL,
+        decode_responses=True,
+        socket_timeout=10,
+        socket_connect_timeout=10,
+        retry_on_timeout=True,
+        health_check_interval=30,
+        retry=redis.retry.Retry(redis.backoff.ExponentialBackoff(cap=10, base=1), retries=3),
+    )
 
 
 @app.post("/ingest")
@@ -43,7 +53,10 @@ def ingest(batch: Batch):
             maxlen=100000,
             approximate=True,
         )
-    pipe.execute()
+    try:
+        pipe.execute()
+    except redis.exceptions.RedisError as exc:
+        raise HTTPException(status_code=503, detail=f"redis unavailable: {exc!r}") from exc
     return {"accepted": len(batch.points)}
 
 
