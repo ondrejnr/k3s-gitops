@@ -61,8 +61,6 @@ spec:
         kind: HelmRepository
         name: gitlab
         namespace: lab-gitlab
-  dependsOn:
-    - name: secrets
   values:
     gitlabUrl: https://192.168.93.10/gitlab
     concurrent: 2
