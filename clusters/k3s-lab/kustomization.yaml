@@ -34,6 +34,7 @@ resources:
   # Internal GitLab VM routing: kept only for Stategraph Orchestration and its
   # lab-validation runner; GitHub remains the Flux source of truth.
   - lab-gitlab.yaml
+  - lab-gitlab-runner.yaml
   - secrets.yaml
   - coredns.yaml
   - event-pruner.yaml

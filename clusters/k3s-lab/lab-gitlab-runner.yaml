@@ -1,0 +1,99 @@
+# GitLab Runner in the cluster (Kubernetes executor). Replaces the
+# lab-gitlab-ci libvirt VM: CI jobs run as ephemeral pods on the k3s nodes.
+# The runner authenticates to the internal GitLab VM (https://192.168.93.10/gitlab)
+# with the existing glrt tokens (SOPS secret gitlab-runner-auth) and trusts the
+# lab root CA (ConfigMap lab-gitlab-ca) that signs the Traefik default
+# certificate for 192.168.93.10.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: lab-gitlab-ca
+  namespace: lab-gitlab
+data:
+  lab-ca.crt: |
+    -----BEGIN CERTIFICATE-----
+    MIIENDCCApygAwIBAgIUPU/7EGrZGbULlXffaQ+nTUshI/IwDQYJKoZIhvcNAQEL
+    BQAwIDEeMBwGA1UEAwwVSzNzIExhYiBMb2NhbCBSb290IENBMB4XDTI2MTAyMzA1
+    MTMzOFoXDTM2MTAyMDA1MTMzOFowIDEeMBwGA1UEAwwVSzNzIExhYiBMb2NhbCBS
+    b290IENBMIIBojANBgkqhkiG9w0BAQEFAAOCAY8AMIIBigKCAYEAzLpYFLfcvvWy
+    G6jyS6uYRhGOxM3Zk3VIxTYd5Sg8aofRxYZB5+lU1r/gAStzuweBXG9vr1Hxr2PU
+    zgYA/u3q2EAw3MfPtvB5b/jKcXSPIjTCbrF0Y6u7y/HRdB7/8lWrKIJWkPwxYTy0
+    UBDihwn7jSE93DBsURN40ZmURE0+1roiDQ7rtl+vKer5gpcO6O34LTHZGqyBzlGj
+    lTv/q/wWjG0P3GdvOaVOpWbAUbEzVfz7pRuASnokldVOym3mTEztt0ps5EaVtL6E
+    /I3UP0QN8i2yRoa+IMfct3qz0M78k8SY/puNM9xxQlA7KFpHkhdblpS37RPHOY//
+    R2qUvvHHD7FnoXj2dGDOu2o/evOjKVUBVK84Ep1bYdKLDRtWqBjPQCJMKkBfWg8N
+    8nhQVxD4CjON4vBOWyGRpYvJjpyqgg6+K+ebvLEG5lK/jDbpAuarE9GjvKdGL/PU
+    ZtI7hDG7ahAnPfJT1I8ByyjW7PKME7ypLEhn4Atzr3BmY9Alga25AgMBAAGjZjBk
+    MBIGA1UdEwEB/wQIMAYBAf8CAQAwDgYDVR0PAQH/BAQDAgEGMB0GA1UdDgQWBBQy
+    aXZrxEwhfSZmeICYtol14BMGKTAfBgNVHSMEGDAWgBQyaXZrxEwhfSZmeICYtol1
+    4BMGKTANBgkqhkiG9w0BAQsFAAOCAYEAIM8Mhyql5X72k8lkvkVH1HUX4YPy/6yQ
+    8wypuGXJGMO2+GSd4m1lBI3DxlSmPINFUZvf3iASgIvwx6YiAzWeTI58Gv8c3d4E
+    LxKgqX7E8ozReFTYGExEw1e3IjiS1l451fLK+mds0215GMkZOZgK+lH3GW5gdhC+
+    QnZzXqDCp7jAr6rYqURQ/nu7kgGgPz/8DSJkPj5dYq6vT3qdCP3/8SC9Fl0tbrRu
+    4XJIQ+9cHIYfmeBmeSHpqQz1muxU4r8SnQu80WX8IrlmRQdHpBkuDIEYp5ihM4Wf
+    Y8F7k5WlMYVaPtnX1Tjr/MqFevAQ4NUgoxX/NziEaRUcsl6XYzrI0CO6S4XrHtkl
+    /geUjGwCy9EW6DWYFcyG/K7vxd3GIoDlbdc4Q/DrOb07FAtKXHgVtSi5Lt+oifkk
+    0Rg6V8fAyGbzvPDKppXk5adqAt0DLWDoH2fbvi91XdBMHEng/vX7WuM6RR0tbUdA
+    Pn6fH74eS9FRwmjn7fE7gMZEaZRgBrKB
+    -----END CERTIFICATE-----
+---
+apiVersion: source.toolkit.fluxcd.io/v1
+kind: HelmRepository
+metadata:
+  name: gitlab
+  namespace: lab-gitlab
+spec:
+  interval: 24h
+  url: https://charts.gitlab.io
+---
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: gitlab-runner
+  namespace: lab-gitlab
+spec:
+  interval: 10m
+  chart:
+    spec:
+      chart: gitlab-runner
+      version: "0.96.0"
+      sourceRef:
+        kind: HelmRepository
+        name: gitlab
+        namespace: lab-gitlab
+  dependsOn:
+    - name: secrets
+      namespace: flux-system
+  values:
+    gitlabUrl: https://192.168.93.10/gitlab
+    concurrent: 2
+    checkInterval: 10
+    rbac:
+      create: true
+      clusterWideAccess: false
+    serviceAccount:
+      name: gitlab-runner
+    # The chart mounts the SOPS secret gitlab-runner-auth and appends its
+    # [[runners]] blocks to the generated config.toml.
+    secrets:
+      - name: gitlab-runner-auth
+        items:
+          - key: runner-registration
+            path: runner-registration.toml
+    volumeMounts:
+      - name: lab-ca
+        mountPath: /etc/gitlab-runner/certs
+        readOnly: true
+    volumes:
+      - name: lab-ca
+        configMap:
+          name: lab-gitlab-ca
+    terminationGracePeriodSeconds: 3600
+    replicas: 1
+    resources:
+      requests:
+        memory: 128Mi
+        cpu: 50m
+      limits:
+        memory: 512Mi
+        cpu: 500m
