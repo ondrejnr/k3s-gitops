@@ -2113,6 +2113,13 @@ class PortalHandler(BaseHTTPRequestHandler):
                 "MR merguj ručne až po zelenom pláne a politike; token portálu nemá právo pushovať do `main`.\n"
             )
             mr = self.gitlab.create_merge_request(branch, title, description)
+            # Kick off the Stategraph plan immediately: the note event always
+            # reaches Stategraph (note_events webhook), even when the MR open
+            # event is not delivered. The only human action left is the merge.
+            try:
+                self.gitlab.create_merge_request_note(int(mr.get("iid", 0)), "stategraph plan")
+            except PortalError:
+                pass  # plan may still arrive via the MR open event
             self._audit(actor=actor, client_ip=client_ip, status="success",
                         detail=f"{detail}; branch {branch}", branch=branch,
                         mr_iid=mr.get("iid"), mr_url=mr.get("web_url", ""), **audit_extra)
@@ -2122,7 +2129,7 @@ class PortalHandler(BaseHTTPRequestHandler):
                 f'<p>Šablóna <b>{html.escape(template["name"])}</b> · vetva <code>{html.escape(branch)}</code></p>'
                 f'<p><a class="mr-link" href="{html.escape(mr.get("web_url", ""))}" target="_blank" rel="noopener">'
                 f'Otvoriť MR !{mr.get("iid")} v GitLabe ↗</a></p>'
-                '<p class="muted">Ďalší krok: počkaj 60–90 s na komentár Stategraph „Plans 👍“ (zelený terrateam_job). Potom MR mergni. Po merge portál automaticky komentuje <code>stategraph apply</code> a check sa prepne na Success. Nemerguj skôr než po zelenom pláne.</p>'
+                '<p class="muted">Stategraph plan už beží (portál ho spustil automaticky). Jediný potrebný krok: počkaj na zelený plán a <b>mergni</b>. Po merge portál automaticky spustí apply.</p>'
                 '</div></div>'
             )
             self._render_page(200, session, result_html=result_html, form=form)
