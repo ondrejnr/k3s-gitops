@@ -63,7 +63,6 @@ spec:
         namespace: lab-gitlab
   dependsOn:
     - name: secrets
-      namespace: flux-system
   values:
     gitlabUrl: https://192.168.93.10/gitlab
     concurrent: 2
