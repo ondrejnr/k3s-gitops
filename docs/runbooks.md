@@ -327,6 +327,18 @@ Large Helm history also slows every Secret list, because a release secret holds 
 - Note: workflow JSON files are ASCII-only because `n8n import:workflow` and the pod logs handle non-ASCII inconsistently when piped from PowerShell.
 - `n8n execute --id=<id>` from inside the running pod fails on `Task Broker's port 5679 is already in use`; add `N8N_RUNNERS_BROKER_PORT=5689`, and it only starts from a Manual/Execute Workflow Trigger node (the Code node then needs the task runner, so scheduled/UI runs are the reliable test path).
 
+## Puppet
+
+- Components: `puppetserver` 7.9.2 (Puppet CA + master, port 8140), `puppetdb` 7.10.0 (facts/catalogs/reports in CNPG `pg-ha-lab`, database `puppetdb`), `puppetboard` (web dashboard at `https://192.168.93.10/puppetboard` behind Authentik forward-auth, group `labops-sso-admins`). All in namespace `puppet`, scheduled on `cloud-worker`.
+- Check: `kubectl -n puppet get pods` (all 1/1) and `kubectl -n flux-system get kustomization puppet` (True).
+- Pupperware entrypoints assume a root container: both `puppetserver` and `puppetdb` run as root with dropped capabilities plus `CHOWN, DAC_OVERRIDE, FOWNER, SETUID, SETGID, AUDIT_WRITE, SYS_RESOURCE` (the `runuser` call in the `foreground` launcher needs them). Do not switch them to non-root without replacing the entrypoint.
+- `enableServiceLinks: false` on all three pods: a Service named `puppetboard` would inject `PUPPETBOARD_PORT=tcp://...` and break the gunicorn bind.
+- PuppetDB JDBC needs TLS against CNPG (`ssl=on`): `database.conf` is rewritten at container start with concrete values and `?ssl=true&sslfactory=org.postgresql.ssl.NonValidatingFactory`. CNPG `ssl_min_protocol_version` was lowered to `TLSv1.2` because PuppetDB 7.10 runs on Java 8 (TLS 1.2 max).
+- PuppetDB runs via `/docker-entrypoint.sh foreground`; `start` is a daemon wrapper that exits 0 and crash-loops the pod.
+- The `pg_trgm` extension was created manually in the `puppetdb` database (`CREATE EXTENSION pg_trgm;` as postgres superuser); PuppetDB only warns without it, but the recommended indexes are missing.
+- Puppet agents on the lab hosts reach the master at `puppet.puppet.svc.cluster.local:8140` (short Service `puppet`); the CA cert is generated on first start with `DNS_ALT_NAMES` covering both service names.
+- Images are mirrored into the lab registry: `192.168.93.10:30500/ondrej-group/k3s-gitops/puppetserver:7.9.2`, `.../puppetdb:latest` (7.10.0), `.../puppetboard:latest` (voxpupuli).
+
 ## PostgreSQL HA
 
 - Check: `kubectl -n postgres-lab get cluster pg-ha-lab` (`Cluster in healthy state`, two ready instances).
