@@ -7,7 +7,8 @@ metadata:
   name: pe-console
   namespace: pe-console
   annotations:
-    traefik.io/service.serversscheme: https
+    traefik.ingress.kubernetes.io/service.serversscheme: https
+    traefik.ingress.kubernetes.io/service.serverstransport: pe-console-pe-insecure@kubernetescrd
 spec:
   ports:
     - name: https
