@@ -109,6 +109,8 @@ spec:
                 - FOWNER
                 - SETUID
                 - SETGID
+                - AUDIT_WRITE
+                - SYS_RESOURCE
           readinessProbe:
             httpGet:
               path: /status/v1/simple
