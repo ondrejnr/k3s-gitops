@@ -78,7 +78,7 @@ spec:
           request_concurrency = 1
           url = "https://192.168.93.10/gitlab"
           token = "glrt-HDFMApJAmrORfcgFhK-Sjm86MQpwOjEKdDozCnU6MQ8.01.171rrunqx"
-          tls-ca-file = "/etc/gitlab-runner/certs/lab-ca.crt"
+          tls-ca-file = "/home/gitlab-runner/.gitlab-runner/certs/lab-ca.crt"
           executor = "kubernetes"
           [runners.kubernetes]
             namespace = "lab-gitlab"
@@ -88,7 +88,7 @@ spec:
           name = "Stategraph Oxid sandbox"
           url = "https://192.168.93.10/gitlab"
           token = "glrt-bnWv2m4Xn2H2ebNRF330vW86MQpwOjUKdDozCnU6Nw8.01.170512v7b"
-          tls-ca-file = "/etc/gitlab-runner/certs/lab-ca.crt"
+          tls-ca-file = "/home/gitlab-runner/.gitlab-runner/certs/lab-ca.crt"
           executor = "kubernetes"
           [runners.kubernetes]
             namespace = "lab-gitlab"
