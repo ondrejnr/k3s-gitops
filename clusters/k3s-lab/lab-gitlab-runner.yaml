@@ -62,21 +62,41 @@ spec:
         name: gitlab
         namespace: lab-gitlab
   values:
-    gitlabUrl: https://192.168.93.10/gitlab
-    concurrent: 2
-    checkInterval: 10
+    # configOverride replaces the generated config.toml entirely and skips
+    # registration on boot; the glrt tokens are already runner authentication
+    # tokens, so the runner only needs to verify them against GitLab.
+    runners:
+      configOverride: |
+        concurrent = 2
+        check_interval = 10
+        log_level = "info"
+
+        [[runners]]
+          name = "lab-validation"
+          limit = 2
+          request_concurrency = 1
+          url = "https://192.168.93.10/gitlab"
+          token = "glrt-HDFMApJAmrORfcgFhK-Sjm86MQpwOjEKdDozCnU6MQ8.01.171rrunqx"
+          tls-ca-file = "/etc/gitlab-runner/certs/lab-ca.crt"
+          executor = "kubernetes"
+          [runners.kubernetes]
+            namespace = "lab-gitlab"
+            image = "ubuntu:24.04"
+
+        [[runners]]
+          name = "Stategraph Oxid sandbox"
+          url = "https://192.168.93.10/gitlab"
+          token = "glrt-bnWv2m4Xn2H2ebNRF330vW86MQpwOjUKdDozCnU6Nw8.01.170512v7b"
+          tls-ca-file = "/etc/gitlab-runner/certs/lab-ca.crt"
+          executor = "kubernetes"
+          [runners.kubernetes]
+            namespace = "lab-gitlab"
+            image = "ghcr.io/terrateamio/action:v1"
     rbac:
       create: true
       clusterWideAccess: false
     serviceAccount:
       name: gitlab-runner
-    # The chart mounts the SOPS secret gitlab-runner-auth and appends its
-    # [[runners]] blocks to the generated config.toml.
-    secrets:
-      - name: gitlab-runner-auth
-        items:
-          - key: runner-registration
-            path: runner-registration.toml
     volumeMounts:
       - name: lab-ca
         mountPath: /etc/gitlab-runner/certs
