@@ -5,5 +5,5 @@ resources:
   - pvc.yaml
   - puppetdb.yaml
   - puppetserver.yaml
-  - puppetboard.yaml
+  - puppetexplorer.yaml
   - ingress.yaml

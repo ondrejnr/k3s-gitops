@@ -11,7 +11,7 @@ blueprints:
     - authentik-blueprints
     - authentik-flux-web-blueprint
     - authentik-portal-blueprint
-    - authentik-puppetboard-blueprint
+    - authentik-puppet-explorer-blueprint
 global:
   env:
     - name: AUTHENTIK_WEB__PATH
@@ -79,9 +79,9 @@ server:
     - name: blueprints-authentik-portal-blueprint
       secret:
         secretName: authentik-portal-blueprint
-    - name: blueprints-authentik-puppetboard-blueprint
+    - name: blueprints-authentik-puppet-explorer-blueprint
       secret:
-        secretName: authentik-puppetboard-blueprint
+        secretName: authentik-puppet-explorer-blueprint
     - name: blueprints-authentik-terrakube-blueprint
       configMap:
         name: authentik-terrakube-blueprint
@@ -95,8 +95,8 @@ server:
     - name: blueprints-authentik-portal-blueprint
       mountPath: /blueprints/mounted/secret-authentik-portal-blueprint
       readOnly: true
-    - name: blueprints-authentik-puppetboard-blueprint
-      mountPath: /blueprints/mounted/secret-authentik-puppetboard-blueprint
+    - name: blueprints-authentik-puppet-explorer-blueprint
+      mountPath: /blueprints/mounted/secret-authentik-puppet-explorer-blueprint
       readOnly: true
     - name: blueprints-authentik-terrakube-blueprint
       mountPath: /blueprints/mounted/configmap-authentik-terrakube-blueprint
@@ -136,9 +136,9 @@ worker:
     - name: blueprints-authentik-portal-blueprint
       secret:
         secretName: authentik-portal-blueprint
-    - name: blueprints-authentik-puppetboard-blueprint
+    - name: blueprints-authentik-puppet-explorer-blueprint
       secret:
-        secretName: authentik-puppetboard-blueprint
+        secretName: authentik-puppet-explorer-blueprint
     - name: blueprints-authentik-terrakube-blueprint
       configMap:
         name: authentik-terrakube-blueprint
@@ -152,8 +152,8 @@ worker:
     - name: blueprints-authentik-portal-blueprint
       mountPath: /blueprints/mounted/secret-authentik-portal-blueprint
       readOnly: true
-    - name: blueprints-authentik-puppetboard-blueprint
-      mountPath: /blueprints/mounted/secret-authentik-puppetboard-blueprint
+    - name: blueprints-authentik-puppet-explorer-blueprint
+      mountPath: /blueprints/mounted/secret-authentik-puppet-explorer-blueprint
       readOnly: true
     - name: blueprints-authentik-terrakube-blueprint
       mountPath: /blueprints/mounted/configmap-authentik-terrakube-blueprint

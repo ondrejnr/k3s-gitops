@@ -1,0 +1,138 @@
+# Puppet Explorer 2.0.0: the classic Puppet dashboard for PuppetDB from
+# puppet/puppetexplorer (Angular app served by Caddy). Served at
+# https://192.168.93.10/puppet behind Authentik forward-auth; the /puppet/api
+# path is routed to PuppetDB by Traefik so the browser talks to one origin.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: puppetexplorer
+  namespace: puppet
+spec:
+  replicas: 1
+  revisionHistoryLimit: 2
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: puppetexplorer
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: puppetexplorer
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      nodeSelector:
+        kubernetes.io/hostname: cloud-worker
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 100
+        runAsGroup: 101
+        fsGroup: 101
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: puppetexplorer
+          image: 192.168.93.10:30500/ondrej-group/k3s-gitops/puppetexplorer:latest
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 80
+          env:
+            # Caddy proxies /api to this host; in-cluster PuppetDB service.
+            - name: PUPPETDB_SERVER
+              value: puppetdb.puppet.svc.cluster.local
+          resources:
+            requests:
+              cpu: 10m
+              memory: 32Mi
+            limits:
+              cpu: 200m
+              memory: 128Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: false
+            capabilities:
+              drop:
+                - ALL
+          readinessProbe:
+            httpGet:
+              path: /
+              port: http
+            initialDelaySeconds: 5
+            periodSeconds: 10
+            timeoutSeconds: 3
+          livenessProbe:
+            httpGet:
+              path: /
+              port: http
+            initialDelaySeconds: 10
+            periodSeconds: 20
+            timeoutSeconds: 3
+          volumeMounts:
+            - name: config
+              mountPath: /puppetexplorer/config.js
+              subPath: config.js
+              readOnly: true
+      volumes:
+        - name: config
+          configMap:
+            name: puppetexplorer-config
+            defaultMode: 0444
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: puppetexplorer-config
+  namespace: puppet
+data:
+  config.js: |
+    // PuppetDB endpoint; Traefik strips /puppet/api and routes to PuppetDB.
+    PUPPETDB_SERVERS = [
+      ['production', '/puppet/api']
+    ];
+
+    NODE_FACTS = [
+      'operatingsystem',
+      'operatingsystemrelease',
+      'kernelrelease',
+      'processorcount',
+      'memorytotal',
+      'ipaddress'
+    ];
+
+    UNRESPONSIVE_HOURS = 2;
+
+    DASHBOARD_PANELS = [
+      {
+        name: 'Unresponsive nodes',
+        type: 'danger',
+        query: '#node.report_timestamp < @"now - 2 hours"'
+      },
+      {
+        name: 'Nodes that failed recently',
+        type: 'warning',
+        query: '#node.latest_report_status = "failed"'
+      },
+      {
+        name: 'Nodes that changed recently',
+        type: 'success',
+        query: '#node.latest_report_status = "changed"'
+      },
+      {
+        name: 'Nodes pending changes',
+        type: 'info',
+        query: '#node.latest_report_status = "pending"'
+      }
+    ];
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: puppetexplorer
+  namespace: puppet
+spec:
+  selector:
+    app.kubernetes.io/name: puppetexplorer
+  ports:
+    - name: http
+      port: 80
+      targetPort: http

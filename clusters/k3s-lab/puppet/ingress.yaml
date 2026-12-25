@@ -1,9 +1,13 @@
-# Puppetboard behind Authentik forward-auth: unauthenticated visitors are
-# redirected to Authentik, only labops-sso-admins get in (same as Headlamp).
+# Puppet Explorer behind Authentik forward-auth (same pattern as Headlamp):
+# unauthenticated visitors are redirected to Authentik, only labops-sso-admins
+# get in. The /puppet/api path is stripped and routed to PuppetDB so the
+# browser talks to a single origin (Puppet Explorer expects /api on its own
+# origin, which stays true because the app is served under /puppet and the
+# config points at /puppet/api).
 apiVersion: traefik.io/v1alpha1
 kind: Middleware
 metadata:
-  name: puppetboard-https-redirect
+  name: puppet-https-redirect
   namespace: puppet
 spec:
   redirectScheme:
@@ -13,7 +17,7 @@ spec:
 apiVersion: traefik.io/v1alpha1
 kind: Middleware
 metadata:
-  name: puppetboard-authentik
+  name: puppet-authentik
   namespace: puppet
 spec:
   forwardAuth:
@@ -21,14 +25,24 @@ spec:
     trustForwardHeader: true
     maxResponseBodySize: 4194304
 ---
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: puppet-api-stripprefix
+  namespace: puppet
+spec:
+  stripPrefix:
+    prefixes:
+      - /puppet/api
+---
 apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:
-  name: puppetboard
+  name: puppetexplorer
   namespace: puppet
   annotations:
     traefik.ingress.kubernetes.io/router.entrypoints: web,websecure
-    traefik.ingress.kubernetes.io/router.middlewares: puppet-puppetboard-https-redirect@kubernetescrd,puppet-puppetboard-authentik@kubernetescrd
+    traefik.ingress.kubernetes.io/router.middlewares: puppet-puppet-https-redirect@kubernetescrd,puppet-puppet-authentik@kubernetescrd
 spec:
   ingressClassName: traefik
   tls:
@@ -36,10 +50,36 @@ spec:
   rules:
     - http:
         paths:
-          - path: /puppetboard
+          - path: /puppet
             pathType: Prefix
             backend:
               service:
-                name: puppetboard
+                name: puppetexplorer
                 port:
                   number: 80
+---
+# Separate router for the PuppetDB API path: same auth, but strip the
+# /puppet/api prefix and send the request to PuppetDB.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: puppetdb-api
+  namespace: puppet
+  annotations:
+    traefik.ingress.kubernetes.io/router.entrypoints: web,websecure
+    traefik.ingress.kubernetes.io/router.middlewares: puppet-puppet-https-redirect@kubernetescrd,puppet-puppet-authentik@kubernetescrd,puppet-puppet-api-stripprefix@kubernetescrd
+    traefik.ingress.kubernetes.io/router.priority: "100"
+spec:
+  ingressClassName: traefik
+  tls:
+    - secretName: lab-tls
+  rules:
+    - http:
+        paths:
+          - path: /puppet/api
+            pathType: Prefix
+            backend:
+              service:
+                name: puppetdb
+                port:
+                  number: 8080
