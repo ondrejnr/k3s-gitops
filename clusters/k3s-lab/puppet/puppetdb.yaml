@@ -97,18 +97,18 @@ spec:
             httpGet:
               path: /status/v1/simple
               port: http
-            initialDelaySeconds: 60
+            initialDelaySeconds: 180
             periodSeconds: 10
             timeoutSeconds: 5
-            failureThreshold: 12
+            failureThreshold: 30
           livenessProbe:
             httpGet:
               path: /status/v1/simple
               port: http
-            initialDelaySeconds: 120
-            periodSeconds: 20
+            initialDelaySeconds: 420
+            periodSeconds: 30
             timeoutSeconds: 5
-            failureThreshold: 6
+            failureThreshold: 10
           volumeMounts:
             - name: data
               mountPath: /opt/puppetlabs/server/data/puppetdb
