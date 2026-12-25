@@ -15,7 +15,7 @@ metadata:
 spec:
   secretName: pe-console-tls
   dnsNames:
-    - pe.192.168.93.10.nip.io
+    - longhorn.k3s-lab.local
   issuerRef:
     name: pe-console-web-ca
     kind: Issuer

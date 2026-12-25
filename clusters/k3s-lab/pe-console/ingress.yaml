@@ -41,10 +41,10 @@ spec:
   ingressClassName: traefik
   tls:
     - hosts:
-        - pe.192.168.93.10.nip.io
+        - longhorn.k3s-lab.local
       secretName: pe-console-tls
   rules:
-    - host: pe.192.168.93.10.nip.io
+    - host: longhorn.k3s-lab.local
       http:
         paths:
           - path: /
