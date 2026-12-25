@@ -6,6 +6,11 @@ metadata:
 spec:
   interval: 10m
   timeout: 10m
+  upgrade:
+    remediation:
+      # A failed upgrade (e.g. the immutable volumeClaimTemplates error when
+      # enabling persistence) must not stall the release forever.
+      retries: 3
   chart:
     spec:
       chart: redis

@@ -139,14 +139,19 @@ def _wait_for_redis(client):
             time.sleep(5)
 
 
-def main():
-    client = _redis_client()
-    _wait_for_redis(client)
+def _ensure_group(client):
+    """Create the consumer group; a recreated redis pod drops it (NOGROUP)."""
     try:
         client.xgroup_create(config.STREAM, config.GROUP, id="0", mkstream=True)
     except redis.exceptions.ResponseError as exc:
         if "BUSYGROUP" not in str(exc):
             raise
+
+
+def main():
+    client = _redis_client()
+    _wait_for_redis(client)
+    _ensure_group(client)
 
     conn = db.connect()
     db.init_schema(conn)
@@ -177,11 +182,13 @@ def main():
                 config.GROUP, CONSUMER, {config.STREAM: ">"}, count=BATCH, block=5000
             )
         except redis.exceptions.RedisError as exc:
-            # Redis restarted or is briefly unreachable: reconnect instead of dying.
+            # Redis restarted or is briefly unreachable: reconnect, recreate the
+            # consumer group (dropped when the pod was recreated) and keep going.
             print(f"redis error, reconnecting: {exc!r}", flush=True)
             time.sleep(5)
             client = _redis_client()
             _wait_for_redis(client)
+            _ensure_group(client)
             continue
         for _stream, entries in response:
             if entries:
