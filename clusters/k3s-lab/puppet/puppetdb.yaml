@@ -58,7 +58,7 @@ spec:
                 report-ttl: ${PUPPETDB_REPORT_TTL}
               }
               EOF
-              exec /docker-entrypoint.sh start
+              exec /docker-entrypoint.sh foreground
           ports:
             - name: http
               containerPort: 8080
