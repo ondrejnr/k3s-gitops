@@ -1,0 +1,29 @@
+# The Puppet Enterprise primary server is installed natively on cloud-worker
+# (like the aiot-platform PE master on the k3d host). This Service/Endpoints
+# pair gives Traefik an in-cluster backend to its Console on port 4431.
+apiVersion: v1
+kind: Service
+metadata:
+  name: pe-console
+  namespace: pe-console
+  annotations:
+    traefik.io/service.serversscheme: https
+spec:
+  ports:
+    - name: https
+      port: 4431
+      targetPort: 4431
+      protocol: TCP
+---
+apiVersion: v1
+kind: Endpoints
+metadata:
+  name: pe-console
+  namespace: pe-console
+subsets:
+  - addresses:
+      - ip: 10.88.0.2
+    ports:
+      - name: https
+        port: 4431
+        protocol: TCP

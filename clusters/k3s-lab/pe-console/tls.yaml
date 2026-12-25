@@ -1,0 +1,21 @@
+apiVersion: cert-manager.io/v1
+kind: Issuer
+metadata:
+  name: pe-console-web-ca
+  namespace: pe-console
+spec:
+  ca:
+    secretName: pe-console-web-ca
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: pe-console-web
+  namespace: pe-console
+spec:
+  secretName: pe-console-tls
+  dnsNames:
+    - pe.192.168.93.10.nip.io
+  issuerRef:
+    name: pe-console-web-ca
+    kind: Issuer

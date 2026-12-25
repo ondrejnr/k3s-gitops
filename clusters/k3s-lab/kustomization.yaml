@@ -65,7 +65,8 @@ resources:
   - stategraph.yaml
   - terraviz-namespace.yaml
   - terraviz.yaml
+  - pe-console-namespace.yaml
+  - pe-console.yaml
   - cafe-lab.yaml
   - gitops-portal.yaml
-  - puppet.yaml
   - n8n.yaml

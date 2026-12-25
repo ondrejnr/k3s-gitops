@@ -9,6 +9,5 @@ resources:
   - telemetry-db.yaml
   - stategraph-db.yaml
   - oxid-db.yaml
-  - puppet-db.yaml
   - netdata-role.yaml
   - switchback.yaml
