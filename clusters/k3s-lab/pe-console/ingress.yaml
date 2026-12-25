@@ -39,10 +39,10 @@ spec:
   ingressClassName: traefik
   tls:
     - hosts:
-        - longhorn.k3s-lab.local
+        - puppet.k3s-lab.local
       secretName: pe-console-tls
   rules:
-    - host: longhorn.k3s-lab.local
+    - host: puppet.k3s-lab.local
       http:
         paths:
           - path: /

@@ -15,7 +15,7 @@ metadata:
 spec:
   secretName: pe-console-tls
   dnsNames:
-    - longhorn.k3s-lab.local
+    - puppet.k3s-lab.local
   issuerRef:
     name: pe-console-web-ca
     kind: Issuer
