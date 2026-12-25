@@ -44,6 +44,10 @@ spec:
               # 20-configure-ssl.sh chowns $SSLDIR even when USE_PUPPETSERVER
               # is false; create it first.
               mkdir -p /opt/puppetlabs/server/data/puppetdb/certs
+              # CNPG enforces ssl=on; the old pgjdbc bundled with PuppetDB 7
+              # needs an explicit sslmode and a non-validating factory for the
+              # lab CA. The subname is a JDBC URL prefix, so append params.
+              sed -i 's#"/"${PUPPETDB_POSTGRES_HOSTNAME}":"${PUPPETDB_POSTGRES_PORT}"/"${PUPPETDB_POSTGRES_DATABASE}#"/"${PUPPETDB_POSTGRES_HOSTNAME}":"${PUPPETDB_POSTGRES_PORT}"/"${PUPPETDB_POSTGRES_DATABASE}?ssl=true\&sslfactory=org.postgresql.ssl.NonValidatingFactory#' /etc/puppetlabs/puppetdb/conf.d/database.conf
               exec /docker-entrypoint.sh start
           ports:
             - name: http
