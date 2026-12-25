@@ -329,17 +329,16 @@ Large Helm history also slows every Secret list, because a release secret holds 
 
 ## Puppet
 
-- Components: `puppetserver` 7.9.2 (Puppet CA + master, port 8140), `puppetdb` 7.10.0 (facts/catalogs/reports in CNPG `pg-ha-lab`, database `puppetdb`), `puppetexplorer` 2.0.0 (classic Puppet dashboard at `https://192.168.93.10/puppet` behind Authentik forward-auth, group `labops-sso-admins`). All in namespace `puppet`, scheduled on `cloud-worker`.
+- Components: `puppetserver` 7.9.2 (Puppet CA + master, port 8140) and `puppetdb` 7.10.0 (facts/catalogs/reports in CNPG `pg-ha-lab`, database `puppetdb`). Both are in namespace `puppet` on `cloud-worker`. No web UI is deployed: Puppetboard and Puppet Explorer were removed because they were not the requested classic Puppet Enterprise Console, which is a commercial closed-source component of Puppet Enterprise and cannot be deployed without a licensed PE installation.
 - Check: `kubectl -n puppet get pods` (all 1/1) and `kubectl -n flux-system get kustomization puppet` (True).
 - Pupperware entrypoints assume a root container: both `puppetserver` and `puppetdb` run as root with dropped capabilities plus `CHOWN, DAC_OVERRIDE, FOWNER, SETUID, SETGID, AUDIT_WRITE, SYS_RESOURCE` (the `runuser` call in the `foreground` launcher needs them). Do not switch them to non-root without replacing the entrypoint.
-- `enableServiceLinks: false` on all pods: a Service named like an env-var prefix (e.g. `puppetexplorer`) would inject `PUPPETEXPLORER_PORT=tcp://...` and break the container command.
+- `enableServiceLinks: false` on all Puppet pods: a Service name matching an env-var prefix injects `<SERVICE>_PORT=tcp://...` variables that can break container entrypoints.
 - PuppetDB JDBC needs TLS against CNPG (`ssl=on`): `database.conf` is rewritten at container start with concrete values and `?ssl=true&sslfactory=org.postgresql.ssl.NonValidatingFactory`. CNPG `ssl_min_protocol_version` was lowered to `TLSv1.2` because PuppetDB 7.10 runs on Java 8 (TLS 1.2 max).
 - PuppetDB runs via `/docker-entrypoint.sh foreground`; `start` is a daemon wrapper that exits 0 and crash-loops the pod.
 - The `pg_trgm` extension was created manually in the `puppetdb` database (`CREATE EXTENSION pg_trgm;` as postgres superuser); PuppetDB only warns without it, but the recommended indexes are missing.
 - Puppet agents on the lab hosts reach the master at `puppet.puppet.svc.cluster.local:8140` (short Service `puppet`); the CA cert is generated on first start with `DNS_ALT_NAMES` covering both service names.
-- Puppet Explorer is a static Angular app (Caddy); its `config.js` (ConfigMap `puppetexplorer-config`) points at `/puppet/api`, which Traefik strips and routes to PuppetDB. Both `/puppet` and `/puppet/api` sit behind the Authentik forward-auth middleware, so the dashboard and its API calls share the SSO session cookie.
-- Images are mirrored into the lab registry: `192.168.93.10:30500/ondrej-group/k3s-gitops/puppetserver:7.9.2`, `.../puppetdb:latest` (7.10.0), `.../puppetexplorer:latest` (2.0.0).
-- History: Puppetboard was deployed first and removed again — the user found its UI unacceptable; Puppet Explorer is the classic Puppet-look dashboard (originally by Spotify, shipped by Puppet as `puppet/puppetexplorer`).
+- Images are mirrored into the lab registry: `192.168.93.10:30500/ondrej-group/k3s-gitops/puppetserver:7.9.2` and `.../puppetdb:latest` (7.10.0).
+- History: Puppetboard and Puppet Explorer were tried as open-source dashboards and removed; the classic Puppet Enterprise Console is commercial and is not deployed. PuppetDB stays reachable only inside the cluster via `puppetdb.puppet.svc.cluster.local:8080`.
 
 ## PostgreSQL HA
 
