@@ -82,6 +82,8 @@ spec:
               value: "60"
             - name: PUPPETDB_WAITFORPOSTGRES_SECONDS
               value: "120"
+            - name: PUPPETDB_JAVA_ARGS
+              value: -Xms256m -Xmx512m -Dorg.slf4j.simpleLogger.log.com.zaxxer.hikari=DEBUG -Dorg.slf4j.simpleLogger.log.org.postgresql=DEBUG
             - name: PUPPETDB_NODE_TTL
               value: 14d
             - name: PUPPETDB_NODE_PURGE_TTL
