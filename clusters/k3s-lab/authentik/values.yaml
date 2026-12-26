@@ -11,7 +11,6 @@ blueprints:
     - authentik-blueprints
     - authentik-flux-web-blueprint
     - authentik-portal-blueprint
-    - authentik-pe-console-blueprint
 global:
   env:
     - name: AUTHENTIK_WEB__PATH
@@ -79,9 +78,6 @@ server:
     - name: blueprints-authentik-portal-blueprint
       secret:
         secretName: authentik-portal-blueprint
-    - name: blueprints-authentik-pe-console-blueprint
-      secret:
-        secretName: authentik-pe-console-blueprint
     - name: blueprints-authentik-terrakube-blueprint
       configMap:
         name: authentik-terrakube-blueprint
@@ -94,9 +90,6 @@ server:
       readOnly: true
     - name: blueprints-authentik-portal-blueprint
       mountPath: /blueprints/mounted/secret-authentik-portal-blueprint
-      readOnly: true
-    - name: blueprints-authentik-pe-console-blueprint
-      mountPath: /blueprints/mounted/secret-authentik-pe-console-blueprint
       readOnly: true
     - name: blueprints-authentik-terrakube-blueprint
       mountPath: /blueprints/mounted/configmap-authentik-terrakube-blueprint
@@ -136,9 +129,6 @@ worker:
     - name: blueprints-authentik-portal-blueprint
       secret:
         secretName: authentik-portal-blueprint
-    - name: blueprints-authentik-pe-console-blueprint
-      secret:
-        secretName: authentik-pe-console-blueprint
     - name: blueprints-authentik-terrakube-blueprint
       configMap:
         name: authentik-terrakube-blueprint
@@ -151,9 +141,6 @@ worker:
       readOnly: true
     - name: blueprints-authentik-portal-blueprint
       mountPath: /blueprints/mounted/secret-authentik-portal-blueprint
-      readOnly: true
-    - name: blueprints-authentik-pe-console-blueprint
-      mountPath: /blueprints/mounted/secret-authentik-pe-console-blueprint
       readOnly: true
     - name: blueprints-authentik-terrakube-blueprint
       mountPath: /blueprints/mounted/configmap-authentik-terrakube-blueprint
