@@ -90,7 +90,8 @@ spec:
 
     vmsingle:
       spec:
-        retentionPeriod: 3d
+        # 7 days of metrics is enough for the lab; keeps the 5Gi volume and RAM bounded.
+        retentionPeriod: 7d
         # The database volume moved to cloud-worker together with the Grafana UI.
         nodeSelector:
           kubernetes.io/hostname: cloud-worker

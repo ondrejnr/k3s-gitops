@@ -86,7 +86,7 @@ spec:
       resources:
         requests:
           cpu: 50m
-          memory: 512Mi
+          memory: 256Mi
         limits:
           cpu: "1"
           memory: 1536Mi
@@ -185,8 +185,8 @@ spec:
         size: 5Gi
       resources:
         requests:
-          cpu: 50m
-          memory: 256Mi
+          cpu: 20m
+          memory: 128Mi
         limits:
           cpu: 500m
           memory: 768Mi

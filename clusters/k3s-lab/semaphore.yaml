@@ -132,8 +132,8 @@ spec:
                   key: cookie-encryption
           resources:
             requests:
-              cpu: 100m
-              memory: 256Mi
+              cpu: 50m
+              memory: 96Mi
             limits:
               cpu: 500m
               memory: 512Mi

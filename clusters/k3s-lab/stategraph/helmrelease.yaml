@@ -58,6 +58,14 @@ spec:
   values:
     stategraph:
       edition: oss
+      # Actual usage is ~110Mi; the chart default requests 256Mi.
+      resources:
+        requests:
+          cpu: 50m
+          memory: 128Mi
+        limits:
+          cpu: "2"
+          memory: 1Gi
       ui:
         base: https://164.5.250.37
       oauth:
