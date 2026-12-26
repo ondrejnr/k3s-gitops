@@ -1,5 +1,8 @@
-# Nightly base backups into the lab MinIO (s3://pg-ha-lab/); retention is enforced
-# by the Cluster's spec.backup.retentionPolicy. See docs/runbooks.md, PostgreSQL HA.
+# Nightly base backups into the lab MinIO (s3://pg-ha-lab/). CNPG 1.31 parses the
+# schedule with a leading seconds field, so "0 3 * * *" fired hourly at :03 and
+# 111 unpruned backups filled 81 GB of the terrakube-minio volume. Use the
+# 6-field form (sec min hour dom mon dow) and prune via retentionPolicy here -
+# the Cluster's spec.backup.retentionPolicy only governs WAL, not base backups.
 apiVersion: postgresql.cnpg.io/v1
 kind: ScheduledBackup
 metadata:
@@ -8,9 +11,11 @@ metadata:
   annotations:
     kustomize.toolkit.fluxcd.io/prune: disabled
 spec:
-  schedule: "0 3 * * *"
+  schedule: "0 0 3 * * *"
   # Run one backup right after creation so the whole pipeline is verified the same day.
   immediate: true
   backupOwnerReference: self
   cluster:
     name: pg-ha-lab
+  # Keep 7 days of nightly base backups; CNPG prunes expired ones on each run.
+  retentionPolicy: "7d"
