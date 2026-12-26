@@ -33,8 +33,11 @@ spec:
   instances: 2
   postgresql:
     parameters:
-      wal_sender_timeout: "15s"
-      wal_receiver_timeout: "15s"
+      # Cross-node replication goes over the WireGuard tunnel (27-50ms RTT with
+      # occasional hiccups); 15s killed the walreceiver on every blip and it did
+      # not always reconnect. 60s rides out transient tunnel stalls.
+      wal_sender_timeout: "60s"
+      wal_receiver_timeout: "60s"
       # PuppetDB 7.10 runs on Java 8 (TLS 1.2 max); allow 1.2 so its JDBC
       # client can connect. Keep 1.3 as the maximum.
       ssl_min_protocol_version: TLSv1.2
