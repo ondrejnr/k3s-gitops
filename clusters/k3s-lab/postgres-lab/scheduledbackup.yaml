@@ -1,8 +1,8 @@
 # Nightly base backups into the lab MinIO (s3://pg-ha-lab/). CNPG 1.31 parses the
 # schedule with a leading seconds field, so "0 3 * * *" fired hourly at :03 and
 # 111 unpruned backups filled 81 GB of the terrakube-minio volume. Use the
-# 6-field form (sec min hour dom mon dow) and prune via retentionPolicy here -
-# the Cluster's spec.backup.retentionPolicy only governs WAL, not base backups.
+# 6-field form (sec min hour dom mon dow). Retention stays on the Cluster
+# (spec.backup.retentionPolicy: 7d), which prunes barman backups and WAL.
 apiVersion: postgresql.cnpg.io/v1
 kind: ScheduledBackup
 metadata:
@@ -17,5 +17,3 @@ spec:
   backupOwnerReference: self
   cluster:
     name: pg-ha-lab
-  # Keep 7 days of nightly base backups; CNPG prunes expired ones on each run.
-  retentionPolicy: "7d"
