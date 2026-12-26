@@ -42,7 +42,7 @@
         $(/usr/local/bin/kubectl -n postgres-lab get cluster pg-ha-lab
         -o jsonpath={.status.currentPrimary}) -c postgres --
         psql -U postgres -d postgres -t -A -c
-        "SELECT to_char(max(archived_at), 'YYYY-MM-DD HH24:MI:SS') FROM pg_stat_archiver;"
+        "SELECT to_char(max(last_archived_time), 'YYYY-MM-DD HH24:MI:SS') FROM pg_stat_archiver;"
       register: last_wal
       changed_when: false
       failed_when: false

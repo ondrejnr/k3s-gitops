@@ -6,7 +6,7 @@
     max_mem_pct: 90
   tasks:
     - name: Read the root filesystem usage
-      ansible.builtin.command: df -P / --output=pcent
+      ansible.builtin.command: df -P /
       register: disk_pct
       changed_when: false
 
@@ -17,12 +17,12 @@
 
     - name: Report disk usage
       ansible.builtin.debug:
-        msg: "Root filesystem is {{ disk_pct.stdout_lines[1] | trim }} full."
+        msg: "Root filesystem is {{ disk_pct.stdout_lines[1].split()[4] }} full."
 
     - name: Fail if the disk is nearly full
       ansible.builtin.assert:
-        that: (disk_pct.stdout_lines[1] | regex_replace('[^0-9]', '') | int) < max_disk_pct
-        fail_msg: GitLab VM disk is {{ disk_pct.stdout_lines[1] | trim }} full (limit {{ max_disk_pct }}%).
+        that: (disk_pct.stdout_lines[1].split()[4] | regex_replace('[^0-9]', '') | int) < max_disk_pct
+        fail_msg: GitLab VM disk is {{ disk_pct.stdout_lines[1].split()[4] }} full (limit {{ max_disk_pct }}%).
 
     - name: Fail if memory is nearly exhausted
       ansible.builtin.assert:
