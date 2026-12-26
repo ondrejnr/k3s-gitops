@@ -7,6 +7,9 @@
     gitlab_min_free_gb: 10
   tasks:
     # ---------- detection ----------
+    - name: Gather systemd services
+      ansible.builtin.service_facts:
+
     - name: Check for available OS updates (RHEL family)
       ansible.builtin.command: dnf check-update --quiet
       register: dnf_updates

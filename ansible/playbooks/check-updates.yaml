@@ -3,6 +3,9 @@
   become: true
   gather_facts: true
   tasks:
+    - name: Gather systemd services
+      ansible.builtin.service_facts:
+
     - name: Check for available OS updates (RHEL family)
       ansible.builtin.command: dnf check-update --quiet
       register: dnf_updates
