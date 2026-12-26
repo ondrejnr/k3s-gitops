@@ -160,7 +160,8 @@ Removed from the repository and the cluster:
   and the old `Backup` resources, which only pointed to deleted objects;
 - the Barman Cloud Plugin `v0.16.0` (Deployment, Service, RBAC, certificates and the
   `objectstores.barmancloud.cnpg.io` CRD) and its Flux health check; cert-manager stays
-    because the Authentik and Gatus web certificates use it (and the Longhorn one did until 2026-12-15);
+    because the Authentik web certificate uses it (the Longhorn and Gatus ones did
+    until 2026-12-15 / 2026-12-26);
 - the SOPS Secret `gcs-backup-credentials`;
 - the alerts `CNPGBackupTooOld` and `CNPGWALArchivingFailing`;
 - the GCS upload in `scripts\Backup-Gitea.ps1` and `scripts/Upload-Gcs.py`;

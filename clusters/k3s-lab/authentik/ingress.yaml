@@ -40,31 +40,6 @@ spec:
 apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:
-  name: gatus-outpost
-  namespace: authentik
-  annotations:
-    traefik.ingress.kubernetes.io/router.entrypoints: web,websecure
-    traefik.ingress.kubernetes.io/router.middlewares: authentik-authentik-https-redirect@kubernetescrd
-spec:
-  ingressClassName: traefik
-  tls:
-    - hosts:
-        - status.k3s-lab.local
-  rules:
-    - host: status.k3s-lab.local
-      http:
-        paths:
-          - path: /outpost.goauthentik.io/
-            pathType: Prefix
-            backend:
-              service:
-                name: authentik-server
-                port:
-                  number: 80
----
-apiVersion: networking.k8s.io/v1
-kind: Ingress
-metadata:
   name: terraviz-outpost
   namespace: authentik
   annotations:

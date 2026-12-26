@@ -6,4 +6,3 @@ resources:
   - helmrepository.yaml
   - helmrelease.yaml
   - ingress.yaml
-  - gatus
