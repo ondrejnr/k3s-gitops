@@ -24,7 +24,10 @@ spec:
         secretAccessKey:
           name: pg-ha-lab-backup-s3
           key: AWS_SECRET_ACCESS_KEY
-    retentionPolicy: "7d"
+    # Lab retention: keep 2 days of barman backups and WAL. With nightly base
+    # backups this bounds the MinIO volume to ~2 base backups + 2 days of WAL
+    # instead of the 81 GB that 7 days of the hourly-backup bug accumulated.
+    retentionPolicy: "2d"
   bootstrap:
     initdb:
       database: app
