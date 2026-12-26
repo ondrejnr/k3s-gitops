@@ -68,7 +68,7 @@
       when: k3s_version is not skipped
 
     - name: Read the running GitLab CE image tag
-      ansible.builtin.command: sudo -n docker inspect gitlab --format '{{ index .Config.Image }}'
+      ansible.builtin.command: sudo -n docker inspect gitlab --format '{{.Config.Image}}'
       register: gitlab_image
       changed_when: false
       failed_when: false
