@@ -1,0 +1,136 @@
+- name: Detect and apply all available updates on lab hosts
+  hosts: all
+  become: true
+  serial: 1
+  gather_facts: true
+  vars:
+    gitlab_min_free_gb: 10
+  tasks:
+    # ---------- detection ----------
+    - name: Check for available OS updates (RHEL family)
+      ansible.builtin.command: dnf check-update --quiet
+      register: dnf_updates
+      changed_when: false
+      failed_when: dnf_updates.rc not in [0, 100]
+      when: ansible_facts['os_family'] == 'RedHat'
+
+    - name: Simulate OS upgrade (Debian family)
+      ansible.builtin.command: apt-get -s dist-upgrade
+      register: apt_updates
+      changed_when: false
+      when: ansible_facts['os_family'] == 'Debian'
+
+    - name: Read the installed k3s version
+      ansible.builtin.command: /usr/local/bin/k3s --version
+      register: k3s_version
+      changed_when: false
+      failed_when: false
+      when: "'k3s.service' in ansible_facts.services or 'k3s-agent.service' in ansible_facts.services"
+
+    - name: Read the latest stable k3s version
+      ansible.builtin.uri:
+        url: https://update.k3s.io/v1-release/channels
+        return_content: true
+      register: k3s_channels
+      delegate_to: k3s-cp
+      run_once: true
+      when: k3s_version is not skipped
+
+    - name: Set the target k3s version
+      ansible.builtin.set_fact:
+        k3s_latest: "{{ k3s_channels.json.data | selectattr('name', 'eq', 'stable') | map(attribute='latest') | first }}"
+      when: k3s_version is not skipped
+
+    - name: Read the running GitLab CE image tag
+      ansible.builtin.command: sudo -n docker inspect gitlab --format '{{ index .Config.Image }}'
+      register: gitlab_image
+      changed_when: false
+      failed_when: false
+      when: ansible_facts['os_family'] == 'Debian'
+
+    # ---------- OS updates ----------
+    - name: Apply OS updates (RHEL family)
+      ansible.builtin.dnf:
+        name: "*"
+        state: latest
+      when: ansible_facts['os_family'] == 'RedHat' and dnf_updates.rc == 100
+
+    - name: Apply OS updates (Debian family)
+      ansible.builtin.apt:
+        upgrade: dist
+        update_cache: true
+      when: ansible_facts['os_family'] == 'Debian' and (apt_updates.stdout | regex_findall('\nInst ([^\s]+)') | length) > 0
+
+    # ---------- k3s update ----------
+    - name: Update k3s to the latest stable version
+      ansible.builtin.shell: >
+        curl -sfL https://get.k3s.io | INSTALL_K3S_VERSION="{{ k3s_latest }}" sh -
+      when: >
+        k3s_version is not skipped and
+        k3s_version.stdout.split()[2] != k3s_latest
+      notify: Restart k3s
+
+    # ---------- GitLab CE update ----------
+    - name: Check free disk space on the GitLab VM
+      ansible.builtin.command: df -BG --output=avail /
+      register: gitlab_free
+      changed_when: false
+      when: ansible_facts['os_family'] == 'Debian'
+
+    - name: Refuse the GitLab update without enough free space
+      ansible.builtin.assert:
+        that: (gitlab_free.stdout_lines[1] | regex_replace('[^0-9]', '') | int) >= gitlab_min_free_gb
+        fail_msg: >-
+          GitLab VM has only {{ gitlab_free.stdout_lines[1] | trim }} free;
+          need at least {{ gitlab_min_free_gb }} GB for a new image.
+      when: ansible_facts['os_family'] == 'Debian'
+
+    - name: Pull the latest GitLab CE image
+      ansible.builtin.command: sudo -n docker pull gitlab/gitlab-ce:latest
+      register: gitlab_pull
+      changed_when: "'Downloaded' in gitlab_pull.stdout or 'Pull complete' in gitlab_pull.stdout"
+      when: ansible_facts['os_family'] == 'Debian'
+
+    - name: Recreate the GitLab container on the new image
+      ansible.builtin.shell: |
+        sudo -n docker stop gitlab
+        sudo -n docker rm gitlab
+        sudo -n docker run -d --name gitlab \
+          --restart unless-stopped \
+          --shm-size 256m \
+          -p 8080:8080 \
+          -v /srv/gitlab/config:/etc/gitlab \
+          -v /srv/gitlab/logs:/var/log/gitlab \
+          -v /srv/gitlab/data:/var/opt/gitlab \
+          gitlab/gitlab-ce:latest
+      when: ansible_facts['os_family'] == 'Debian' and gitlab_pull is changed
+
+    - name: Wait for GitLab to come up healthy
+      ansible.builtin.command: sudo -n docker exec gitlab gitlab-ctl status
+      register: gitlab_status
+      until: gitlab_status.rc == 0
+      retries: 30
+      delay: 20
+      changed_when: false
+      when: ansible_facts['os_family'] == 'Debian' and gitlab_pull is changed
+
+    # ---------- verification ----------
+    - name: Check whether a reboot is required (RHEL family)
+      ansible.builtin.command: dnf needs-restarting -r
+      register: needs_restart
+      changed_when: false
+      failed_when: needs_restart.rc not in [0, 1]
+      when: ansible_facts['os_family'] == 'RedHat'
+
+    - name: Report reboot requirement
+      ansible.builtin.debug:
+        msg: >-
+          {{ inventory_hostname }}: reboot required - run the "Update nodes" template to reboot safely.
+          {{ '' if needs_restart.rc == 1 else inventory_hostname ~ ': no reboot needed.' }}
+      when: ansible_facts['os_family'] == 'RedHat'
+
+  handlers:
+    - name: Restart k3s
+      ansible.builtin.systemd:
+        name: "{{ 'k3s' if 'k3s.service' in ansible_facts.services else 'k3s-agent' }}"
+        state: restarted

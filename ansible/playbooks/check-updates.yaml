@@ -1,0 +1,77 @@
+- name: Check available updates on all lab hosts
+  hosts: all
+  become: true
+  gather_facts: true
+  tasks:
+    - name: Check for available OS updates (RHEL family)
+      ansible.builtin.command: dnf check-update --quiet
+      register: dnf_updates
+      changed_when: false
+      failed_when: dnf_updates.rc not in [0, 100]
+      when: ansible_facts['os_family'] == 'RedHat'
+
+    - name: Report available OS updates (RHEL family)
+      ansible.builtin.debug:
+        msg: >-
+          {{ (dnf_updates.stdout_lines | length) }} packages have updates available
+          {{ dnf_updates.stdout_lines if dnf_updates.rc == 100 else '' }}
+      when: ansible_facts['os_family'] == 'RedHat'
+
+    - name: Simulate OS upgrade (Debian family)
+      ansible.builtin.command: apt-get -s dist-upgrade
+      register: apt_updates
+      changed_when: false
+      when: ansible_facts['os_family'] == 'Debian'
+
+    - name: Report upgradable packages (Debian family)
+      ansible.builtin.debug:
+        msg: >-
+          {{ (apt_updates.stdout | regex_findall('\nInst ([^\s]+)') | length) }} packages can be upgraded
+      when: ansible_facts['os_family'] == 'Debian'
+
+    - name: List upgradable packages (Debian family)
+      ansible.builtin.command: apt list --upgradable
+      register: apt_list
+      changed_when: false
+      when: ansible_facts['os_family'] == 'Debian'
+
+    - name: Show upgradable packages (Debian family)
+      ansible.builtin.debug:
+        msg: "{{ apt_list.stdout_lines[1:] }}"
+      when: ansible_facts['os_family'] == 'Debian' and apt_list.stdout_lines | length > 1
+
+    - name: Read the installed k3s version
+      ansible.builtin.command: /usr/local/bin/k3s --version
+      register: k3s_version
+      changed_when: false
+      failed_when: false
+      when: "'k3s.service' in ansible_facts.services or 'k3s-agent.service' in ansible_facts.services"
+
+    - name: Read the latest stable k3s version
+      ansible.builtin.uri:
+        url: https://update.k3s.io/v1-release/channels
+        return_content: true
+      register: k3s_channels
+      delegate_to: k3s-cp
+      run_once: true
+      when: k3s_version is not skipped
+
+    - name: Report k3s version status
+      ansible.builtin.debug:
+        msg: >-
+          k3s {{ k3s_version.stdout.split()[2] }} installed,
+          latest stable is {{ (k3s_channels.json.data | selectattr('name', 'eq', 'stable') | map(attribute='latest') | first) }}
+          {{ ' - UPDATE AVAILABLE' if k3s_version.stdout.split()[2] != (k3s_channels.json.data | selectattr('name', 'eq', 'stable') | map(attribute='latest') | first) else ' - up to date' }}
+      when: k3s_version is not skipped
+
+    - name: Read the running GitLab CE image tag
+      ansible.builtin.command: sudo -n docker inspect gitlab --format '{{ index .Config.Image }}'
+      register: gitlab_image
+      changed_when: false
+      failed_when: false
+      when: ansible_facts['os_family'] == 'Debian'
+
+    - name: Report GitLab CE version
+      ansible.builtin.debug:
+        msg: "GitLab CE running {{ gitlab_image.stdout }}"
+      when: gitlab_image is not skipped
