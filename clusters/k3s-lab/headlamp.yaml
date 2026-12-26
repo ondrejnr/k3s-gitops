@@ -119,6 +119,16 @@ rules:
       - get
       - list
       - watch
+  # DRA device classes (Headlamp's Device Classes page); the built-in view
+  # role covers only resourceclaims/resourceclaimtemplates.
+  - apiGroups:
+      - resource.k8s.io
+    resources:
+      - deviceclasses
+    verbs:
+      - get
+      - list
+      - watch
   - apiGroups:
       - apiextensions.k8s.io
     resources:
