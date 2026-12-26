@@ -1,0 +1,16 @@
+# TerraViz UI overlay: serves the redesigned static frontend and proxies
+# everything else (API, icons, snapshots) to the original terraviz binary.
+:8080 {
+	root * /srv
+	file_server
+
+	# The redesigned UI files take precedence…
+	@ui path / /index.html /style.css /app.js /icon.svg
+	handle @ui {
+		root * /srv
+		file_server
+	}
+
+	# …everything else goes to the embedded server in the terraviz container.
+	reverse_proxy 127.0.0.1:8081
+}

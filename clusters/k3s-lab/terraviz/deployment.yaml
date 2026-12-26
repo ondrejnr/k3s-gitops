@@ -28,9 +28,10 @@ spec:
         - name: terraviz
           image: 192.168.93.10:30500/ondrej-group/k3s-gitops/terraviz:main-32efcaa
           imagePullPolicy: IfNotPresent
+          args: ["-serve", "-addr", ":8081", "-db", "/data/terraviz.db"]
           ports:
-            - name: http
-              containerPort: 8080
+            - name: api
+              containerPort: 8081
           volumeMounts:
             - name: data
               mountPath: /data
@@ -50,14 +51,53 @@ spec:
           livenessProbe:
             httpGet:
               path: /api/health
-              port: http
+              port: api
             periodSeconds: 30
           readinessProbe:
             httpGet:
               path: /api/health
+              port: api
+            periodSeconds: 10
+        # UI overlay: serves the redesigned static frontend and proxies /api,
+        # /icons and snapshots to the terraviz container on localhost:8081.
+        - name: ui
+          image: 192.168.93.10:30500/ondrej-group/k3s-gitops/terraviz-ui:main-v2
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 8080
+          volumeMounts:
+            - name: caddy-tmp
+              mountPath: /config
+            - name: caddy-tmp
+              mountPath: /data
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+          resources:
+            requests:
+              cpu: 10m
+              memory: 24Mi
+            limits:
+              cpu: 200m
+              memory: 64Mi
+          livenessProbe:
+            httpGet:
+              path: /api/health
+              port: http
+            periodSeconds: 30
+          readinessProbe:
+            httpGet:
+              path: /
               port: http
             periodSeconds: 10
       volumes:
         - name: data
           persistentVolumeClaim:
             claimName: terraviz-data
+        # Caddy needs writable config/cert dirs even with a static Caddyfile.
+        - name: caddy-tmp
+          emptyDir: {}
