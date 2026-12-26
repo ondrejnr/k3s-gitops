@@ -1,0 +1,56 @@
+- name: Reconcile Flux kustomizations
+  hosts: k3s-cp
+  gather_facts: false
+  become: true
+  tasks:
+    - name: List Flux kustomizations with their namespaces
+      ansible.builtin.command:
+        argv:
+          - /usr/local/bin/kubectl
+          - get
+          - kustomizations.kustomize.toolkit.fluxcd.io
+          - -A
+          - -o
+          - jsonpath={range .items[*]}{.metadata.namespace}{" "}{.metadata.name}{"\n"}{end}
+      register: kustomizations
+      changed_when: false
+
+    - name: Trigger reconciliation of each kustomization
+      ansible.builtin.command:
+        argv:
+          - /usr/local/bin/kubectl
+          - annotate
+          - kustomizations.kustomize.toolkit.fluxcd.io
+          - "{{ item.split(' ')[1] }}"
+          - -n
+          - "{{ item.split(' ')[0] }}"
+          - kustomize.toolkit.fluxcd.io/reconcile=now
+          - --overwrite
+      loop: "{{ kustomizations.stdout_lines }}"
+      loop_control:
+        label: "{{ item }}"
+      changed_when: false
+      failed_when: false
+
+    - name: Wait for reconciliation to settle
+      ansible.builtin.pause:
+        seconds: 30
+
+    - name: Report kustomization readiness
+      ansible.builtin.command:
+        argv:
+          - /usr/local/bin/kubectl
+          - get
+          - kustomizations.kustomize.toolkit.fluxcd.io
+          - -A
+      register: ks_status
+      changed_when: false
+
+    - name: Show kustomization status
+      ansible.builtin.debug:
+        msg: "{{ ks_status.stdout_lines }}"
+
+    - name: Fail if any kustomization is not ready
+      ansible.builtin.assert:
+        that: ks_status.stdout is not search('False')
+        fail_msg: At least one kustomization is not ready; check Flux status above.

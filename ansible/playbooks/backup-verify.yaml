@@ -1,0 +1,67 @@
+- name: Verify CNPG backups and WAL archiving
+  hosts: k3s-cp
+  gather_facts: false
+  become: true
+  vars:
+    max_backup_age_hours: 48
+    max_wal_age_minutes: 30
+  tasks:
+    - name: Read the most recent base backup
+      ansible.builtin.command:
+        argv:
+          - /usr/local/bin/kubectl
+          - -n
+          - postgres-lab
+          - get
+          - cluster
+          - pg-ha-lab
+          - -o
+          - jsonpath={.status.lastSuccessfulBackup}
+      register: last_backup
+      changed_when: false
+      failed_when: false
+
+    - name: Read the first recoverability point
+      ansible.builtin.command:
+        argv:
+          - /usr/local/bin/kubectl
+          - -n
+          - postgres-lab
+          - get
+          - cluster
+          - pg-ha-lab
+          - -o
+          - jsonpath={.status.firstRecoverabilityPoint}
+      register: first_recoverability
+      changed_when: false
+      failed_when: false
+
+    - name: Read the last archived WAL time from the primary
+      ansible.builtin.shell: >
+        /usr/local/bin/kubectl -n postgres-lab exec -i
+        $(/usr/local/bin/kubectl -n postgres-lab get cluster pg-ha-lab
+        -o jsonpath={.status.currentPrimary}) -c postgres --
+        psql -U postgres -d postgres -t -A -c
+        "SELECT to_char(max(archived_at), 'YYYY-MM-DD HH24:MI:SS') FROM pg_stat_archiver;"
+      register: last_wal
+      changed_when: false
+      failed_when: false
+
+    - name: Fail if there is no base backup
+      ansible.builtin.assert:
+        that: last_backup.stdout | length > 0
+        fail_msg: No successful base backup recorded in pg-ha-lab status.
+
+    - name: Fail if the base backup is too old
+      ansible.builtin.assert:
+        that: (now(utc=true) - (last_backup.stdout | to_datetime('%Y-%m-%dT%H:%M:%SZ'))).total_seconds() / 3600 < max_backup_age_hours
+        fail_msg: >-
+          Last base backup {{ last_backup.stdout }} is older than
+          {{ max_backup_age_hours }} hours.
+
+    - name: Fail if WAL archiving stalled
+      ansible.builtin.assert:
+        that: (now(utc=true) - (last_wal.stdout | to_datetime('%Y-%m-%d %H:%M:%S'))).total_seconds() / 60 < max_wal_age_minutes
+        fail_msg: >-
+          Last archived WAL at {{ last_wal.stdout }} (UTC) is older than
+          {{ max_wal_age_minutes }} minutes; archiving may be stalled.

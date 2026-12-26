@@ -1,0 +1,44 @@
+- name: Reclaim disk space on lab nodes
+  hosts: all
+  become: true
+  serial: 1
+  tasks:
+    - name: Vacuum the system journal
+      ansible.builtin.command: journalctl --vacuum-time=7d --vacuum-size=200M
+      changed_when: false
+
+    - name: Remove unused k3s container images (K3s nodes only)
+      ansible.builtin.command:
+        argv:
+          - /usr/local/bin/k3s
+          - crictl
+          - rmi
+          - --prune
+      changed_when: false
+      failed_when: false
+      when: ansible_facts.services['k3s.service'] is defined or ansible_facts.services['k3s-agent.service'] is defined
+
+    - name: Clean the dnf cache (RHEL family)
+      ansible.builtin.command: dnf clean all
+      changed_when: false
+      when: ansible_facts['os_family'] == 'RedHat'
+
+    - name: Clean the apt cache (Debian family)
+      ansible.builtin.apt:
+        autoclean: true
+      when: ansible_facts['os_family'] == 'Debian'
+
+    - name: Prune unused Docker data (GitLab VM only)
+      ansible.builtin.command: docker system prune -af --volumes
+      changed_when: false
+      failed_when: false
+      when: ansible_facts['os_family'] == 'Debian'
+
+    - name: Report filesystem usage
+      ansible.builtin.command: df -h /
+      changed_when: false
+      register: df_root
+
+    - name: Show filesystem usage
+      ansible.builtin.debug:
+        msg: "{{ df_root.stdout_lines }}"

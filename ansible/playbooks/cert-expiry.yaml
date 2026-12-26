@@ -1,0 +1,49 @@
+- name: Check certificate expiry on lab nodes
+  hosts: all
+  become: true
+  gather_facts: false
+  vars:
+    min_days_left: 30
+    cert_paths:
+      - /var/lib/rancher/k3s/server/tls/serving-kube-apiserver.crt
+      - /var/lib/rancher/k3s/server/tls/client-ca.crt
+  tasks:
+    - name: Collect existing certificates
+      ansible.builtin.stat:
+        path: "{{ item }}"
+      loop: "{{ cert_paths }}"
+      register: cert_stats
+
+    - name: Read expiry dates
+      ansible.builtin.command: openssl x509 -in {{ item.item }} -noout -enddate
+      loop: "{{ cert_stats.results }}"
+      when: item.stat.exists
+      register: cert_expiry
+      changed_when: false
+      loop_control:
+        label: "{{ item.item }}"
+
+    - name: Report certificate expiry
+      ansible.builtin.debug:
+        msg: "{{ item.item }} expires {{ item.stdout }}"
+      loop: "{{ cert_expiry.results }}"
+      when: item is not skipped
+      loop_control:
+        label: "{{ item.item }}"
+
+    - name: Fail if any certificate expires soon
+      ansible.builtin.command: openssl x509 -in {{ item.item.item }} -checkend {{ min_days_left * 86400 }}
+      loop: "{{ cert_expiry.results }}"
+      when: item is not skipped
+      register: cert_check
+      changed_when: false
+      loop_control:
+        label: "{{ item.item.item }}"
+
+    - name: Summarise expiring certificates
+      ansible.builtin.assert:
+        that: cert_check.results | selectattr('rc', 'defined') | selectattr('rc', 'ne', 0) | list | length == 0
+        fail_msg: >-
+          {{ cert_check.results | selectattr('rc', 'defined') | selectattr('rc', 'ne', 0)
+             | map(attribute='item.item.item') | list }}
+          expire within {{ min_days_left }} days.

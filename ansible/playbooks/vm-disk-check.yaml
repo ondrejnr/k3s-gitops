@@ -1,0 +1,32 @@
+- name: Check GitLab VM disk and memory headroom
+  hosts: lab-gitlab
+  become: true
+  vars:
+    max_disk_pct: 85
+    max_mem_pct: 90
+  tasks:
+    - name: Read the root filesystem usage
+      ansible.builtin.command: df -P / --output=pcent
+      register: disk_pct
+      changed_when: false
+
+    - name: Read memory usage
+      ansible.builtin.command: free -b
+      register: mem
+      changed_when: false
+
+    - name: Report disk usage
+      ansible.builtin.debug:
+        msg: "Root filesystem is {{ disk_pct.stdout_lines[1] | trim }} full."
+
+    - name: Fail if the disk is nearly full
+      ansible.builtin.assert:
+        that: (disk_pct.stdout_lines[1] | regex_replace('[^0-9]', '') | int) < max_disk_pct
+        fail_msg: GitLab VM disk is {{ disk_pct.stdout_lines[1] | trim }} full (limit {{ max_disk_pct }}%).
+
+    - name: Fail if memory is nearly exhausted
+      ansible.builtin.assert:
+        that: >
+          (mem.stdout_lines[1].split()[2] | int) * 100
+          / (mem.stdout_lines[1].split()[1] | int) < max_mem_pct
+        fail_msg: GitLab VM is using more than {{ max_mem_pct }}% of its memory.
