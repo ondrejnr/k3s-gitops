@@ -41,6 +41,8 @@ resources:
   - traefik.yaml
   # ingress-nginx replaces the built-in Traefik as the lab ingress.
   - ingress-nginx.yaml
+  # oauth2-proxy is the forward-auth SSO gate for the migrated ingresses.
+  - oauth2-proxy.yaml
   - lab-registry
   - headlamp.yaml
   - demo.yaml

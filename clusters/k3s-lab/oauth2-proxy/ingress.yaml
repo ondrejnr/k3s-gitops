@@ -1,0 +1,22 @@
+# Browser-facing entry point of the oauth2-proxy flow. The path is open on
+# purpose: protecting it would recurse. TLS uses the lab certificate so the
+# IP origin validates during the migration and after the cutover.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: oauth2-proxy
+  namespace: oauth2-proxy
+spec:
+  ingressClassName: nginx
+  tls:
+    - secretName: lab-tls
+  rules:
+    - http:
+        paths:
+          - path: /oauth2
+            pathType: Prefix
+            backend:
+              service:
+                name: oauth2-proxy
+                port:
+                  number: 4180

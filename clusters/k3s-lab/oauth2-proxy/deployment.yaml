@@ -1,0 +1,94 @@
+# Forward-auth gate for the lab ingress (pattern from the aiot-platform
+# repo): protected ingresses point auth-url/auth-signin at this service.
+# Pinned to the control-plane node so the OIDC issuer URL
+# (https://192.168.93.10/auth/...) is reachable from the pod.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: oauth2-proxy
+  namespace: oauth2-proxy
+  labels:
+    app: oauth2-proxy
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: oauth2-proxy
+  template:
+    metadata:
+      labels:
+        app: oauth2-proxy
+    spec:
+      nodeSelector:
+        kubernetes.io/hostname: k3s-cp
+      containers:
+        - name: oauth2-proxy
+          image: quay.io/oauth2-proxy/oauth2-proxy:v7.7.0
+          args:
+            - --http-address=0.0.0.0:4180
+            - --provider=oidc
+            - --oidc-issuer-url=https://192.168.93.10/auth/application/o/oauth2-proxy/
+            - --client-id=oauth2-proxy
+            # Migration NodePort until the nginx cutover moves the edge to
+            # 443; both callback URIs are registered in Authentik.
+            - --redirect-url=https://192.168.93.10:30445/oauth2/callback
+            - --email-domain=*
+            - --cookie-name=_oauth2_proxy
+            # nginx terminates TLS and forwards plain HTTP, so a Secure
+            # cookie set by oauth2-proxy would be dropped by browsers.
+            - --cookie-secure=false
+            - --cookie-expire=168h
+            - --whitelist-domain=192.168.93.10
+            - --whitelist-domain=k3s-lab.local
+            - --set-xauthrequest=true
+            - --pass-user-headers=true
+            - --pass-access-token=true
+            - --insecure-oidc-allow-unverified-email=true
+            - --insecure-oidc-skip-issuer-verification=true
+            - --reverse-proxy=true
+            - --upstream=file:///dev/null
+            - --scope=openid profile email groups
+          env:
+            - name: OAUTH2_PROXY_CLIENT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: oauth2-proxy-secrets
+                  key: client-secret
+            - name: OAUTH2_PROXY_COOKIE_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: oauth2-proxy-secrets
+                  key: cookie-secret
+            - name: SSL_CERT_FILE
+              value: /etc/ssl/certs/lab-ca.pem
+          ports:
+            - name: http
+              containerPort: 4180
+          readinessProbe:
+            httpGet:
+              path: /ping
+              port: http
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /ping
+              port: http
+            initialDelaySeconds: 10
+            periodSeconds: 20
+          resources:
+            requests:
+              cpu: 10m
+              memory: 32Mi
+            limits:
+              cpu: 200m
+              memory: 128Mi
+          volumeMounts:
+            - name: lab-ca
+              mountPath: /etc/ssl/certs/lab-ca.pem
+              subPath: ca.crt
+              readOnly: true
+      volumes:
+        - name: lab-ca
+          configMap:
+            name: lab-ca
