@@ -52,7 +52,10 @@ spec:
         app.kubernetes.io/name: beyla
     spec:
       serviceAccountName: beyla
+      # Network flow capture requires listening on the host network stack.
+      hostNetwork: true
       hostPID: true
+      dnsPolicy: ClusterFirstWithHostNet
       tolerations:
         - operator: Exists
       containers:
@@ -63,8 +66,10 @@ spec:
           env:
             - name: BEYLA_CONFIG_PATH
               value: /etc/beyla/config.yml
-            - name: BEYLA_KUBE_METADATA
-              value: "1"
+            - name: BEYLA_KUBE_METADATA_ENABLE
+              value: "true"
+            - name: BEYLA_KUBE_CLUSTER_NAME
+              value: k3s-lab
             - name: OTEL_EBPF_METRICS_FEATURES
               value: "network,application"
             - name: BEYLA_PROMETHEUS_PORT
@@ -104,6 +109,14 @@ data:
     discovery:
       instrument:
         - k8s_namespace: "*"
+    # Network flow metrics (beyla_network_flow_bytes_total) feed Radar's
+    # Live Traffic view. Without network.enable only Beyla's own
+    # connections are reported.
+    network:
+      enable: true
+    attributes:
+      kubernetes:
+        enable: true
     prometheus:
       port: 9090
       metrics:
