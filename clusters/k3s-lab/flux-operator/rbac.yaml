@@ -52,6 +52,15 @@ rules:
       - get
       - list
       - watch
+  # Radar's Capacity page needs cluster-level node visibility.
+  - apiGroups:
+      - ""
+    resources:
+      - nodes
+    verbs:
+      - get
+      - list
+      - watch
   - apiGroups:
       - ""
     resources:
