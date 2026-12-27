@@ -10,6 +10,12 @@ subjects:
   - kind: Group
     name: labops-sso-admins
     apiGroup: rbac.authorization.k8s.io
+  # The Authentik outpost joins groups with "|" in X-Authentik-Groups and
+  # Radar passes the string through unsplit when it contains no comma, so
+  # the whole pipe-joined name can arrive as one group.
+  - kind: Group
+    name: "labops-sso-admins|labops-authentik-admins"
+    apiGroup: rbac.authorization.k8s.io
 roleRef:
   kind: ClusterRole
   name: flux-web-sso-admin
