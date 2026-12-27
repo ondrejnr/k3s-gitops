@@ -1,0 +1,48 @@
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: radar
+  namespace: radar
+spec:
+  interval: 30m
+  chart:
+    spec:
+      chart: radar
+      version: "1.25.0"
+      sourceRef:
+        kind: HelmRepository
+        name: skyhook
+        namespace: radar
+  # Authentik forwardAuth (Traefik middleware) authenticates the browser and
+  # injects X-Forwarded-User / X-Forwarded-Groups; Radar's proxy auth mode
+  # turns those into per-user Kubernetes impersonation, so K8s RBAC decides
+  # what each signed-in person can do.
+  values:
+    replicaCount: 1
+    auth:
+      mode: proxy
+      proxy:
+        userHeader: "X-Forwarded-User"
+        groupsHeader: "X-Forwarded-Groups"
+    rbac:
+      create: true
+      # Read-only lab: no Helm writes, no exec, no port-forward, no secrets
+      # in the shared cache. Flux CRDs are on by default (rbac.crdGroups.flux).
+      helm: false
+      secrets: false
+      podExec: false
+      podLogs: true
+      portForward: false
+      metrics: true
+    timeline:
+      storage: memory
+      historyLimit: 5000
+    resources:
+      requests:
+        cpu: 100m
+        memory: 256Mi
+      limits:
+        cpu: "1"
+        memory: 768Mi
+    nodeSelector:
+      kubernetes.io/hostname: cloud-worker

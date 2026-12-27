@@ -68,4 +68,5 @@ resources:
   - terraviz.yaml
   - cafe-lab.yaml
   - gitops-portal.yaml
+  - radar.yaml
   - n8n.yaml
