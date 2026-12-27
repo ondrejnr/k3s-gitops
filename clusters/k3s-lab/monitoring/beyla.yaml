@@ -99,14 +99,11 @@ metadata:
   namespace: monitoring
 data:
   config.yml: |
-    # Watch every service in the cluster; internal flows only.
+    # Instrument every application in the cluster (Beyla skips system
+    # namespaces and observability tooling by default).
     discovery:
-      services:
-        k8s:
-          include_namespaces: [".*"]
-    filter:
-      network:
-        k8s_dst_owner_kind: [Pod, ReplicaSet, Deployment, DaemonSet, StatefulSet, Service]
+      instrument:
+        - k8s_namespace: "*"
     prometheus:
       port: 9090
       metrics:
