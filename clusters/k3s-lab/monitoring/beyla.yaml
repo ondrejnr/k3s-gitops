@@ -125,10 +125,12 @@ data:
             - k8s.dst.owner.name
             - k8s.dst.namespace
             - k8s.cluster.name
-            # Ports and transport protocol so Radar's Live Traffic map can
-            # show real ports instead of "from Service" guesses and TCP for
-            # UDP flows.
-            - src.port
+            # Destination port and transport protocol so Radar's Live
+            # Traffic map shows real service ports and UDP/TCP. src.port
+            # must NOT be included: it is ephemeral (every client
+            # connection gets a new source port) and explodes the metric
+            # cardinality past vmagent's 16MB maxScrapeSize, which makes
+            # scrapes fail and Radar show no traffic at all.
             - dst.port
             - transport
     prometheus:
