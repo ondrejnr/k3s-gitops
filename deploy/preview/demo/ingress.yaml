@@ -6,14 +6,15 @@ metadata:
     app.kubernetes.io/name: demo-preview
     app.kubernetes.io/instance: mr-${MR_ID}
   annotations:
-    traefik.ingress.kubernetes.io/router.middlewares: preview-strip-prefix@kubernetescrd
+    nginx.ingress.kubernetes.io/rewrite-target: /$2
+    nginx.ingress.kubernetes.io/use-regex: "true"
 spec:
-  ingressClassName: traefik
+  ingressClassName: nginx
   rules:
     - http:
         paths:
-          - path: /preview/mr-${MR_ID}
-            pathType: Prefix
+          - path: /preview/mr-${MR_ID}(/|$)(.*)
+            pathType: ImplementationSpecific
             backend:
               service:
                 name: demo-mr-${MR_ID}

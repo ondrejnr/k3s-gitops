@@ -3,6 +3,5 @@ kind: Kustomization
 resources:
   - rbac.yaml
   - quota.yaml
-  - middleware.yaml
   - merge-requests.yaml
   - notifications.yaml
