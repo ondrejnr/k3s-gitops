@@ -1,0 +1,26 @@
+# Shared entry point for all lab services during the Traefik -> Envoy
+# migration. HTTP listener 8080 is redirected to HTTPS 8443 per-route; the
+# lab certificate (lab-tls, self-signed for 192.168.93.10) terminates TLS.
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata:
+  name: lab
+  namespace: lab-gateway
+spec:
+  gatewayClassName: lab
+  allowedRoutes:
+    namespaces:
+      from: All
+  listeners:
+    - name: web
+      protocol: HTTP
+      port: 8080
+    - name: websecure
+      protocol: HTTPS
+      port: 8443
+      tls:
+        mode: Terminate
+        certificateRefs:
+          - name: lab-tls
+            group: ""
+            kind: Secret

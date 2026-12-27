@@ -1,0 +1,14 @@
+# Production GatewayClass for the Traefik replacement. NodePort keeps the
+# Envoy data plane off the node's 80/443 while the built-in Traefik still
+# owns them; after the cutover the ports are swapped here.
+apiVersion: gateway.networking.k8s.io/v1
+kind: GatewayClass
+metadata:
+  name: lab
+spec:
+  controllerName: gateway.envoyproxy.io/gatewayclass-controller
+  parametersRef:
+    group: gateway.envoyproxy.io
+    kind: EnvoyProxy
+    name: lab-nodeport
+    namespace: lab-gateway

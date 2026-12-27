@@ -1,0 +1,214 @@
+# Wave 1: Traefik Ingress replacement on the shared lab Gateway. Paths and
+# backends mirror the Ingresses they replace; the Traefik copies stay in
+# place until the cutover commit removes them.
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: https-redirect
+  namespace: lab-gateway
+spec:
+  parentRefs:
+    - name: lab
+      namespace: lab-gateway
+      sectionName: web
+  rules:
+    # Replaces the traefik redirectScheme middlewares: everything on the
+    # plain-HTTP listener moves to HTTPS. More specific routes below win
+    # over this catch-all on the same listener.
+    - matches:
+        - path:
+            type: PathPrefix
+            value: /
+      filters:
+        - type: RequestRedirect
+          requestRedirect:
+            scheme: https
+            statusCode: 301
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: whoami
+  namespace: demo
+spec:
+  parentRefs:
+    - name: lab
+      namespace: lab-gateway
+  rules:
+    - matches:
+        - path:
+            type: PathPrefix
+            value: /demo
+      backendRefs:
+        - name: whoami
+          port: 80
+    - matches:
+        - path:
+            type: Exact
+            value: /healthz
+      backendRefs:
+        - name: whoami
+          port: 80
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: grafana
+  namespace: monitoring
+spec:
+  parentRefs:
+    - name: lab
+      namespace: lab-gateway
+  rules:
+    # Grafana serves /grafana itself (serve_from_sub_path); do not strip.
+    - matches:
+        - path:
+            type: PathPrefix
+            value: /grafana
+      backendRefs:
+        - name: vmks-grafana
+          port: 80
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: gitops-portal
+  namespace: gitops-portal
+spec:
+  parentRefs:
+    - name: lab
+      namespace: lab-gateway
+  rules:
+    # Replaces the traefik stripPrefix middleware: /portal/... -> /...
+    - matches:
+        - path:
+            type: PathPrefix
+            value: /portal
+      filters:
+        - type: URLRewrite
+          urlRewrite:
+            path:
+              type: ReplacePrefixMatch
+              replacePrefixMatch: /
+      backendRefs:
+        - name: gitops-portal
+          port: 80
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: terraform-web
+  namespace: terrakube
+spec:
+  parentRefs:
+    - name: lab
+      namespace: lab-gateway
+  rules:
+    # Replaces the traefik redirectRegex middleware: /terraform... -> the
+    # NodePort UI root (the original regex dropped the path).
+    - matches:
+        - path:
+            type: PathPrefix
+            value: /terraform
+      filters:
+        - type: URLRewrite
+          urlRewrite:
+            path:
+              type: ReplaceFullPath
+              replaceFullPath: /
+        - type: RequestRedirect
+          requestRedirect:
+            scheme: https
+            hostname: 192.168.93.10
+            port: 30443
+            statusCode: 302
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: stategraph-gitlab
+  namespace: stategraph
+spec:
+  parentRefs:
+    - name: lab
+      namespace: lab-gateway
+  rules:
+    - matches:
+        - path:
+            type: Exact
+            value: /api/v1/gitlab/events
+      backendRefs:
+        - name: stategraph
+          port: 80
+    - matches:
+        - path:
+            type: PathPrefix
+            value: /api/v1/work-manifests
+      backendRefs:
+        - name: stategraph
+          port: 80
+    - matches:
+        - path:
+            type: PathPrefix
+            value: /api/v1/compute-node
+      backendRefs:
+        - name: stategraph
+          port: 80
+    - matches:
+        - path:
+            type: PathPrefix
+            value: /api/gitlab/v1/compute-node
+      backendRefs:
+        - name: stategraph
+          port: 80
+    - matches:
+        - path:
+            type: PathPrefix
+            value: /api/gitlab/v1/work-manifests
+      backendRefs:
+        - name: stategraph
+          port: 80
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: gitlab
+  namespace: lab-gitlab
+spec:
+  parentRefs:
+    - name: lab
+      namespace: lab-gateway
+  rules:
+    - matches:
+        - path:
+            type: PathPrefix
+            value: /gitlab
+      backendRefs:
+        - name: gitlab
+          port: 8080
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: gitlab-api-root
+  namespace: lab-gitlab
+spec:
+  parentRefs:
+    - name: lab
+      namespace: lab-gateway
+  rules:
+    # Replaces the traefik replacePathRegex middleware:
+    # ^/api/(.*) -> /gitlab/api/$1.
+    - matches:
+        - path:
+            type: PathPrefix
+            value: /api/v4
+      filters:
+        - type: URLRewrite
+          urlRewrite:
+            path:
+              type: ReplacePrefixMatch
+              replacePrefixMatch: /gitlab/api/v4
+      backendRefs:
+        - name: gitlab
+          port: 8080

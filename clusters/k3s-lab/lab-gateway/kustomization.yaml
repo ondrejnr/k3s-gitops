@@ -1,0 +1,5 @@
+resources:
+  - namespace.yaml
+  - gatewayclass.yaml
+  - envoyproxy.yaml
+  - gateway.yaml
