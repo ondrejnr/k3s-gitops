@@ -74,6 +74,11 @@ spec:
               value: "network,application"
             - name: BEYLA_PROMETHEUS_PORT
               value: "9095"
+            # Radar counts idle reply counters as unmeasurable and warns above
+            # 10%. The default 5m TTL keeps exporting finished flows that long.
+            # Must stay above the 60s scrape interval or short flows are missed.
+            - name: BEYLA_PROMETHEUS_TTL
+              value: "90s"
             - name: BEYLA_METRICS_REPORT_TARGET
               value: "true"
             - name: BEYLA_METRICS_REPORT_PEER
