@@ -139,6 +139,11 @@ spec:
               # group resuming after a pause does not recount an existing
               # long-lived connection's absolute counter as new bytes.
               staleness_interval: 15m
+              # total ignores each new series' first sample for one
+              # staleness_interval after vmagent starts; that would zero out
+              # every short-lived reply (the ones this rule exists to count)
+              # for 15m after each restart. Opt out explicitly.
+              ignoreFirstSampleInterval: 0s
               without:
                 - dst_port
               outputs:
