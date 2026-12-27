@@ -28,6 +28,10 @@ spec:
       retries: 3
   values:
     controller:
+      # auth-snippet lets the SSO ingresses inject the forwarded headers the
+      # Authentik outpost needs; the allow-list blocks the dangerous directives.
+      allowSnippetAnnotations: true
+      annotationValueWordBlocklist: "package. ,lua_package_cpath,lua_package_path,lua_socketpath,image_filter_lua,load_extension,proxy_background_fetch_background_on"
       ingressClassResource:
         name: nginx
         default: false

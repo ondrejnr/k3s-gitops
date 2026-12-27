@@ -78,10 +78,13 @@ metadata:
     # The outpost matches the app and builds the login redirect from the
     # forwarded headers; the auth subrequest otherwise carries the service
     # Host and no original URI (authentik answers 404/configuration error).
+    # The port the browser typed stays out of X-Forwarded-Host so the login
+    # redirect goes back to the canonical https origin (443), not the
+    # migration NodePort.
     nginx.ingress.kubernetes.io/auth-snippet: |
-      proxy_set_header Host $host;
-      proxy_set_header X-Forwarded-Host $host;
-      proxy_set_header X-Forwarded-Proto $scheme;
+      proxy_set_header Host 192.168.93.10;
+      proxy_set_header X-Forwarded-Host 192.168.93.10;
+      proxy_set_header X-Forwarded-Proto https;
       proxy_set_header X-Forwarded-Uri $request_uri;
       proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
 spec:
