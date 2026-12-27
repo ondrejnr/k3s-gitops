@@ -1,0 +1,45 @@
+# Copies of the n8n and Terraviz web CAs so cert-manager can issue the
+# host certificates the local /oauth2 ingress needs inside this namespace.
+apiVersion: cert-manager.io/v1
+kind: Issuer
+metadata:
+  name: n8n-web-ca
+  namespace: oauth2-proxy
+spec:
+  ca:
+    secretName: n8n-web-ca
+---
+apiVersion: cert-manager.io/v1
+kind: Issuer
+metadata:
+  name: terraviz-web-ca
+  namespace: oauth2-proxy
+spec:
+  ca:
+    secretName: terraviz-web-ca
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: n8n-web
+  namespace: oauth2-proxy
+spec:
+  secretName: n8n-tls
+  dnsNames:
+    - n8n.k3s-lab.local
+  issuerRef:
+    name: n8n-web-ca
+    kind: Issuer
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: terraviz-web
+  namespace: oauth2-proxy
+spec:
+  secretName: terraviz-tls
+  dnsNames:
+    - terraviz.k3s-lab.local
+  issuerRef:
+    name: terraviz-web-ca
+    kind: Issuer

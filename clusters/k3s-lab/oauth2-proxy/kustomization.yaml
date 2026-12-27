@@ -3,6 +3,10 @@ resources:
   - deployment.yaml
   - service.yaml
   - ingress.yaml
+  - local-deployment.yaml
+  - local-service.yaml
+  - ingress-local.yaml
+  - certs.yaml
 configMapGenerator:
   # The lab root CA signs the 192.168.93.10 certificate guarding the
   # Authentik OIDC endpoints; SSL_CERT_FILE points oauth2-proxy at it.
