@@ -1,16 +1,15 @@
 # Radar impersonates the Authentik-authenticated user, so Kubernetes RBAC
-# decides what each signed-in person can do. Grant the lab SSO admins group
-# (sent by the Authentik outpost as X-Authentik-Groups) read-only access
-# to the whole cluster: Radar's own views need namespace reads, and the
-# flux-web-admin role already used by the Flux Status UI covers Flux
-# resources and workloads.
+# decides what each signed-in person can do. The Authentik outpost joins
+# groups with "|" in X-Authentik-Groups and Radar splits on ",", so the
+# whole pipe-joined string arrives as one group name; bind that literal
+# name. The lab has a single SSO admin, so the string is stable.
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRoleBinding
 metadata:
   name: radar-labops-admins
 subjects:
   - kind: Group
-    name: labops-sso-admins
+    name: "labops-sso-admins|labops-authentik-admins"
     apiGroup: rbac.authorization.k8s.io
 roleRef:
   kind: ClusterRole
