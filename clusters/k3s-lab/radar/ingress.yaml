@@ -1,48 +1,16 @@
-# Same Authentik forwardAuth pattern as Headlamp: the outpost authenticates
-# /radar and injects X-Forwarded-User / X-Forwarded-Groups, which Radar's
-# proxy auth mode consumes for per-user Kubernetes impersonation.
-apiVersion: traefik.io/v1alpha1
-kind: Middleware
-metadata:
-  name: radar-https-redirect
-  namespace: radar
-spec:
-  redirectScheme:
-    scheme: https
-    permanent: true
----
-apiVersion: traefik.io/v1alpha1
-kind: Middleware
-metadata:
-  name: radar-authentik
-  namespace: radar
-spec:
-  forwardAuth:
-    address: http://authentik-server.authentik.svc.cluster.local/outpost.goauthentik.io/auth/traefik
-    trustForwardHeader: true
-    maxResponseBodySize: 4194304
-    # Copy the outpost's identity headers onto the request Radar sees.
-    authResponseHeaders:
-      - X-Authentik-Username
-      - X-Authentik-Groups
-      - X-Authentik-Email
-      - X-Authentik-Name
-      - X-Authentik-Uid
-      - X-Authentik-Jwt
-      - X-Authentik-Meta-App
-      - X-Authentik-Meta-Provider
-      - X-Authentik-Entitlements
----
+# Radar proxy auth consumes the X-Auth-Request-* headers that oauth2-proxy
+# injects (set-xauthrequest), for per-user Kubernetes impersonation.
 apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:
   name: radar
   namespace: radar
   annotations:
-    traefik.ingress.kubernetes.io/router.entrypoints: web,websecure
-    traefik.ingress.kubernetes.io/router.middlewares: radar-radar-https-redirect@kubernetescrd,radar-radar-authentik@kubernetescrd
+    nginx.ingress.kubernetes.io/auth-url: "http://oauth2-proxy.oauth2-proxy.svc.cluster.local:4180/oauth2/auth"
+    nginx.ingress.kubernetes.io/auth-signin: "https://192.168.93.10:30445/oauth2/start?rd=$scheme://$host$request_uri"
+    nginx.ingress.kubernetes.io/force-ssl-redirect: "true"
 spec:
-  ingressClassName: traefik
+  ingressClassName: nginx
   tls:
     - secretName: lab-tls
   rules:

@@ -13,8 +13,8 @@ spec:
         kind: HelmRepository
         name: skyhook
         namespace: radar
-  # Authentik forwardAuth (Traefik middleware) authenticates the browser and
-  # injects X-Forwarded-User / X-Forwarded-Groups; Radar's proxy auth mode
+  # oauth2-proxy forward-auth authenticates the browser and injects
+  # X-Auth-Request-User / X-Auth-Request-Groups; Radar's proxy auth mode
   # turns those into per-user Kubernetes impersonation, so K8s RBAC decides
   # what each signed-in person can do.
   values:
@@ -25,9 +25,9 @@ spec:
     auth:
       mode: proxy
       proxy:
-        # Authentik's forward-auth outpost injects X-Authentik-* headers.
-        userHeader: "X-Authentik-Username"
-        groupsHeader: "X-Authentik-Groups"
+        # oauth2-proxy set-xauthrequest injects these headers.
+        userHeader: "X-Auth-Request-User"
+        groupsHeader: "X-Auth-Request-Groups"
     rbac:
       create: true
       # Read-only lab: no Helm writes, no exec, no port-forward, no secrets

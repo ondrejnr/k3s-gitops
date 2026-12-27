@@ -7,15 +7,16 @@ metadata:
   name: gitops-portal
   namespace: gitops-portal
   annotations:
-    traefik.ingress.kubernetes.io/router.entrypoints: web,websecure
-    traefik.ingress.kubernetes.io/router.middlewares: gitops-portal-gitops-portal-https@kubernetescrd,gitops-portal-gitops-portal-strip@kubernetescrd
+    nginx.ingress.kubernetes.io/force-ssl-redirect: "true"
+    # Replaces the Traefik stripPrefix middleware.
+    nginx.ingress.kubernetes.io/rewrite-target: /$2
 spec:
-  ingressClassName: traefik
+  ingressClassName: nginx
   rules:
     - http:
         paths:
-          - path: /portal
-            pathType: Prefix
+          - path: /portal(/|$)(.*)
+            pathType: ImplementationSpecific
             backend:
               service:
                 name: gitops-portal

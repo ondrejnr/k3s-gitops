@@ -32,6 +32,8 @@ spec:
       # Authentik outpost needs; the default blocklist still blocks the
       # dangerous directives.
       allowSnippetAnnotations: true
+      # Ingresses without a TLS section serve this certificate on HTTPS.
+      defaultSSLCertificate: kube-system/headlamp-tls
       ingressClassResource:
         name: nginx
         default: false

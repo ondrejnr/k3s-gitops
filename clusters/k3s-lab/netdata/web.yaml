@@ -29,91 +29,60 @@ spec:
     - from:
         - namespaceSelector:
             matchLabels:
-              kubernetes.io/metadata.name: kube-system
-          podSelector:
-            matchLabels:
-              app.kubernetes.io/name: traefik
+              kubernetes.io/metadata.name: ingress-nginx
       ports:
         - protocol: TCP
           port: 19999
 ---
-apiVersion: traefik.io/v1alpha1
-kind: Middleware
+# The /netdata entry redirects onto the v3 UI, mirroring the old Traefik
+# slash + local-dashboard middlewares.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
 metadata:
-  name: netdata-https
+  name: netdata-redirect
   namespace: postgres-lab
+  annotations:
+    nginx.ingress.kubernetes.io/permanent-redirect: /netdata/v3/
+    nginx.ingress.kubernetes.io/force-ssl-redirect: "true"
 spec:
-  redirectScheme:
-    scheme: https
-    permanent: true
+  ingressClassName: nginx
+  rules:
+    - http:
+        paths:
+          - path: /netdata
+            pathType: Exact
+            backend:
+              service:
+                name: netdata
+                port:
+                  number: 19999
+          - path: /netdata/
+            pathType: Exact
+            backend:
+              service:
+                name: netdata
+                port:
+                  number: 19999
 ---
-apiVersion: traefik.io/v1alpha1
-kind: Middleware
-metadata:
-  name: netdata-authentik
-  namespace: postgres-lab
-spec:
-  forwardAuth:
-    address: http://authentik-server.authentik.svc.cluster.local/outpost.goauthentik.io/auth/traefik
-    trustForwardHeader: true
-    maxResponseBodySize: 4194304
----
-apiVersion: traefik.io/v1alpha1
-kind: Middleware
-metadata:
-  name: netdata-slash
-  namespace: postgres-lab
-spec:
-  redirectRegex:
-    regex: ^(https?://[^/]+/netdata)(\?.*)?$
-    replacement: ${1}/${2}
-    permanent: true
----
-apiVersion: traefik.io/v1alpha1
-kind: Middleware
-metadata:
-  name: netdata-local-dashboard
-  namespace: postgres-lab
-spec:
-  redirectRegex:
-    regex: ^(https?://[^/]+/netdata)/(\?.*)?$
-    replacement: ${1}/v3/${2}
----
-apiVersion: traefik.io/v1alpha1
-kind: Middleware
-metadata:
-  name: netdata-content-security
-  namespace: postgres-lab
-spec:
-  headers:
-    contentSecurityPolicy: "default-src 'self'; connect-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; frame-src 'none'; object-src 'none'; base-uri 'self'"
----
-apiVersion: traefik.io/v1alpha1
-kind: Middleware
-metadata:
-  name: netdata-strip
-  namespace: postgres-lab
-spec:
-  stripPrefix:
-    prefixes:
-      - /netdata
----
+# Netdata proxy: strips the /netdata prefix so the UI and API keep their
+# own paths (old strip middleware); SSO via oauth2-proxy.
 apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:
   name: netdata
   namespace: postgres-lab
   annotations:
-    traefik.ingress.kubernetes.io/router.entrypoints: web,websecure
-    traefik.ingress.kubernetes.io/router.middlewares: postgres-lab-netdata-https@kubernetescrd,postgres-lab-netdata-authentik@kubernetescrd,postgres-lab-netdata-slash@kubernetescrd,postgres-lab-netdata-local-dashboard@kubernetescrd,postgres-lab-netdata-content-security@kubernetescrd,postgres-lab-netdata-strip@kubernetescrd
+    nginx.ingress.kubernetes.io/auth-url: "http://oauth2-proxy.oauth2-proxy.svc.cluster.local:4180/oauth2/auth"
+    nginx.ingress.kubernetes.io/auth-signin: "https://192.168.93.10:30445/oauth2/start?rd=$scheme://$host$request_uri"
+    nginx.ingress.kubernetes.io/force-ssl-redirect: "true"
+    nginx.ingress.kubernetes.io/rewrite-target: /$2
 spec:
-  ingressClassName: traefik
-  tls: [{}]
+  ingressClassName: nginx
   rules:
     - http:
         paths:
-          - path: /netdata
-            pathType: Prefix
+          - path: /netdata(/|$)(.*)
+            pathType: ImplementationSpecific
             backend:
               service:
                 name: netdata
