@@ -19,6 +19,9 @@ spec:
   # what each signed-in person can do.
   values:
     replicaCount: 1
+    # Radar serves its SPA with absolute /assets and /api paths; basePath
+    # makes it answer under the /radar ingress prefix.
+    basePath: /radar
     auth:
       mode: proxy
       proxy:
