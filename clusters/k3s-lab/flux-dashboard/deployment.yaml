@@ -27,7 +27,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: dashboard
-          image: 192.168.93.10:30500/ondrej-group/k3s-gitops/flux-dashboard:main-20261227e
+          image: 192.168.93.10:30500/ondrej-group/k3s-gitops/flux-dashboard:main-20261227f
           imagePullPolicy: IfNotPresent
           ports:
             - name: http

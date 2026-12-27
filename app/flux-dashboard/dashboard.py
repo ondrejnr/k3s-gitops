@@ -67,11 +67,26 @@ def api_get(path: str) -> dict:
 
 
 def condition_of(obj: dict) -> tuple[str, str]:
-    """Return (status, message) of the Ready condition, or Unknown."""
+    """Return (status, message) of the Ready condition, or Unknown.
+
+    Flux sets condition status to True/False/String; map to the labels the
+    UI shows. A Ready condition with status True means Ready, False means
+    Failed, anything else (e.g. Unknown, or a missing Ready condition with
+    a Suspended condition present) falls through.
+    """
     conds = (obj.get("status") or {}).get("conditions") or []
-    for c in conds:
-        if c.get("type") == "Ready":
-            return c.get("status", "Unknown"), c.get("message", "")
+    ready = next((c for c in conds if c.get("type") == "Ready"), None)
+    if ready is not None:
+        raw = ready.get("status", "")
+        if raw == "True":
+            return "Ready", ready.get("message", "")
+        if raw == "False":
+            return "Failed", ready.get("message", "")
+        return raw or "Unknown", ready.get("message", "")
+    if any(c.get("type") == "Suspended" for c in conds):
+        suspended = next(c for c in conds if c.get("type") == "Suspended")
+        if suspended.get("status") == "True":
+            return "Suspended", suspended.get("message", "")
     return "Unknown", ""
 
 
