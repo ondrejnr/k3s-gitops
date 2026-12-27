@@ -375,6 +375,14 @@ Large Helm history also slows every Secret list, because a release secret holds 
 
   Run it with `kubectl -n postgres-lab exec <primary pod> -c postgres -- psql -d semaphore`. Reloading the failed callback page shows the same error, because the authorization code is already used; start a new sign-in.
 
+## Envoy Gateway (Gateway API experiment)
+
+- Added 2026-12-27 as an experiment next to the built-in Traefik; no real workload is routed through it.
+- Controller: `clusters/k3s-lab/envoy-gateway` (chart `gateway-helm` v1.10.1 from `oci://docker.io/envoyproxy`; Flux joins the repository URL with the chart name, so the URL stops at the namespace).
+- Test resources: `clusters/k3s-lab/envoy-gateway-lab` — `EnvoyProxy lab-nodeport` (NodePort keeps 80/443 for Traefik), `GatewayClass eg-lab` (controller name must be `gateway.envoyproxy.io/gatewayclass-controller` and is immutable — delete the class to change it), `Gateway demo/lab-test`, `HTTPRoute demo/whoami-envoy`.
+- Smoke test: `curl -H 'Host: envoy.lab.local' http://192.168.93.10:<nodePort>/`, where the nodePort is on `kubectl -n envoy-gateway-system get svc envoy-demo-lab-test-*`. Without the hostname it must answer 404.
+- Check: `kubectl -n envoy-gateway-system get pods` and `kubectl get gatewayclass eg-lab` (Accepted=True).
+
 ## Traefik
 
 - Check: `kubectl -n kube-system get pods -l app.kubernetes.io/name=traefik`
