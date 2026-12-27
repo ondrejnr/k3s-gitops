@@ -117,6 +117,20 @@ data:
     attributes:
       kubernetes:
         enable: true
+      select:
+        beyla_network_flow_bytes:
+          include:
+            - k8s.src.owner.name
+            - k8s.src.namespace
+            - k8s.dst.owner.name
+            - k8s.dst.namespace
+            - k8s.cluster.name
+            # Ports and transport protocol so Radar's Live Traffic map can
+            # show real ports instead of "from Service" guesses and TCP for
+            # UDP flows.
+            - src.port
+            - dst.port
+            - transport
     prometheus:
       port: 9095
       metrics:
