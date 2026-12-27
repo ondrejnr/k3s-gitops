@@ -10,7 +10,9 @@ spec:
   failedJobsHistoryLimit: 3
   jobTemplate:
     spec:
-      activeDeadlineSeconds: 300
+      # apk add + provider refresh can be slow on the lab network; 300s
+      # was occasionally exceeded, leaving DeadlineExceeded jobs in Radar.
+      activeDeadlineSeconds: 600
       template:
         spec:
           nodeName: cloud-worker
