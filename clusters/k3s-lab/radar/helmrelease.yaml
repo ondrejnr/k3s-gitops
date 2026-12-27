@@ -45,6 +45,13 @@ spec:
     # Prometheus-compatible backend (VictoriaMetrics single instance).
     traffic:
       prometheusUrl: http://vmsingle-vmks.monitoring.svc.cluster.local:8428
+    # OCI chart sources for the Helm catalog (HTTP repositories are not
+    # configurable on an operator-managed install; OCI prefixes are).
+    helm:
+      ociSources:
+        - oci://quay.io/jetstack/charts
+        - oci://ghcr.io/n8n-io/n8n-helm-chart
+        - oci://registry-1.docker.io/bitnamicharts
     resources:
       requests:
         cpu: 100m
