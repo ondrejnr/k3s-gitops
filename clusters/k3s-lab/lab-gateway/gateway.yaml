@@ -8,10 +8,15 @@ metadata:
   namespace: lab-gateway
 spec:
   gatewayClassName: lab
+  # Gateway API v1.7 moved allowedRoutes from the Gateway spec to each
+  # listener; routes from every namespace may attach to the lab Gateway.
   listeners:
     - name: web
       protocol: HTTP
       port: 8080
+      allowedRoutes:
+        namespaces:
+          from: All
     - name: websecure
       protocol: HTTPS
       port: 8443
@@ -21,3 +26,6 @@ spec:
           - name: lab-tls
             group: ""
             kind: Secret
+      allowedRoutes:
+        namespaces:
+          from: All

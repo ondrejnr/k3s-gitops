@@ -107,7 +107,8 @@ spec:
     # Replaces the traefik redirectRegex middleware: /terraform... -> the
     # NodePort UI root (the original regex dropped the path; the redirect
     # filter rewrites the Location path itself - requestRedirect and
-    # urlRewrite cannot be combined in one rule).
+    # urlRewrite cannot be combined in one rule). The hostname stays as the
+    # request Host because requestRedirect.hostname rejects IP addresses.
     - matches:
         - path:
             type: PathPrefix
@@ -116,7 +117,6 @@ spec:
         - type: RequestRedirect
           requestRedirect:
             scheme: https
-            hostname: 192.168.93.10
             port: 30443
             statusCode: 302
             path:
