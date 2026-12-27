@@ -67,8 +67,6 @@ spec:
               value: "1"
             - name: OTEL_EBPF_METRICS_FEATURES
               value: "network,application"
-            - name: BEYLA_OPEN_PORT
-              value: "0"
             - name: BEYLA_PROMETHEUS_PORT
               value: "9090"
             - name: BEYLA_METRICS_REPORT_TARGET
