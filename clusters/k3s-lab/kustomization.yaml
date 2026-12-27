@@ -72,3 +72,4 @@ resources:
   - n8n.yaml
   # Envoy Gateway (Gateway API) experiment next to the built-in Traefik.
   - envoy-gateway.yaml
+  - envoy-gateway-lab.yaml

@@ -1,0 +1,12 @@
+# Envoy data-plane infrastructure for the lab GatewayClass. NodePort keeps
+# Envoy off the node's 80/443, which the built-in Traefik ServiceLB owns.
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: EnvoyProxy
+metadata:
+  name: lab-nodeport
+  namespace: envoy-gateway-system
+spec:
+  provider:
+    kubernetes:
+      envoyService:
+        type: NodePort
