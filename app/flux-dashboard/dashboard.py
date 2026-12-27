@@ -153,26 +153,28 @@ footer { color: var(--muted); font-size: 12px; text-align: center; margin-top: 8
   <h1>Flux Dashboard <small>k3s-lab GitOps</small></h1>
   <div class="links">
     <span id="refresh"></span>
-    <a href="{flux_status}/resources">Flux Status</a>
+    <a href="@@FLUX_STATUS_URL@@/resources">Flux Status</a>
     <a href="https://192.168.93.10/headlamp">Headlamp</a>
   </div>
 </header>
 <div class="summary" id="summary"></div>
 <div id="sections"></div>
-<footer>Read-only view &middot; details and actions in Flux Status &middot; auto-refresh every {refresh}s</footer>
+<footer>Read-only view &middot; details and actions in Flux Status &middot; auto-refresh every @@REFRESH@@s</footer>
 <script>
-const FLUX_STATUS = {flux_status_js};
-const KINDS = {kinds_js};
-const REFRESH = {refresh};
+const FLUX_STATUS = @@FLUX_STATUS_JS@@;
+const KINDS = @@KINDS_JS@@;
+const REFRESH = @@REFRESH@@;
 let snapshot = null;
 
 function badge(status) {
   const cls = ({Ready: "ok", Failed: "fail", Progressing: "prog", Suspended: "susp"})[status] || "unk";
-  return `<span class="badge $` + `{cls}">$` + `{status}</span>`;
+  return `<span class="badge ${cls}">${status}</span>`;
 }
 
 function esc(s) {
-  return String(s).replace(/[&<>"']/g, c => ({"&":"&","<":"<",">":">",'"':""","'":"&#39;"})[c]);
+  const d = document.createElement("div");
+  d.textContent = String(s);
+  return d.innerHTML;
 }
 
 function render() {
@@ -182,7 +184,7 @@ function render() {
     ["Ready", c.Ready, "ok"], ["Failed", c.Failed, "fail"],
     ["Progressing", c.Progressing, "prog"], ["Suspended", c.Suspended, "susp"],
     ["Unknown", c.Unknown, "unk"],
-  ].map(([l, n, cls]) => `<div class="stat"><div class="num $` + `{cls}">$` + `{n}</div><div class="lbl">$` + `{l}</div></div>`).join("");
+  ].map(([l, n, cls]) => `<div class="stat"><div class="num ${cls}">${n}</div><div class="lbl">${l}</div></div>`).join("");
   let out = "";
   for (const kind of KINDS) {
     const k = snapshot.kinds[kind];
@@ -244,11 +246,12 @@ class Handler(BaseHTTPRequestHandler):
                 self._send(500, json.dumps({"error": str(e)}).encode(), "application/json")
             return
         if path == "/":
-            body = PAGE.format(
-                flux_status=html.escape(FLUX_STATUS_URL, quote=True),
-                flux_status_js=json.dumps(FLUX_STATUS_URL),
-                kinds_js=json.dumps([k[0] for k in KINDS]),
-                refresh=REFRESH_SECONDS,
+            body = (
+                PAGE
+                .replace("@@FLUX_STATUS_URL@@", html.escape(FLUX_STATUS_URL, quote=True))
+                .replace("@@FLUX_STATUS_JS@@", json.dumps(FLUX_STATUS_URL))
+                .replace("@@KINDS_JS@@", json.dumps([k[0] for k in KINDS]))
+                .replace("@@REFRESH@@", str(REFRESH_SECONDS))
             ).encode()
             self._send(200, body, "text/html; charset=utf-8")
             return
