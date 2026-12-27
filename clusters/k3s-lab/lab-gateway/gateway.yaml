@@ -8,9 +8,6 @@ metadata:
   namespace: lab-gateway
 spec:
   gatewayClassName: lab
-  allowedRoutes:
-    namespaces:
-      from: All
   listeners:
     - name: web
       protocol: HTTP
