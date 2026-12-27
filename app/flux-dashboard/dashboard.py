@@ -28,12 +28,12 @@ BASE_PATH = urllib.parse.urlparse(BASE_URL).path.rstrip("/") or ""
 REFRESH_SECONDS = int(os.environ.get("DASHBOARD_REFRESH", "15"))
 
 KINDS = [
-    ("Kustomization", "kustomizations.kustomize.toolkit.fluxcd.io", "kustomize.toolkit.fluxcd.io"),
-    ("HelmRelease", "helmreleases.helm.toolkit.fluxcd.io", "helm.toolkit.fluxcd.io"),
-    ("GitRepository", "gitrepositories.source.toolkit.fluxcd.io", "source.toolkit.fluxcd.io"),
-    ("HelmRepository", "helmrepositories.source.toolkit.fluxcd.io", "source.toolkit.fluxcd.io"),
-    ("OCIRepository", "ocirepositories.source.toolkit.fluxcd.io", "source.toolkit.fluxcd.io"),
-    ("ImageUpdateAutomation", "imageupdateautomations.image.toolkit.fluxcd.io", "image.toolkit.fluxcd.io"),
+    ("Kustomization", "kustomizations", "kustomize.toolkit.fluxcd.io"),
+    ("HelmRelease", "helmreleases", "helm.toolkit.fluxcd.io"),
+    ("GitRepository", "gitrepositories", "source.toolkit.fluxcd.io"),
+    ("HelmRepository", "helmrepositories", "source.toolkit.fluxcd.io"),
+    ("OCIRepository", "ocirepositories", "source.toolkit.fluxcd.io"),
+    ("ImageUpdateAutomation", "imageupdateautomations", "image.toolkit.fluxcd.io"),
 ]
 
 STATUS_COLORS = {
