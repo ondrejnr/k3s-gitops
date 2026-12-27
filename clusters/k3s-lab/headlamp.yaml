@@ -85,7 +85,7 @@ metadata:
     # auth subrequest path is the raw auth-url path); the canonical host
     # keeps the login redirect on the 443 origin, not the NodePort.
     nginx.ingress.kubernetes.io/auth-snippet: |
-      rewrite ^ /outpost.goauthentik.io/auth/traefik/headlamp break;
+      rewrite ^ /outpost.goauthentik.io/auth/traefik/headlamp last;
       proxy_set_header Host 192.168.93.10;
       proxy_set_header X-Forwarded-Host 192.168.93.10;
       proxy_set_header X-Forwarded-Proto https;
