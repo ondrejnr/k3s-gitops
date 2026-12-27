@@ -62,8 +62,9 @@ metadata:
   namespace: lab-gitlab
   annotations:
     # Replaces the traefik replacePathRegex middleware:
-    # ^/api/(.*) -> /gitlab/api/$1.
-    nginx.ingress.kubernetes.io/rewrite-target: /gitlab/api/$2
+    # ^/api/(.*) -> /gitlab/api/$1. The path regex keeps the /api/v4
+    # segment out of the capture so the rewrite can put it back.
+    nginx.ingress.kubernetes.io/rewrite-target: /gitlab/api/v4/$2
 spec:
   ingressClassName: nginx
   rules:
