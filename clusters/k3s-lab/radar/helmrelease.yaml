@@ -41,6 +41,10 @@ spec:
     timeline:
       storage: memory
       historyLimit: 5000
+    # Live Traffic reads Beyla network-flow metrics from the lab's
+    # Prometheus-compatible backend (VictoriaMetrics single instance).
+    traffic:
+      prometheusUrl: http://vmsingle-vmks.monitoring.svc.cluster.local:8428
     resources:
       requests:
         cpu: 100m

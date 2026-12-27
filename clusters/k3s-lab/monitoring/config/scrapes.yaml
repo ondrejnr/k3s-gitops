@@ -101,3 +101,19 @@ spec:
       app.kubernetes.io/name: authentik
   podMetricsEndpoints:
     - port: metrics
+
+---
+apiVersion: operator.victoriametrics.com/v1beta1
+kind: VMPodScrape
+metadata:
+  name: beyla
+  namespace: monitoring
+spec:
+  namespaceSelector:
+    matchNames:
+      - monitoring
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: beyla
+  podMetricsEndpoints:
+    - port: http-metrics
