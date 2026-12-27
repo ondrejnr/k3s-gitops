@@ -19,6 +19,7 @@ These files are on the lab PC only. Back them up somewhere safe outside the PC. 
 | `secrets\k3s-token` | K3s cluster join token; `scripts\New-LabNode.ps1` creates it with the first server |
 | `secrets\stategraph-api-key.txt` | Personal Stategraph API key created in the console on 2026-12-22; the same key is in `/root/.stategraph/env` on `cloud-worker` |
 | `secrets\gitlab-internal-root.txt` | Internal GitLab (`lab-gitlab` VM, `https://192.168.93.10/gitlab/`) `root` password, reset via Rails on 2026-12-23; used only to sign in for Stategraph runner administration |
+| `secrets\oauth2-proxy.txt` | oauth2-proxy SSO credentials — client_id `oauth2-proxy`, client_secret, and the raw 32-char cookie_secret for the forward-auth gate in front of ingress-nginx; the same client_secret is SOPS-encrypted in `clusters/k3s-lab/secrets/oauth2-proxy.sops.yaml` |
 | `backups\gitea\` | Final archives of the retired Gitea (database, repos, registry, keys); see [gitea.md](gitea.md#final-backups) |
 | `tools\sops.exe`, `tools\age.exe` | SOPS 3.13.3 and age 1.3.2 for Windows |
 
