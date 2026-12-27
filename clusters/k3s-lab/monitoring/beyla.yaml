@@ -65,6 +65,8 @@ spec:
               value: /etc/beyla/config.yml
             - name: BEYLA_KUBE_METADATA
               value: "1"
+            - name: OTEL_EBPF_METRICS_FEATURES
+              value: "network,application"
             - name: BEYLA_OPEN_PORT
               value: "0"
             - name: BEYLA_PROMETHEUS_PORT
