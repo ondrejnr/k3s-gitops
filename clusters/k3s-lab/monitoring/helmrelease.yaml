@@ -115,6 +115,13 @@ spec:
 
     vmagent:
       spec:
+        # Beyla's /metrics on the control-plane node can exceed the 16MB
+        # default maxScrapeSize (it instruments many processes and emits
+        # application histograms on top of network flows), which makes those
+        # scrapes fail and starves Radar's Live Traffic. Raise the ceiling so
+        # large targets still scrape.
+        extraArgs:
+          promscrape.maxScrapeSize: "33554432"
         # Stateless scraper: prefer the worker to spare k3s-cp CPU, fall back to k3s-cp if it is down.
         affinity:
           nodeAffinity:
