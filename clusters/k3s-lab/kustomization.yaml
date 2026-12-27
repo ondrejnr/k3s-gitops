@@ -68,5 +68,4 @@ resources:
   - terraviz.yaml
   - cafe-lab.yaml
   - gitops-portal.yaml
-  - flux-dashboard.yaml
   - n8n.yaml
