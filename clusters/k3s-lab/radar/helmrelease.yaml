@@ -25,8 +25,9 @@ spec:
     auth:
       mode: proxy
       proxy:
-        userHeader: "X-Forwarded-User"
-        groupsHeader: "X-Forwarded-Groups"
+        # Authentik's forward-auth outpost injects X-Authentik-* headers.
+        userHeader: "X-Authentik-Username"
+        groupsHeader: "X-Authentik-Groups"
     rbac:
       create: true
       # Read-only lab: no Helm writes, no exec, no port-forward, no secrets
