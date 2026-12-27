@@ -122,10 +122,11 @@ data:
           # Include list replaces the default attribute set, so we must
           # enumerate everything Radar needs: direction (for the request/
           # response split), k8s src/dst owner+namespace+type (for the
-          # topology map), cluster name, and the opt-in dst.port and
-          # transport (hidden by default). src.port is deliberately
-          # omitted: it is ephemeral and explodes cardinality past
-          # vmagent's 16MB maxScrapeSize.
+          # topology map), cluster name, node names (dedup of flows seen by
+          # both nodes) and transport (so UDP is not shown as TCP). This
+          # matches the recommended list in Radar's docs/traffic-beyla.md.
+          # dst.port and src.port are deliberately omitted - see the notes
+          # below each entry.
           include:
             - direction
             - k8s.src.owner.name
@@ -135,8 +136,19 @@ data:
             - k8s.dst.namespace
             - k8s.dst.owner.type
             - k8s.cluster.name
-            - dst.port
+            # Node names let Radar collapse flows that both nodes' Beyla
+            # instances observe, fixing "traffic between two nodes is counted
+            # twice". Low cardinality: one value per node.
+            - k8s.src.node.name
+            - k8s.dst.node.name
             - transport
+            # dst.port is deliberately NOT included. Per Radar's docs
+            # (traffic-beyla.md, "The cost of dst.port") exporting it makes
+            # Beyla label every reply with the client's short-lived port, so
+            # most replies can no longer be measured and the map warns
+            # "received bytes too low". Without it Radar still fills ports
+            # from cluster Services. Re-add only if per-port edges matter
+            # more than accurate received bytes.
     prometheus:
       port: 9095
       metrics:
