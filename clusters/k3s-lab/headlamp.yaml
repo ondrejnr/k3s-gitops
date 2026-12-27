@@ -88,8 +88,7 @@ metadata:
       proxy_set_header Host 192.168.93.10;
       proxy_set_header X-Forwarded-Host 192.168.93.10;
       proxy_set_header X-Forwarded-Proto https;
-      proxy_set_header X-Forwarded-Uri /headlamp;
-      proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+      proxy_set_header X-Forwarded-Uri $uri;
 spec:
   ingressClassName: nginx
   tls:
