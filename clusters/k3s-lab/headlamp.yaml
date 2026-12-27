@@ -70,10 +70,13 @@ metadata:
   name: headlamp
   namespace: kube-system
   annotations:
-    traefik.ingress.kubernetes.io/router.entrypoints: web,websecure
-    traefik.ingress.kubernetes.io/router.middlewares: kube-system-headlamp-https-redirect@kubernetescrd,kube-system-headlamp-authentik@kubernetescrd
+    # Authentik forward-auth via the embedded outpost. The providers are in
+    # traefik forward-auth mode, so the /auth/traefik endpoint is the one that
+    # resolves the provider (the /auth/nginx endpoint returns "configuration
+    # error"). nginx auth-url passes the outpost's 302 login redirect through.
+    nginx.ingress.kubernetes.io/auth-url: "http://authentik-server.authentik.svc.cluster.local/outpost.goauthentik.io/auth/traefik"
 spec:
-  ingressClassName: traefik
+  ingressClassName: nginx
   tls:
     - secretName: headlamp-tls
   rules:
