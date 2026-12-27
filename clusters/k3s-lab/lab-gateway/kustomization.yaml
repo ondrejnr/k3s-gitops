@@ -3,3 +3,4 @@ resources:
   - gatewayclass.yaml
   - envoyproxy.yaml
   - gateway.yaml
+  - httproutes.yaml
