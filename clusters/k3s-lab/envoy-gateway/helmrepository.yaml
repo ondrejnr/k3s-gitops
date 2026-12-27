@@ -6,4 +6,6 @@ metadata:
 spec:
   interval: 12h
   type: oci
-  url: oci://docker.io/envoyproxy/gateway-helm
+  # Flux joins the URL with the chart name, so the URL must stop at the
+  # Docker Hub namespace: oci://docker.io/envoyproxy + gateway-helm:v1.10.1.
+  url: oci://docker.io/envoyproxy
