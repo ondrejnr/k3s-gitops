@@ -79,7 +79,7 @@ metadata:
   name: whoami
   namespace: demo
 spec:
-  ingressClassName: nginx
+  ingressClassName: traefik
   rules:
     - http:
         paths:

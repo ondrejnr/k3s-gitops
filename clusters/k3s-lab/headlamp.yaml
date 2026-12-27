@@ -69,8 +69,11 @@ kind: Ingress
 metadata:
   name: headlamp
   namespace: kube-system
+  annotations:
+    traefik.ingress.kubernetes.io/router.entrypoints: web,websecure
+    traefik.ingress.kubernetes.io/router.middlewares: kube-system-headlamp-https-redirect@kubernetescrd,kube-system-headlamp-authentik@kubernetescrd
 spec:
-  ingressClassName: nginx
+  ingressClassName: traefik
   tls:
     - secretName: headlamp-tls
   rules:
