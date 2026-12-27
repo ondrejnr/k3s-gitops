@@ -119,21 +119,24 @@ data:
         enable: true
       select:
         beyla_network_flow_bytes:
-          # Use exclude only (no include): an explicit include list replaces
-          # Beyla's entire default attribute set, which drops the 'direction'
-          # label that Radar's direction="request" filter requires. The default
-          # set already carries direction, k8s src/dst owner+namespace, cluster
-          # name, dst.port and transport; we only remove high-cardinality
-          # attributes that would explode the metric cardinality past vmagent's
-          # 16MB maxScrapeSize.
-          exclude:
-            - src.port
-            - src.address
-            - dst.address
-            - src.name
-            - dst.name
-            - beyla.ip
-            - iface
+          # Include list replaces the default attribute set, so we must
+          # enumerate everything Radar needs: direction (for the request/
+          # response split), k8s src/dst owner+namespace+type (for the
+          # topology map), cluster name, and the opt-in dst.port and
+          # transport (hidden by default). src.port is deliberately
+          # omitted: it is ephemeral and explodes cardinality past
+          # vmagent's 16MB maxScrapeSize.
+          include:
+            - direction
+            - k8s.src.owner.name
+            - k8s.src.namespace
+            - k8s.src.owner.type
+            - k8s.dst.owner.name
+            - k8s.dst.namespace
+            - k8s.dst.owner.type
+            - k8s.cluster.name
+            - dst.port
+            - transport
     prometheus:
       port: 9095
       metrics:
