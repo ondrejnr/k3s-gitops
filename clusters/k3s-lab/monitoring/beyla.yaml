@@ -57,7 +57,7 @@ spec:
         - operator: Exists
       containers:
         - name: beyla
-          image: ghcr.io/grafana/beyla:3.46.0
+          image: docker.io/grafana/beyla:3.47.0
           securityContext:
             privileged: true
           env:
