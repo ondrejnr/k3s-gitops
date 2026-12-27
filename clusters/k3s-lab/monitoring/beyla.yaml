@@ -119,24 +119,24 @@ data:
         enable: true
       select:
         beyla_network_flow_bytes:
+          # Use exclude, not include: an explicit include list replaces the
+          # default attribute set and Beyla 3.47.0 then stops exporting the
+          # 'direction' label entirely (it cannot be re-added via select),
+          # which breaks Radar's direction="request" filter and Live Traffic
+          # shows nothing. The default set already carries direction,
+          # k8s src/dst owner+namespace and cluster name; we only opt IN to
+          # dst.port and transport by excluding nothing else, and keep
+          # src.port out (ephemeral, explodes cardinality past vmagent's
+          # 16MB maxScrapeSize).
+          exclude:
+            - src.port
+            - src.address
+            - dst.address
+            - src.name
+            - dst.name
+            - beyla.ip
+            - iface
           include:
-            - k8s.src.owner.name
-            - k8s.src.namespace
-            - k8s.dst.owner.name
-            - k8s.dst.namespace
-            - k8s.cluster.name
-            # direction is required: Radar filters direction="request" to
-            # drop the mirrored response half of each conversation, and
-            # reads direction="unknown" (UDP) separately. An explicit
-            # include list replaces the default attribute set, so leaving
-            # it out removes the label entirely and Radar sees no flows.
-            - direction
-            # Destination port and transport protocol so Radar's Live
-            # Traffic map shows real service ports and UDP/TCP. src.port
-            # must NOT be included: it is ephemeral (every client
-            # connection gets a new source port) and explodes the metric
-            # cardinality past vmagent's 16MB maxScrapeSize, which makes
-            # scrapes fail and Radar show no traffic at all.
             - dst.port
             - transport
     prometheus:
