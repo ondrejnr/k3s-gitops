@@ -122,6 +122,28 @@ spec:
         # large targets still scrape.
         extraArgs:
           promscrape.maxScrapeSize: "33554432"
+        # Beyla with dst.port labels each TCP reply with the client's ephemeral
+        # port, so every reply counter lives for seconds and Radar's rate()
+        # drops most reply bytes (it then warns "received bytes too low" while
+        # reporting the real ports). Fold the non-request directions here,
+        # without dst_port, into a cumulative counter: total counts a new
+        # series' first sample as its full value, so short-lived replies are
+        # recovered instead of waiting for a second observation. The raw
+        # matched samples are dropped by the aggregator; request flows (the
+        # ones Radar draws edges from) pass through untouched with dst_port.
+        streamAggrConfig:
+          rules:
+            - match: 'beyla_network_flow_bytes_total{direction=~"response|unknown"}'
+              interval: 2m
+              # Keep per-series counter state across idle traffic gaps so a
+              # group resuming after a pause does not recount an existing
+              # long-lived connection's absolute counter as new bytes.
+              staleness_interval: 15m
+              without:
+                - dst_port
+              outputs:
+                - total
+              keep_metric_names: true
         # Stateless scraper: prefer the worker to spare k3s-cp CPU, fall back to k3s-cp if it is down.
         affinity:
           nodeAffinity:
