@@ -69,27 +69,6 @@ kind: Ingress
 metadata:
   name: headlamp
   namespace: kube-system
-  annotations:
-    # Authentik forward-auth via the embedded outpost. The providers are in
-    # traefik forward-auth mode, so the /auth/traefik endpoint is the one that
-    # resolves the provider (the /auth/nginx endpoint returns "configuration
-    # error"). nginx auth-url passes the outpost's 302 login redirect through.
-    nginx.ingress.kubernetes.io/auth-url: "http://authentik-server.authentik.svc.cluster.local/outpost.goauthentik.io/auth/traefik"
-    # The outpost matches the app and builds the login redirect from the
-    # forwarded headers; the auth subrequest otherwise carries the service
-    # Host and no original URI (authentik answers 404/configuration error).
-    # The port the browser typed stays out of X-Forwarded-Host so the login
-    # redirect goes back to the canonical https origin (443), not the
-    # migration NodePort.
-    # The $uri rewrite gives the outpost its /headlamp context back (the
-    # auth subrequest path is the raw auth-url path); the canonical host
-    # keeps the login redirect on the 443 origin, not the NodePort.
-    nginx.ingress.kubernetes.io/auth-snippet: |
-      rewrite ^ /outpost.goauthentik.io/auth/traefik/headlamp last;
-      proxy_set_header Host 192.168.93.10;
-      proxy_set_header X-Forwarded-Host 192.168.93.10;
-      proxy_set_header X-Forwarded-Proto https;
-      proxy_set_header X-Forwarded-Uri /headlamp;
 spec:
   ingressClassName: nginx
   tls:
