@@ -1,3 +1,5 @@
+# Kept for the outpost ingresses below, which stay on Traefik until the
+# SSO migration decision.
 apiVersion: traefik.io/v1alpha1
 kind: Middleware
 metadata:
@@ -13,10 +15,8 @@ kind: Ingress
 metadata:
   name: authentik-web
   namespace: authentik
-  annotations:
-    traefik.ingress.kubernetes.io/router.middlewares: authentik-authentik-https-redirect@kubernetescrd
 spec:
-  ingressClassName: traefik
+  ingressClassName: nginx
   tls:
     - secretName: authentik-tls
   rules:

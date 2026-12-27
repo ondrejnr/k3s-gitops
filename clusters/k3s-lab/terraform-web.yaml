@@ -1,24 +1,14 @@
 # https://192.168.93.10/terraform opens the Terrakube UI, which listens on NodePort 30443 (terrakube/proxy.yaml).
-apiVersion: traefik.io/v1alpha1
-kind: Middleware
-metadata:
-  name: terraform-web
-  namespace: terrakube
-spec:
-  redirectRegex:
-    regex: ^https?://[^/]+/terraform(/.*)?(\?.*)?$
-    replacement: https://192.168.93.10:30443/
-    permanent: false
----
+# The traefik redirectRegex middleware is replaced by the nginx permanent-redirect annotation.
 apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:
   name: terraform-web
   namespace: terrakube
   annotations:
-    traefik.ingress.kubernetes.io/router.middlewares: terrakube-terraform-web@kubernetescrd
+    nginx.ingress.kubernetes.io/permanent-redirect: https://192.168.93.10:30443/
 spec:
-  ingressClassName: traefik
+  ingressClassName: nginx
   rules:
     - http:
         paths:

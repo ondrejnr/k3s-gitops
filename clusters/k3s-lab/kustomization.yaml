@@ -39,6 +39,8 @@ resources:
   - coredns.yaml
   - event-pruner.yaml
   - traefik.yaml
+  # ingress-nginx replaces the built-in Traefik as the lab ingress.
+  - ingress-nginx.yaml
   - lab-registry
   - headlamp.yaml
   - demo.yaml
@@ -70,7 +72,3 @@ resources:
   - gitops-portal.yaml
   - radar.yaml
   - n8n.yaml
-  # Envoy Gateway (Gateway API) controller next to the built-in Traefik.
-  - envoy-gateway.yaml
-  # Shared lab Gateway replacing Traefik, service by service.
-  - lab-gateway.yaml

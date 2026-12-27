@@ -3,11 +3,8 @@ kind: Ingress
 metadata:
   name: flux-web
   namespace: flux-system
-  annotations:
-    traefik.ingress.kubernetes.io/router.entrypoints: web,websecure
-    traefik.ingress.kubernetes.io/router.middlewares: kube-system-headlamp-https-redirect@kubernetescrd
 spec:
-  ingressClassName: traefik
+  ingressClassName: nginx
   tls:
     - secretName: flux-web-tls
   rules:
