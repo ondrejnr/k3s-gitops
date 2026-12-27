@@ -3,7 +3,7 @@ kind: GatewayClass
 metadata:
   name: eg-lab
 spec:
-  controllerName: gateway.envoyproxy.io/eg
+  controllerName: gateway.envoyproxy.io/gatewayclass-controller
   parametersRef:
     group: gateway.envoyproxy.io
     kind: EnvoyProxy
