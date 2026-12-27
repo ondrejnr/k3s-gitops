@@ -125,6 +125,12 @@ data:
             - k8s.dst.owner.name
             - k8s.dst.namespace
             - k8s.cluster.name
+            # direction is required: Radar filters direction="request" to
+            # drop the mirrored response half of each conversation, and
+            # reads direction="unknown" (UDP) separately. An explicit
+            # include list replaces the default attribute set, so leaving
+            # it out removes the label entirely and Radar sees no flows.
+            - direction
             # Destination port and transport protocol so Radar's Live
             # Traffic map shows real service ports and UDP/TCP. src.port
             # must NOT be included: it is ephemeral (every client
