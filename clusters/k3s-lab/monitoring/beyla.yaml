@@ -73,7 +73,7 @@ spec:
             - name: OTEL_EBPF_METRICS_FEATURES
               value: "network,application"
             - name: BEYLA_PROMETHEUS_PORT
-              value: "9090"
+              value: "9095"
             - name: BEYLA_METRICS_REPORT_TARGET
               value: "true"
             - name: BEYLA_METRICS_REPORT_PEER
@@ -84,7 +84,7 @@ spec:
               readOnly: true
           ports:
             - name: http-metrics
-              containerPort: 9090
+              containerPort: 9095
           resources:
             requests:
               cpu: 100m
@@ -118,7 +118,7 @@ data:
       kubernetes:
         enable: true
     prometheus:
-      port: 9090
+      port: 9095
       metrics:
         - request_duration_seconds_count
         - request_duration_seconds_sum
