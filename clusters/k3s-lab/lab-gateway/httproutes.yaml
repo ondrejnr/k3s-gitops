@@ -105,23 +105,23 @@ spec:
       namespace: lab-gateway
   rules:
     # Replaces the traefik redirectRegex middleware: /terraform... -> the
-    # NodePort UI root (the original regex dropped the path).
+    # NodePort UI root (the original regex dropped the path; the redirect
+    # filter rewrites the Location path itself - requestRedirect and
+    # urlRewrite cannot be combined in one rule).
     - matches:
         - path:
             type: PathPrefix
             value: /terraform
       filters:
-        - type: URLRewrite
-          urlRewrite:
-            path:
-              type: ReplaceFullPath
-              replaceFullPath: /
         - type: RequestRedirect
           requestRedirect:
             scheme: https
             hostname: 192.168.93.10
             port: 30443
             statusCode: 302
+            path:
+              type: ReplaceFullPath
+              replaceFullPath: /
 ---
 apiVersion: gateway.networking.k8s.io/v1
 kind: HTTPRoute
