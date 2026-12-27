@@ -22,6 +22,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 LISTEN = os.environ.get("DASHBOARD_LISTEN", "0.0.0.0:8081")
 K8S_API = os.environ.get("DASHBOARD_K8S_API", "https://kubernetes.default.svc")
 FLUX_STATUS_URL = os.environ.get("DASHBOARD_FLUX_STATUS_URL", "https://192.168.93.10")
+BASE_URL = os.environ.get("DASHBOARD_BASE_URL", "https://192.168.93.10/flux-dashboard")
+BASE_PATH = "/".join(BASE_URL.rstrip("/").split("/")[:-1]) or ""
 REFRESH_SECONDS = int(os.environ.get("DASHBOARD_REFRESH", "15"))
 
 KINDS = [
@@ -162,6 +164,7 @@ footer { color: var(--muted); font-size: 12px; text-align: center; margin-top: 8
 <footer>Read-only view &middot; details and actions in Flux Status &middot; auto-refresh every @@REFRESH@@s</footer>
 <script>
 const FLUX_STATUS = @@FLUX_STATUS_JS@@;
+const BASE = @@BASE_PATH_JS@@;
 const KINDS = @@KINDS_JS@@;
 const REFRESH = @@REFRESH@@;
 let snapshot = null;
@@ -209,7 +212,7 @@ function render() {
 
 async function poll() {
   try {
-    const r = await fetch("/api/snapshot", {cache: "no-store"});
+    const r = await fetch(BASE + "/api/snapshot", {cache: "no-store"});
     if (r.ok) snapshot = await r.json();
   } catch (e) { /* keep last snapshot */ }
   render();
@@ -234,6 +237,8 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self) -> None:  # noqa: N802
         path = self.path.split("?")[0]
+        if BASE_PATH and path.startswith(BASE_PATH):
+            path = path[len(BASE_PATH):] or "/"
         if path == "/healthz":
             self._send(200, b'{"status":"ok"}', "application/json")
             return
@@ -252,6 +257,7 @@ class Handler(BaseHTTPRequestHandler):
                 .replace("@@FLUX_STATUS_JS@@", json.dumps(FLUX_STATUS_URL))
                 .replace("@@KINDS_JS@@", json.dumps([k[0] for k in KINDS]))
                 .replace("@@REFRESH@@", str(REFRESH_SECONDS))
+                .replace("@@BASE_PATH_JS@@", json.dumps(BASE_PATH))
             ).encode()
             self._send(200, body, "text/html; charset=utf-8")
             return
