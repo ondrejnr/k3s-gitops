@@ -16,6 +16,7 @@ import json
 import os
 import ssl
 import time
+import urllib.parse
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
@@ -23,7 +24,7 @@ LISTEN = os.environ.get("DASHBOARD_LISTEN", "0.0.0.0:8081")
 K8S_API = os.environ.get("DASHBOARD_K8S_API", "https://kubernetes.default.svc")
 FLUX_STATUS_URL = os.environ.get("DASHBOARD_FLUX_STATUS_URL", "https://192.168.93.10")
 BASE_URL = os.environ.get("DASHBOARD_BASE_URL", "https://192.168.93.10/flux-dashboard")
-BASE_PATH = "/".join(BASE_URL.rstrip("/").split("/")[:-1]) or ""
+BASE_PATH = urllib.parse.urlparse(BASE_URL).path.rstrip("/") or ""
 REFRESH_SECONDS = int(os.environ.get("DASHBOARD_REFRESH", "15"))
 
 KINDS = [
