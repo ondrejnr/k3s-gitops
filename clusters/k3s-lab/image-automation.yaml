@@ -41,6 +41,43 @@ spec:
           kubernetes.io/metadata.name: flux-system
 ---
 apiVersion: image.toolkit.fluxcd.io/v1
+kind: ImageRepository
+metadata:
+  name: gitops-portal
+  namespace: gitops-portal
+spec:
+  image: 192.168.93.10:30500/ondrej-group/k3s-gitops/gitops-portal
+  interval: 3m0s
+  certSecretRef:
+    name: lab-ca
+  exclusionList:
+    - '^[0-9a-f]{40}$'
+  accessFrom:
+    namespaceSelectors:
+      - matchLabels:
+          kubernetes.io/metadata.name: flux-system
+---
+apiVersion: image.toolkit.fluxcd.io/v1
+kind: ImagePolicy
+metadata:
+  name: gitops-portal
+  namespace: flux-system
+spec:
+  imageRepositoryRef:
+    name: gitops-portal
+    namespace: gitops-portal
+  # Tags are main-YYYYMMDD[-batch]; the date part orders builds across days.
+  # Same-day batches (ui2..ui10, plan1) are manual rebuilds of one work day;
+  # among ties the lexically last tag wins, which is good enough for the lab.
+  filterTags:
+    pattern: '^main-(?P<build>[0-9]{8})'
+    extract: '$build'
+  policy:
+    numerical:
+      order: asc
+  digestReflectionPolicy: IfNotPresent
+---
+apiVersion: image.toolkit.fluxcd.io/v1
 kind: ImagePolicy
 metadata:
   name: demo
