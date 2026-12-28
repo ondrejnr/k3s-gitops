@@ -51,8 +51,8 @@ metadata:
   annotations:
     # oauth2-proxy forward-auth replaces the Traefik forwardAuth middleware;
     # the signin URL keeps the migration NodePort until the cutover.
-    nginx.ingress.kubernetes.io/auth-url: "http://oauth2-proxy.oauth2-proxy.svc.cluster.local:4180/oauth2/auth"
-    nginx.ingress.kubernetes.io/auth-signin: "https://192.168.93.10:30445/oauth2/start?rd=$scheme://$host$request_uri"
+    nginx.ingress.kubernetes.io/auth-url: "http://oauth2-proxy.oauth2-proxy.svc.cluster.local:4180/oauth2/forwardauth/auth"
+    nginx.ingress.kubernetes.io/auth-signin: "https://192.168.93.10:30445/oauth2/forwardauth/start?rd=$scheme://$host$request_uri"
     nginx.ingress.kubernetes.io/force-ssl-redirect: "true"
 spec:
   ingressClassName: nginx

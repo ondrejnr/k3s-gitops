@@ -1,6 +1,7 @@
-# Host-scoped /oauth2 entry points for the *.k3s-lab.local apps; the
-# catch-all ingress cannot serve them because the session cookie must be
-# set on the app's own host.
+# Host-scoped /oauth2/forwardauth entry points for the *.k3s-lab.local apps;
+# the catch-all ingress cannot serve them because the session cookie must be
+# set on the app's own host. oauth2-proxy runs with
+# --proxy-prefix=/oauth2/forwardauth (see local-deployment.yaml).
 apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:
@@ -24,28 +25,7 @@ spec:
     - host: n8n.k3s-lab.local
       http:
         paths:
-          - path: /oauth2/start
-            pathType: Prefix
-            backend:
-              service:
-                name: oauth2-proxy-local
-                port:
-                  number: 4180
-          - path: /oauth2/forwardauth/callback
-            pathType: Exact
-            backend:
-              service:
-                name: oauth2-proxy-local
-                port:
-                  number: 4180
-          - path: /oauth2/signout
-            pathType: Prefix
-            backend:
-              service:
-                name: oauth2-proxy-local
-                port:
-                  number: 4180
-          - path: /oauth2/static
+          - path: /oauth2/forwardauth
             pathType: Prefix
             backend:
               service:
@@ -55,28 +35,7 @@ spec:
     - host: terraviz.k3s-lab.local
       http:
         paths:
-          - path: /oauth2/start
-            pathType: Prefix
-            backend:
-              service:
-                name: oauth2-proxy-local
-                port:
-                  number: 4180
-          - path: /oauth2/forwardauth/callback
-            pathType: Exact
-            backend:
-              service:
-                name: oauth2-proxy-local
-                port:
-                  number: 4180
-          - path: /oauth2/signout
-            pathType: Prefix
-            backend:
-              service:
-                name: oauth2-proxy-local
-                port:
-                  number: 4180
-          - path: /oauth2/static
+          - path: /oauth2/forwardauth
             pathType: Prefix
             backend:
               service:

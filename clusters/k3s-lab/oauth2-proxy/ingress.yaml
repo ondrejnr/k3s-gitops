@@ -2,17 +2,17 @@
 # purpose: protecting them would recurse. TLS uses the lab certificate so the
 # IP origin validates during the migration and after the cutover.
 #
-# The paths are enumerated instead of a single /oauth2 Prefix because the
+# oauth2-proxy runs with --proxy-prefix=/oauth2/forwardauth so its routes
+# (start, callback, signout, static) live under /oauth2/forwardauth/. The
 # flux-operator web UI serves its own OAuth2 routes under /oauth2/authorize
-# and /oauth2/callback on the same origin; a Prefix /oauth2 rule would win
-# over the flux-web catch-all and steal the operator's login flow.
+# and /oauth2/callback on the same origin, so the paths must not overlap.
 apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:
   name: oauth2-proxy
   namespace: oauth2-proxy
   annotations:
-    # The /oauth2/callback response carries several large Set-Cookie headers
+    # The callback response carries several large Set-Cookie headers
     # (session + access token); the nginx default 4k buffer overflows with
     # "upstream sent too big header" and the browser sees a 502.
     nginx.ingress.kubernetes.io/proxy-buffer-size: "8k"
@@ -24,28 +24,7 @@ spec:
   rules:
     - http:
         paths:
-          - path: /oauth2/start
-            pathType: Prefix
-            backend:
-              service:
-                name: oauth2-proxy
-                port:
-                  number: 4180
-          - path: /oauth2/forwardauth/callback
-            pathType: Exact
-            backend:
-              service:
-                name: oauth2-proxy
-                port:
-                  number: 4180
-          - path: /oauth2/signout
-            pathType: Prefix
-            backend:
-              service:
-                name: oauth2-proxy
-                port:
-                  number: 4180
-          - path: /oauth2/static
+          - path: /oauth2/forwardauth
             pathType: Prefix
             backend:
               service:
