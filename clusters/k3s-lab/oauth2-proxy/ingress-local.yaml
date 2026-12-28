@@ -6,6 +6,11 @@ kind: Ingress
 metadata:
   name: oauth2-proxy-local
   namespace: oauth2-proxy
+  annotations:
+    # Same large Set-Cookie callback response as the main oauth2-proxy
+    # ingress; the nginx default 4k buffer overflows with 502.
+    nginx.ingress.kubernetes.io/proxy-buffer-size: "8k"
+    nginx.ingress.kubernetes.io/proxy-buffers-number: "8"
 spec:
   ingressClassName: nginx
   tls:

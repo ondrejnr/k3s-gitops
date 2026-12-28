@@ -6,6 +6,12 @@ kind: Ingress
 metadata:
   name: oauth2-proxy
   namespace: oauth2-proxy
+  annotations:
+    # The /oauth2/callback response carries several large Set-Cookie headers
+    # (session + access token); the nginx default 4k buffer overflows with
+    # "upstream sent too big header" and the browser sees a 502.
+    nginx.ingress.kubernetes.io/proxy-buffer-size: "8k"
+    nginx.ingress.kubernetes.io/proxy-buffers-number: "8"
 spec:
   ingressClassName: nginx
   tls:
