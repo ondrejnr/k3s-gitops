@@ -8,6 +8,10 @@ metadata:
   annotations:
     nginx.ingress.kubernetes.io/auth-url: "http://oauth2-proxy.oauth2-proxy.svc.cluster.local:4180/oauth2/auth"
     nginx.ingress.kubernetes.io/auth-signin: "https://192.168.93.10:30445/oauth2/start?rd=$scheme://$host$request_uri"
+    # Without this the auth subrequest runs but nginx drops the X-Auth-Request-*
+    # response headers before proxying to Radar, so proxy auth sees no user
+    # and every API call returns 401 "authentication required".
+    nginx.ingress.kubernetes.io/auth-response-headers: "X-Auth-Request-User,X-Auth-Request-Groups,X-Auth-Request-Email,X-Auth-Request-Preferred-Username"
     nginx.ingress.kubernetes.io/force-ssl-redirect: "true"
 spec:
   ingressClassName: nginx
