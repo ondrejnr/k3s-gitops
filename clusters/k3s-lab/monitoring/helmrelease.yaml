@@ -244,6 +244,10 @@ spec:
         lab/datasources-rev: "5"
       admin:
         existingSecret: grafana-admin
+      # The local-path volume is already owned by 472:472, so the root
+      # init-chown-data container (CHOWN capability) is not needed.
+      initChownData:
+        enabled: false
       # GF_AUTH_GENERIC_OAUTH_CLIENT_ID and GF_AUTH_GENERIC_OAUTH_CLIENT_SECRET for the Authentik login.
       envFromSecrets:
         - name: grafana-oidc
@@ -343,6 +347,9 @@ spec:
           tls_client_ca: /etc/grafana/lab-ca/ca.crt
 
     prometheus-node-exporter:
+      # The exporter reads /proc and /sys through the host root mount; it does not
+      # need the host PID namespace for any collector this lab enables.
+      hostPID: false
       # Under SELinux enforcing the default container_t type cannot read /host/proc/1/mountinfo, so the
       # filesystem collector failed and the node dashboards had no disk usage. spc_t lifts only the SELinux
       # confinement; the exporter keeps its non-root user, dropped capabilities and read-only root.

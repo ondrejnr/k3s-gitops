@@ -56,6 +56,11 @@ spec:
         runAsUser: 0
         runAsGroup: 0
         runAsNonRoot: false
+        # Root is required for the journal files, but nothing in alloy
+        # needs to gain more privileges than it starts with.
+        allowPrivilegeEscalation: false
+        capabilities:
+          drop: ["ALL"]
         seLinuxOptions:
           type: spc_t
       mounts:
