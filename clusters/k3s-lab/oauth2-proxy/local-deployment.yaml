@@ -34,7 +34,7 @@ spec:
             - --client-id=oauth2-proxy
             # Distinct callback path: the flux-operator web UI owns
             # /oauth2/callback on the shared origin.
-            - --redirect-url=https://n8n.k3s-lab.local:30445/oauth2/forwardauth/callback
+            - --redirect-url=https://n8n.k3s-lab.local/oauth2/forwardauth/callback
             - --email-domain=*
             - --cookie-name=_oauth2_proxy
             - --cookie-secure=false

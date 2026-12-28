@@ -1,8 +1,6 @@
-# ingress-nginx replaces the built-in Traefik as the lab ingress.
-# NodePort 30080/30445 keeps the controller off the node's 80/443, which
-# Traefik's ServiceLB owns until it is disabled; at cutover the service
-# switches to LoadBalancer (svclb takes 80/443). 30443/30444 belong to
-# terrakube-proxy, so https uses 30445.
+# ingress-nginx replaces the built-in Traefik as the lab ingress. The service
+# is LoadBalancer: the k3s ServiceLB (svclb) binds 80/443 on the node IP
+# 192.168.93.10. 30443/30444 belong to terrakube-proxy.
 apiVersion: helm.toolkit.fluxcd.io/v2
 kind: HelmRelease
 metadata:
@@ -42,8 +40,5 @@ spec:
         default: false
       service:
         type: LoadBalancer
-        nodePorts:
-          http: 30080
-          https: 30445
       metrics:
         enabled: false

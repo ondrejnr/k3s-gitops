@@ -33,13 +33,11 @@ spec:
             - --provider=oidc
             - --oidc-issuer-url=https://192.168.93.10/auth/application/o/oauth2-proxy/
             - --client-id=oauth2-proxy
-            # Migration NodePort until the nginx cutover moves the edge to
-            # 443; both callback URIs are registered in Authentik.
             # The callback path is /oauth2/forwardauth/callback (not
             # /oauth2/callback) because the flux-operator web UI serves its
             # own OAuth2 callback at /oauth2/callback on the same origin and
             # the nginx Exact location cannot distinguish the two.
-            - --redirect-url=https://192.168.93.10:30445/oauth2/forwardauth/callback
+            - --redirect-url=https://192.168.93.10/oauth2/forwardauth/callback
             - --email-domain=*
             - --cookie-name=_oauth2_proxy
             # nginx terminates TLS and forwards plain HTTP, so a Secure
