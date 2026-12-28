@@ -1,0 +1,48 @@
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: flagger
+  namespace: flagger
+spec:
+  interval: 10m0s
+  timeout: 10m0s
+  chart:
+    spec:
+      chart: flagger
+      version: 1.45.0
+      interval: 12h
+      sourceRef:
+        kind: HelmRepository
+        name: flagger
+        namespace: flagger
+  install:
+    remediation:
+      retries: 3
+    crds: Create
+  upgrade:
+    remediation:
+      retries: 3
+    crds: CreateReplace
+  values:
+    # The lab ingress is ingress-nginx; Flagger drives canary releases by
+    # generating nginx canary Ingress annotations and shifting traffic in
+    # the controller's endpoint weights.
+    meshProvider: nginx
+    ingressClass: nginx
+    # Canary analysis queries the request-success-rate and request-duration
+    # queries against VictoriaMetrics (the lab's Prometheus-compatible store).
+    metricsServer: http://vmsingle-vmks.monitoring.svc.cluster.local:8428
+    # The chart ships its CRDs; install them with the release.
+    crd:
+      create: true
+    # The chart's default security context is already non-root with a
+    # read-only root filesystem.
+    nodeSelector:
+      kubernetes.io/hostname: cloud-worker
+    resources:
+      requests:
+        cpu: 10m
+        memory: 32Mi
+      limits:
+        cpu: 200m
+        memory: 256Mi
