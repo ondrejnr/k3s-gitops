@@ -11,7 +11,6 @@ spec:
       # A failed upgrade (e.g. the immutable volumeClaimTemplates error when
       # enabling persistence) must not stall the release forever.
       retries: 3
-    failurePolicy: rollback
   chart:
     spec:
       chart: redis

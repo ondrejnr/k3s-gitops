@@ -23,7 +23,6 @@ spec:
   upgrade:
     remediation:
       retries: 3
-    failurePolicy: rollback
   values:
     # One pod on every node reads that node's systemd journal, so the k3s agent and kernel logs of
     # cloud-worker reach Loki as well as the control plane messages of k3s-cp. Pod logs are collected by

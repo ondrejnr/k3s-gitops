@@ -68,7 +68,6 @@ spec:
   upgrade:
     remediation:
       retries: 3
-    failurePolicy: rollback
   values:
     # configOverride replaces the generated config.toml entirely and skips
     # registration on boot; the glrt tokens are already runner authentication

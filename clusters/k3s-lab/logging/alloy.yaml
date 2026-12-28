@@ -23,7 +23,6 @@ spec:
   upgrade:
     remediation:
       retries: 3
-    failurePolicy: rollback
   values:
     # One Alloy Deployment tails the logs of every pod in every namespace through the Kubernetes API. Reading
     # /var/log/pods from a DaemonSet would avoid the API traffic, but the container cannot read the host

@@ -21,7 +21,6 @@ spec:
   upgrade:
     remediation:
       retries: 3
-    failurePolicy: rollback
   values:
     # One Loki process in a single pod. The lab has no object storage, so chunks and the index live on a
     # local-path volume on k3s-cp; the parts needed by the simple-scalable and distributed modes are switched off.
