@@ -22,6 +22,10 @@ spec:
     remediation:
       retries: 3
   values:
+    # The chart (2.1.0) was built and tested against n8n 3.5.5; run the
+    # current 3.8.2 explicitly. Drop the override when the chart catches up.
+    image:
+      tag: "3.8.2"
     queueMode:
       enabled: false
     database:
