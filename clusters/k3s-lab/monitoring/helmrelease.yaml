@@ -90,6 +90,9 @@ spec:
 
     vmsingle:
       spec:
+        # Operator strict mode: non-root 65534, read-only root fs, no privilege
+        # escalation, all capabilities dropped, seccomp RuntimeDefault.
+        useStrictSecurity: true
         # 7 days of metrics is enough for the lab; keeps the 5Gi volume and RAM bounded.
         retentionPeriod: 7d
         # The database volume moved to cloud-worker together with the Grafana UI.
@@ -115,6 +118,9 @@ spec:
 
     vmagent:
       spec:
+        # Operator strict mode: non-root 65534, read-only root fs, no privilege
+        # escalation, all capabilities dropped, seccomp RuntimeDefault.
+        useStrictSecurity: true
         # Beyla's /metrics on the control-plane node can exceed the 16MB
         # default maxScrapeSize (it instruments many processes and emits
         # application histograms on top of network flows), which makes those
@@ -176,6 +182,9 @@ spec:
 
     vmalert:
       spec:
+        # Operator strict mode: non-root 65534, read-only root fs, no privilege
+        # escalation, all capabilities dropped, seccomp RuntimeDefault.
+        useStrictSecurity: true
         # Stateless rule evaluator: prefer the worker to spare k3s-cp CPU, fall back to k3s-cp if it is down.
         affinity:
           nodeAffinity:
@@ -201,6 +210,9 @@ spec:
     # and are visible in Grafana (Alerting, Alertmanager data source).
     alertmanager:
       spec:
+        # Operator strict mode: non-root 65534, read-only root fs, no privilege
+        # escalation, all capabilities dropped, seccomp RuntimeDefault.
+        useStrictSecurity: true
         # vmalert and the operator run on cloud-worker; Alertmanager follows them.
         nodeSelector:
           kubernetes.io/hostname: cloud-worker

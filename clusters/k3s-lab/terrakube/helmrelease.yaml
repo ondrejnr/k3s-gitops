@@ -48,6 +48,13 @@ spec:
     # disabled; it instrumented every class at startup and the API ran out of a 384m heap.
     api:
       loadSampleData: false
+      # The image runs as uid 1000; block privilege escalation and spare capabilities.
+      containerSecurityContext:
+        allowPrivilegeEscalation: false
+        capabilities:
+          drop: ["ALL"]
+        seccompProfile:
+          type: RuntimeDefault
       startupProbe:
         failureThreshold: 120
       nodeSelector:
@@ -72,6 +79,14 @@ spec:
       # Keep the stateless JVM and Terraform processes off the memory-constrained control plane.
       nodeSelector:
         kubernetes.io/hostname: cloud-worker
+      # The executor JVM runs as cnb (1000); Terraform child processes inherit the
+      # context. Block privilege escalation and spare capabilities.
+      containerSecurityContext:
+        allowPrivilegeEscalation: false
+        capabilities:
+          drop: ["ALL"]
+        seccompProfile:
+          type: RuntimeDefault
       # The limit also covers the Terraform and provider processes of a run. Restoring
       # a Terraform binary from MinIO into a fresh executor needs more heap than a cached run.
       env:
@@ -97,6 +112,13 @@ spec:
     ui:
       nodeSelector:
         kubernetes.io/hostname: cloud-worker
+      # The nginx image runs as uid 101; block privilege escalation and spare capabilities.
+      containerSecurityContext:
+        allowPrivilegeEscalation: false
+        capabilities:
+          drop: ["ALL"]
+        seccompProfile:
+          type: RuntimeDefault
       resources:
         requests:
           cpu: 10m
@@ -107,6 +129,14 @@ spec:
     dex:
       nodeSelector:
         kubernetes.io/hostname: cloud-worker
+      # The dex image runs as uid 1001; block privilege escalation and spare capabilities.
+      podSecurityContext:
+        seccompProfile:
+          type: RuntimeDefault
+      securityContext:
+        allowPrivilegeEscalation: false
+        capabilities:
+          drop: ["ALL"]
       envFrom:
         - secretRef:
             name: authentik-terrakube-client

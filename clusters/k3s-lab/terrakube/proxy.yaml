@@ -91,9 +91,22 @@ spec:
       automountServiceAccountToken: false
       nodeSelector:
         kubernetes.io/hostname: k3s-cp
+      securityContext:
+        # nginx master drops to the nginx user itself; start it as 101 and
+        # keep the root fs read-only (temp paths live under /tmp).
+        runAsNonRoot: true
+        runAsUser: 101
+        runAsGroup: 101
+        seccompProfile:
+          type: RuntimeDefault
       containers:
         - name: nginx
           image: nginx:1.27.5-alpine
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
           ports:
             - name: ui
               containerPort: 8443
@@ -120,6 +133,8 @@ spec:
             - name: tls
               mountPath: /tls
               readOnly: true
+            - name: tmp
+              mountPath: /tmp
       volumes:
         - name: config
           configMap:
@@ -127,6 +142,8 @@ spec:
         - name: tls
           secret:
             secretName: terrakube-tls
+        - name: tmp
+          emptyDir: {}
 ---
 apiVersion: v1
 kind: Service

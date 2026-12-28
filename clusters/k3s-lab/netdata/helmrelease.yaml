@@ -20,6 +20,33 @@ spec:
   upgrade:
     remediation:
       retries: 3
+  # The chart only renders runAsUser/runAsGroup/fsGroup from parent.securityContext,
+  # so the container hardening (no privilege escalation, read-only root fs, dropped
+  # capabilities) is patched in below. The writable emptyDirs cover the paths netdata
+  # writes at runtime: the metric cache, its state dir and the /tmp socket dir.
+  postRenderers:
+    - kustomize:
+        patches:
+          - target:
+              group: apps
+              version: v1
+              kind: Deployment
+              name: netdata-parent
+            patch: |
+              - op: add
+                path: /spec/template/spec/securityContext/seccompProfile
+                value:
+                  type: RuntimeDefault
+              - op: add
+                path: /spec/template/spec/containers/0/securityContext/allowPrivilegeEscalation
+                value: false
+              - op: add
+                path: /spec/template/spec/containers/0/securityContext/readOnlyRootFilesystem
+                value: true
+              - op: add
+                path: /spec/template/spec/containers/0/securityContext/capabilities
+                value:
+                  drop: ["ALL"]
   values:
     ingress:
       enabled: false
@@ -99,6 +126,15 @@ spec:
             items:
               - key: ca.crt
                 path: ca.crt
+        # Writable scratch for the read-only root fs (db mode = ram keeps the
+        # metric history in memory; these only hold the sqlite metadata and
+        # the runtime socket).
+        - name: cache
+          emptyDir: {}
+        - name: lib
+          emptyDir: {}
+        - name: tmp
+          emptyDir: {}
       extraVolumeMounts:
         - name: privacy
           mountPath: /etc/netdata/.opt-out-from-anonymous-statistics
@@ -111,3 +147,9 @@ spec:
         - name: postgres-ca
           mountPath: /etc/netdata/postgres-ca
           readOnly: true
+        - name: cache
+          mountPath: /var/cache/netdata
+        - name: lib
+          mountPath: /var/lib/netdata
+        - name: tmp
+          mountPath: /tmp

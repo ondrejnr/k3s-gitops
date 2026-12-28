@@ -47,6 +47,14 @@ server:
   replicas: 1
   nodeSelector:
     kubernetes.io/hostname: k3s-cp
+  # The image runs as uid 1000 (authentik); keep it non-root without privilege
+  # escalation. Read-only root fs is not set: gunicorn writes temp files under /tmp.
+  containerSecurityContext:
+    allowPrivilegeEscalation: false
+    capabilities:
+      drop: ["ALL"]
+    seccompProfile:
+      type: RuntimeDefault
   deploymentStrategy:
     type: RollingUpdate
     rollingUpdate:
@@ -106,6 +114,13 @@ worker:
   # Background tasks only; keep them off the loaded control plane on cloud-worker.
   nodeSelector:
     kubernetes.io/hostname: cloud-worker
+  # Same hardening as the server; the worker also writes temp files under /tmp.
+  containerSecurityContext:
+    allowPrivilegeEscalation: false
+    capabilities:
+      drop: ["ALL"]
+    seccompProfile:
+      type: RuntimeDefault
   deploymentStrategy:
     type: RollingUpdate
     rollingUpdate:
