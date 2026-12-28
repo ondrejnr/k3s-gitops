@@ -24,7 +24,35 @@ spec:
     - host: n8n.k3s-lab.local
       http:
         paths:
-          - path: /oauth2
+          - path: /oauth2/start
+            pathType: Prefix
+            backend:
+              service:
+                name: oauth2-proxy-local
+                port:
+                  number: 4180
+          - path: /oauth2/callback
+            pathType: Exact
+            backend:
+              service:
+                name: oauth2-proxy-local
+                port:
+                  number: 4180
+          - path: /oauth2/auth
+            pathType: Exact
+            backend:
+              service:
+                name: oauth2-proxy-local
+                port:
+                  number: 4180
+          - path: /oauth2/signout
+            pathType: Prefix
+            backend:
+              service:
+                name: oauth2-proxy-local
+                port:
+                  number: 4180
+          - path: /oauth2/static
             pathType: Prefix
             backend:
               service:
@@ -34,7 +62,35 @@ spec:
     - host: terraviz.k3s-lab.local
       http:
         paths:
-          - path: /oauth2
+          - path: /oauth2/start
+            pathType: Prefix
+            backend:
+              service:
+                name: oauth2-proxy-local
+                port:
+                  number: 4180
+          - path: /oauth2/callback
+            pathType: Exact
+            backend:
+              service:
+                name: oauth2-proxy-local
+                port:
+                  number: 4180
+          - path: /oauth2/auth
+            pathType: Exact
+            backend:
+              service:
+                name: oauth2-proxy-local
+                port:
+                  number: 4180
+          - path: /oauth2/signout
+            pathType: Prefix
+            backend:
+              service:
+                name: oauth2-proxy-local
+                port:
+                  number: 4180
+          - path: /oauth2/static
             pathType: Prefix
             backend:
               service:
