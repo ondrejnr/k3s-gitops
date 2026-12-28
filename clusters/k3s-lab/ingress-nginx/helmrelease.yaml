@@ -40,5 +40,10 @@ spec:
         default: false
       service:
         type: LoadBalancer
+      # Flagger's nginx canary analysis reads the controller's request
+      # metrics (nginx_ingress_controller_requests); expose the metrics
+      # port so vmagent can scrape it.
       metrics:
-        enabled: false
+        enabled: true
+        serviceMonitor:
+          enabled: false

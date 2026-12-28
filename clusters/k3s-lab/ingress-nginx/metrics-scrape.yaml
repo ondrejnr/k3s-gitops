@@ -1,0 +1,17 @@
+# Flagger's nginx canary analysis queries nginx_ingress_controller_requests
+# from VictoriaMetrics; vmagent scrapes the controller's metrics port through
+# this VMServiceScrape (vmagent selects all scrapes by default).
+apiVersion: operator.victoriametrics.com/v1beta1
+kind: VMServiceScrape
+metadata:
+  name: ingress-nginx-controller
+  namespace: ingress-nginx
+spec:
+  endpoints:
+    - port: metrics
+      interval: 30s
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: ingress-nginx
+      app.kubernetes.io/instance: ingress-nginx
+      app.kubernetes.io/component: controller
