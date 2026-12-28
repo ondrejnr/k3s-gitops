@@ -65,14 +65,17 @@ metadata:
   annotations:
     nginx.ingress.kubernetes.io/force-ssl-redirect: "true"
     # Replaces the Traefik replacePathRegex middleware:
-    # ^/api/(.*) -> /gitlab/api/$1.
-    nginx.ingress.kubernetes.io/rewrite-target: /gitlab/api/$2
+    # ^/api/v4/(.*) -> /gitlab/api/v4/$1. Scoped to /api/v4 because the
+    # regex location would otherwise win over the prefix locations of the
+    # flux-web catch-all (/api/v1/...) and the stategraph webhook paths
+    # (/api/v1/gitlab/..., /api/gitlab/v1/...).
+    nginx.ingress.kubernetes.io/rewrite-target: /gitlab/api/v4/$2
 spec:
   ingressClassName: nginx
   rules:
     - http:
         paths:
-          - path: /api(/|$)(.*)
+          - path: /api/v4(/|$)(.*)
             pathType: ImplementationSpecific
             backend:
               service:
