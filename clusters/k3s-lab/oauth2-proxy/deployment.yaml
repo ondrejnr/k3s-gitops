@@ -21,9 +21,20 @@ spec:
     spec:
       nodeSelector:
         kubernetes.io/hostname: k3s-cp
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
       containers:
         - name: oauth2-proxy
           image: quay.io/oauth2-proxy/oauth2-proxy:v7.7.0
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
           args:
             - --http-address=0.0.0.0:4180
             # Distinct proxy prefix: the flux-operator web UI serves its own
