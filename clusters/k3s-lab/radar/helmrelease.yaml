@@ -24,6 +24,10 @@ spec:
     basePath: /radar
     auth:
       mode: proxy
+      # Without a persistent secret Radar generates a random session HMAC
+      # key at every pod start, so each restart invalidates all browser
+      # session cookies (401 "Session cookie HMAC verification failed").
+      existingSecret: radar-auth-secret
       proxy:
         # oauth2-proxy set-xauthrequest injects these headers.
         userHeader: "X-Auth-Request-User"
