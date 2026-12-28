@@ -127,9 +127,23 @@ spec:
       automountServiceAccountToken: false
       nodeSelector:
         kubernetes.io/hostname: cloud-worker
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 100
+        runAsGroup: 101
+        seccompProfile:
+          type: RuntimeDefault
       containers:
         - name: caddy
           image: caddy:2.11.9-alpine
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+              # hostPort 80/443: a non-root process needs this to bind
+              # privileged ports; everything else is dropped.
+              add: ["NET_BIND_SERVICE"]
           ports:
             - name: http
               containerPort: 80
