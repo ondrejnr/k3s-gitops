@@ -61,7 +61,7 @@ spec:
         # UI overlay: serves the redesigned static frontend and proxies /api,
         # /icons and snapshots to the terraviz container on localhost:8081.
         - name: ui
-          image: 192.168.93.10:30500/ondrej-group/k3s-gitops/terraviz-ui:main-v2 # {"$imagepolicy": "flux-system:terraviz-ui"}
+          image: 192.168.93.10:30500/ondrej-group/k3s-gitops/terraviz-ui:main-v2@sha256:d21515353b2de028b485c6b710dbef02642173ed46b6e48acac43c00c8868dab # {"$imagepolicy": "flux-system:terraviz-ui"}
           imagePullPolicy: IfNotPresent
           ports:
             - name: http
