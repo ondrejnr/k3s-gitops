@@ -135,6 +135,8 @@ spec:
               readOnly: true
             - name: tmp
               mountPath: /tmp
+            - name: cache
+              mountPath: /var/cache/nginx
       volumes:
         - name: config
           configMap:
@@ -143,6 +145,8 @@ spec:
           secret:
             secretName: terrakube-tls
         - name: tmp
+          emptyDir: {}
+        - name: cache
           emptyDir: {}
 ---
 apiVersion: v1
