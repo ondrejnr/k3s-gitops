@@ -15,3 +15,12 @@ spec:
     kind: GitRepository
     name: flux-system
   timeout: 10m
+  healthChecks:
+    - apiVersion: apps/v1
+      kind: Deployment
+      name: stategraph
+      namespace: stategraph
+    - apiVersion: apps/v1
+      kind: Deployment
+      name: stategraph-edge
+      namespace: stategraph

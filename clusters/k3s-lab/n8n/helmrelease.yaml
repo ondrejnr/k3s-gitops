@@ -21,6 +21,7 @@ spec:
   upgrade:
     remediation:
       retries: 3
+    failurePolicy: rollback
   values:
     queueMode:
       enabled: false

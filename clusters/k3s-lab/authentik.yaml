@@ -15,3 +15,12 @@ spec:
     kind: GitRepository
     name: flux-system
   timeout: 10m0s
+  healthChecks:
+    - apiVersion: apps/v1
+      kind: Deployment
+      name: authentik-server
+      namespace: authentik
+    - apiVersion: apps/v1
+      kind: Deployment
+      name: authentik-worker
+      namespace: authentik

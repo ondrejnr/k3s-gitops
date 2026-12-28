@@ -13,6 +13,13 @@ spec:
         kind: HelmRepository
         name: skyhook
         namespace: radar
+  install:
+    remediation:
+      retries: 3
+  upgrade:
+    remediation:
+      retries: 3
+    failurePolicy: rollback
   # oauth2-proxy forward-auth authenticates the browser and injects
   # X-Auth-Request-User / X-Auth-Request-Groups; Radar's proxy auth mode
   # turns those into per-user Kubernetes impersonation, so K8s RBAC decides

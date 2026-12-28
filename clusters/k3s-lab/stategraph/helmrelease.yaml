@@ -14,6 +14,13 @@ spec:
         kind: HelmRepository
         name: stategraph
         namespace: stategraph
+  install:
+    remediation:
+      retries: 3
+  upgrade:
+    remediation:
+      retries: 3
+    failurePolicy: rollback
   # The console builds its "View on GitLab" links from the hardcoded
   # https://gitlab.com default and ignores the configured webBaseUrl, so the
   # historical GitLab Orchestration records in the restored database link to a

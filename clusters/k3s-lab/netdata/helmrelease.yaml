@@ -20,6 +20,7 @@ spec:
   upgrade:
     remediation:
       retries: 3
+    failurePolicy: rollback
   # The chart only renders runAsUser/runAsGroup/fsGroup from parent.securityContext,
   # so the container hardening (no privilege escalation, read-only root fs, dropped
   # capabilities) is patched in below. The writable emptyDirs cover the paths netdata

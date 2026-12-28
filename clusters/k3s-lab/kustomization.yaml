@@ -31,6 +31,10 @@ secretGenerator:
     namespace: gitops-portal
     files:
       - ca.crt=authentik-ca.crt
+  - name: lab-ca
+    namespace: terraviz
+    files:
+      - ca.crt=authentik-ca.crt
 generatorOptions:
   disableNameSuffixHash: true
 resources:

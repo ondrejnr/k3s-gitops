@@ -12,3 +12,12 @@ spec:
     kind: GitRepository
     name: flux-system
   timeout: 10m
+  healthChecks:
+    - apiVersion: apps/v1
+      kind: Deployment
+      name: oauth2-proxy
+      namespace: oauth2-proxy
+    - apiVersion: apps/v1
+      kind: Deployment
+      name: oauth2-proxy-local
+      namespace: oauth2-proxy

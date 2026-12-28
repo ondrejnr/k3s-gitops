@@ -58,6 +58,40 @@ spec:
           kubernetes.io/metadata.name: flux-system
 ---
 apiVersion: image.toolkit.fluxcd.io/v1
+kind: ImageRepository
+metadata:
+  name: terraviz
+  namespace: terraviz
+spec:
+  image: 192.168.93.10:30500/ondrej-group/k3s-gitops/terraviz
+  interval: 3m0s
+  certSecretRef:
+    name: lab-ca
+  exclusionList:
+    - '^[0-9a-f]{40}$'
+  accessFrom:
+    namespaceSelectors:
+      - matchLabels:
+          kubernetes.io/metadata.name: flux-system
+---
+apiVersion: image.toolkit.fluxcd.io/v1
+kind: ImageRepository
+metadata:
+  name: terraviz-ui
+  namespace: terraviz
+spec:
+  image: 192.168.93.10:30500/ondrej-group/k3s-gitops/terraviz-ui
+  interval: 3m0s
+  certSecretRef:
+    name: lab-ca
+  exclusionList:
+    - '^[0-9a-f]{40}$'
+  accessFrom:
+    namespaceSelectors:
+      - matchLabels:
+          kubernetes.io/metadata.name: flux-system
+---
+apiVersion: image.toolkit.fluxcd.io/v1
 kind: ImagePolicy
 metadata:
   name: gitops-portal
@@ -74,6 +108,44 @@ spec:
     extract: '$build'
   policy:
     numerical:
+      order: asc
+  digestReflectionPolicy: IfNotPresent
+---
+apiVersion: image.toolkit.fluxcd.io/v1
+kind: ImagePolicy
+metadata:
+  name: terraviz
+  namespace: flux-system
+spec:
+  imageRepositoryRef:
+    name: terraviz
+    namespace: terraviz
+  # The manual builds tag main-<short SHA> without a timestamp, so the
+  # newest build cannot be told apart by the tag alone. Alphabetical order
+  # picks the lexically last tag; switch the build to date-based tags
+  # (like gitops-portal) before relying on this for real updates.
+  filterTags:
+    pattern: '^main-.+'
+  policy:
+    alphabetical:
+      order: asc
+  digestReflectionPolicy: IfNotPresent
+---
+apiVersion: image.toolkit.fluxcd.io/v1
+kind: ImagePolicy
+metadata:
+  name: terraviz-ui
+  namespace: flux-system
+spec:
+  imageRepositoryRef:
+    name: terraviz-ui
+    namespace: terraviz
+  # Same manual main-v<N> tags; alphabetical order picks the highest N as
+  # long as N stays zero-padded or single-digit.
+  filterTags:
+    pattern: '^main-.+'
+  policy:
+    alphabetical:
       order: asc
   digestReflectionPolicy: IfNotPresent
 ---

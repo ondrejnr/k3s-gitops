@@ -15,3 +15,12 @@ spec:
     kind: GitRepository
     name: flux-system
   timeout: 15m
+  healthChecks:
+    - apiVersion: apps/v1
+      kind: Deployment
+      name: terrakube-api
+      namespace: terrakube
+    - apiVersion: apps/v1
+      kind: Deployment
+      name: terrakube-executor
+      namespace: terrakube

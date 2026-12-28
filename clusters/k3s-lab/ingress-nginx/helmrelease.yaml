@@ -24,6 +24,7 @@ spec:
   upgrade:
     remediation:
       retries: 3
+    failurePolicy: rollback
   values:
     controller:
       # auth-snippet lets the SSO ingresses inject the forwarded headers the

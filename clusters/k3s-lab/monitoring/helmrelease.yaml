@@ -24,6 +24,7 @@ spec:
     crds: CreateReplace
     remediation:
       retries: 3
+    failurePolicy: rollback
   values:
     fullnameOverride: vmks
 

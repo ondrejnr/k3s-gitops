@@ -12,3 +12,8 @@ spec:
     kind: GitRepository
     name: flux-system
   timeout: 10m
+  healthChecks:
+    - apiVersion: apps/v1
+      kind: Deployment
+      name: ingress-nginx-controller
+      namespace: ingress-nginx
