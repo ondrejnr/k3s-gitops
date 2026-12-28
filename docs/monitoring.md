@@ -166,6 +166,17 @@ Every reboot of `k3s-cp` makes CloudNativePG fail over, so expect `CNPGFailoverD
 
 Requests and limits are set for every component in the chart values. Retention is 3 days. VictoriaMetrics requests 512Mi and has a 1Gi limit; its 230MiB internal cache budget leaves room for queries and the file cache. The previous 640Mi limit caused an OOM kill during slow concurrent queries. `-inmemoryDataFlushInterval=30s` (default 5s) reduces fsync frequency; an unclean shutdown can lose up to the last 30 seconds of samples. Grafana requests 300m CPU/512Mi, has limits of 2 CPU/1536Mi and `GOMEMLIMIT=512MiB`; its probes allow a slow start, and `plugins.preinstall_disabled` stops it from downloading bundled apps at start. Check the real use with `kubectl top pods -n monitoring` and the node headroom with `kubectl top nodes` before raising retention or adding targets.
 
+## Security posture (Radar Checks)
+
+Radar's audit (Checks page) is kept at zero fixable danger findings. Every workload runs with `allowPrivilegeEscalation: false`, dropped capabilities and seccomp `RuntimeDefault`; most also run non-root with a read-only root filesystem:
+
+- VictoriaMetrics components (vmsingle, vmagent, vmalert, alertmanager) use the operator's `useStrictSecurity: true` (non-root 65534, read-only root fs).
+- authentik, terrakube (api/ui/executor/dex/proxy), alloy and oauth2-proxy set their container securityContext through chart values or postRender patches; netdata-parent gets its hardening through a postRender patch plus emptyDirs for `/var/cache/netdata`, `/var/lib/netdata` and `/tmp`.
+- node-exporter runs without hostPID (no enabled collector needs it) and grafana's root `init-chown-data` init container is disabled because the local-path volume is already owned by 472:472.
+- alloy-journal keeps uid 0 for the journal files (plus `spc_t` under SELinux) but blocks privilege escalation.
+
+The only remaining High findings are beyla's `privileged`, `hostPID` and `privilegeEscalation`: eBPF instrumentation of the host network requires them by design. To hide them from the Checks page, annotate the beyla DaemonSet with `radarhq.io/ignore-checks`. The remaining Medium findings (single replica, automounted SA tokens, orphaned ConfigMaps) are accepted lab-wide trade-offs.
+
 ## Troubleshooting
 
 Keep the release under Flux ownership; do not install the chart manually with default values or delete its Helm history. With `fullnameOverride: vmks`, the intended VMAgent, VMAlert, VMAlertmanager and VMSingle are all named `vmks`. A parallel set named `vmks-victoria-metrics-k8s-stack` indicates a default-value installation, not HA. Its datasource ConfigMap can overwrite the intended sources with the same UIDs, and its scrapes duplicate API/kubelet work. Compare objects with `helm get manifest vmks -n monitoring` before targeted cleanup; preserve PVCs and the original `vmsingle-vmks` data.
