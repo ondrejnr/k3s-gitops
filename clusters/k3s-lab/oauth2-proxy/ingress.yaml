@@ -38,13 +38,6 @@ spec:
                 name: oauth2-proxy
                 port:
                   number: 4180
-          - path: /oauth2/auth
-            pathType: Exact
-            backend:
-              service:
-                name: oauth2-proxy
-                port:
-                  number: 4180
           - path: /oauth2/signout
             pathType: Prefix
             backend:
