@@ -38,7 +38,7 @@ data:
           enabled: true,
         },
       ],
-      // Python dependencies in the telemetry app.
+      // Python dependencies in the telemetry app (pip_requirements manager
+      // is enabled by default).
       "pip-compile": { enabled: false },
-      "requirements.txt" : { enabled: true },
     };
