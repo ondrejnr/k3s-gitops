@@ -1,7 +1,19 @@
 # Lua module that logs in to the EMQX dashboard API and injects the
-# resulting JWT as the Authorization header, so the dashboard opens
-# without its own login prompt. The token is cached per worker process
-# and refreshed 5 minutes before expiry.
+# resulting JWT into the dashboard SPA's localStorage, so the dashboard
+# opens without its own login form (EMQX CE has no dashboard SSO).
+#
+# The SPA stores the session as:
+#   localStorage["uKV5"] = <random 4-char key>
+#   localStorage[<key>]   = CryptoJS.AES.encrypt(JSON.stringify(user),
+#                                "YWSCVU8Z55N9N1G1").toString()
+# where user = {token: ..., username: ...}. CryptoJS AES.encrypt with a
+# passphrase uses the OpenSSL EVP_BytesToKey format ("U2FsdGVkX1..." =
+# base64("Salted__" + salt + ciphertext)), which this module reproduces
+# with resty.aes and resty.md5.
+#
+# For the index.html request the module serves the page with a small
+# injected script that writes the two localStorage entries and reloads.
+# For API requests it injects the Bearer token directly.
 apiVersion: v1
 kind: ConfigMap
 metadata:
@@ -11,11 +23,15 @@ data:
   emqx_autologin.lua: |
     local http = require("resty.http")
     local cjson = require("cjson.safe")
+    local aes = require("resty.aes")
+    local md5 = require("resty.md5")
 
     local EMQX_HOST = "emqx.telemetry.svc.cluster.local"
     local EMQX_PORT = 18083
     local EMQX_USER = "admin"
     local EMQX_PASS = "emqx-lab-dashboard"
+    local SPA_KEY = "YWSCVU8Z55N9N1G1"
+    local KEY_LOCATOR = "uKV5"
 
     -- per-worker token cache
     local cached_token = nil
@@ -26,9 +42,7 @@ data:
       httpc:set_timeout(3000)
       local res, err = httpc:request_uri("http://" .. EMQX_HOST .. ":" .. EMQX_PORT .. "/api/v5/login", {
         method = "POST",
-        headers = {
-          ["Content-Type"] = "application/json",
-        },
+        headers = { ["Content-Type"] = "application/json" },
         body = cjson.encode({ username = EMQX_USER, password = EMQX_PASS }),
       })
       if not res then
@@ -60,13 +74,76 @@ data:
       return token
     end
 
+    -- OpenSSL EVP_BytesToKey with MD5: key(32) + iv(16) from pass+salt
+    local function evp_bytes_to_key(pass, salt)
+      local d = {}
+      local prev = ""
+      for _ = 1, 3 do
+        local h = md5.new()
+        h:update(prev)
+        h:update(pass)
+        h:update(salt)
+        prev = h:final()
+        table.insert(d, prev)
+      end
+      local key = string.sub(d[1] .. d[2], 1, 32)
+      local iv = string.sub(d[2] .. d[3], 1, 16)
+      return key, iv
+    end
+
+    -- CryptoJS.AES.encrypt(plaintext, passphrase) compatible output:
+    -- base64("Salted__" + 8-byte salt + AES-256-CBC ciphertext)
+    local function cryptojs_encrypt(plaintext, passphrase)
+      local salt = ""
+      for _ = 1, 8 do
+        salt = salt .. string.char(math.random(0, 255))
+      end
+      local key, iv = evp_bytes_to_key(passphrase, salt)
+      local aes256 = aes:new(key, nil, aes.cipher(256, "cbc"), { iv = iv })
+      -- PKCS#7 padding to 16 bytes
+      local pad = 16 - (#plaintext % 16)
+      local padded = plaintext .. string.rep(string.char(pad), pad)
+      local encrypted = aes256:encrypt(padded)
+      return ngx.encode_base64("Salted__" .. salt .. encrypted)
+    end
+
     local function run()
       local token = get_token()
       if not token then
         ngx.log(ngx.ERR, "emqx autologin: could not obtain token, passing request through")
         return
       end
-      ngx.req.set_header("Authorization", "Bearer " .. token)
+
+      local uri = ngx.var.uri
+      -- API requests: inject the Bearer token directly.
+      if string.find(uri, "/api/", 1, true) then
+        ngx.req.set_header("Authorization", "Bearer " .. token)
+        return
+      end
+
+      -- index.html: serve the page with a script that seeds localStorage.
+      local user = cjson.encode({ token = token, username = EMQX_USER })
+      local blob = cryptojs_encrypt(user, SPA_KEY)
+      local inject = '<script>(function(){var k=localStorage.getItem("' .. KEY_LOCATOR ..
+        '");if(!k){localStorage.setItem("' .. KEY_LOCATOR .. '","' .. blob ..
+        '");localStorage.setItem("' .. KEY_LOCATOR .. '","' .. KEY_LOCATOR ..
+        '");location.reload();}})();</script>'
+
+      local httpc = http.new()
+      httpc:set_timeout(3000)
+      local res, err = httpc:request_uri("http://" .. EMQX_HOST .. ":" .. EMQX_PORT .. "/", {
+        method = "GET",
+        headers = { ["Accept"] = "text/html" },
+      })
+      if not res or res.status ~= 200 then
+        ngx.log(ngx.ERR, "emqx autologin: index fetch failed: " .. tostring(err))
+        return
+      end
+      local body = res.body
+      local injected = string.gsub(body, "</head>", inject .. "</head>", 1)
+      ngx.header.content_length = #injected
+      ngx.print(injected)
+      ngx.exit(ngx.HTTP_OK)
     end
 
     return { run = run }
