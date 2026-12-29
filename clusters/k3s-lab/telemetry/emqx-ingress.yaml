@@ -24,15 +24,17 @@ metadata:
     # modules (mounted from the emqx-autologin ConfigMap) log in to the EMQX
     # API, inject the Bearer token on API requests and seed the SPA
     # localStorage on the index request, so the dashboard opens without a
-    # login form.
-    nginx.ingress.kubernetes.io/configuration-snippet: |
-      proxy_set_header Cookie "";
-      set $emqx_token "";
-      access_by_lua_file /etc/nginx/lua/emqx_token.lua;
+    # login form. The internal seed location lives in the server snippet
+    # because a location cannot be nested inside the snippet's location.
+    nginx.ingress.kubernetes.io/server-snippet: |
       location = /_emqx_seed {
         internal;
         content_by_lua_file /etc/nginx/lua/emqx_seed.lua;
       }
+    nginx.ingress.kubernetes.io/configuration-snippet: |
+      proxy_set_header Cookie "";
+      set $emqx_token "";
+      access_by_lua_file /etc/nginx/lua/emqx_token.lua;
 spec:
   ingressClassName: nginx
   tls:
