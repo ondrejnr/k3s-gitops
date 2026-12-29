@@ -1,7 +1,7 @@
-# EMQX MQTT broker: the telemetry simulator publishes MQTT messages instead
-# of HTTP POSTs, and the ingester subscribes and pushes them into the Redis
-# stream. Single replica on cloud-worker; the dashboard is exposed through
-# ingress-nginx behind the oauth2-proxy SSO gate.
+# EMQX MQTT broker: the telemetry simulator publishes sensor points as MQTT
+# messages instead of HTTP POSTs, and the ingester subscribes and pushes them
+# into the Redis stream. Single replica on cloud-worker; the dashboard is
+# exposed through ingress-nginx behind the oauth2-proxy SSO gate.
 apiVersion: helm.toolkit.fluxcd.io/v2
 kind: HelmRelease
 metadata:
@@ -13,7 +13,7 @@ spec:
   chart:
     spec:
       chart: emqx
-      version: 6.4.1
+      version: 5.8.9
       sourceRef:
         kind: HelmRepository
         name: emqx
@@ -26,8 +26,6 @@ spec:
       retries: 3
   values:
     replicaCount: 1
-    # The image runs as emqx (uid 1000); keep it non-root without escalation.
-    # The chart's default securityContext already drops capabilities.
     nodeSelector:
       kubernetes.io/hostname: cloud-worker
     resources:
@@ -39,15 +37,13 @@ spec:
         memory: 768Mi
     persistence:
       enabled: false
-    emqxLicence:
-      # Community edition: no licence file.
-      type: default
     emqxConfig:
-      EMQX_NAME: emqx
-      EMQX_HOST: 127.0.0.1
+      # Single node: no DNS-based cluster discovery needed.
+      EMQX_CLUSTER__DISCOVERY_STRATEGY: "singleton"
       # Anonymous MQTT clients are allowed inside the cluster network; the
       # broker is not exposed outside the namespace (NetworkPolicy).
       EMQX_ALLOW_ANONYMOUS: "true"
+      EMQX_DASHBOARD__DEFAULT_USERNAME: "admin"
       EMQX_DASHBOARD__DEFAULT_PASSWORD: "emqx-lab-dashboard"
     service:
       type: ClusterIP
