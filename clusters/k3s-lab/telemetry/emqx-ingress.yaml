@@ -27,6 +27,11 @@ metadata:
     nginx.ingress.kubernetes.io/configuration-snippet: |
       proxy_set_header Cookie "";
       proxy_set_header Accept-Encoding "";
+      # The SPA assets are served with long-lived cache headers, which would
+      # keep the unpatched app.js in the browser and break the pre-auth
+      # guard rewrite after ingress changes.
+      proxy_hide_header Cache-Control;
+      add_header Cache-Control "no-cache" always;
       sub_filter_types text/html application/javascript;
       sub_filter_once off;
       sub_filter 'state:{user:_()||{}' 'state:{user:(window.__EMQX_PREAUTH__||_()||{})';
