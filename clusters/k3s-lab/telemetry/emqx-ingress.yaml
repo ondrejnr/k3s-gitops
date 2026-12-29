@@ -20,12 +20,19 @@ metadata:
     # The dashboard SPA keeps its auth token in localStorage, so it needs no
     # cookies. On the shared origin the browser sends every cookie (authentik
     # session, oauth2-proxy, ...) and EMQX's Cowboy server rejects request
-    # headers over ~4k with HTTP 431 — strip the Cookie header. The Lua module
-    # (mounted from the emqx-autologin ConfigMap) logs in to the EMQX API and
-    # injects the Bearer token, so the dashboard opens without a login form.
+    # headers over ~4k with HTTP 431 — strip the Cookie header. The Lua
+    # modules (mounted from the emqx-autologin ConfigMap) log in to the EMQX
+    # API, inject the Bearer token on API requests and seed the SPA
+    # localStorage on the index request, so the dashboard opens without a
+    # login form.
     nginx.ingress.kubernetes.io/configuration-snippet: |
       proxy_set_header Cookie "";
-      access_by_lua_file /etc/nginx/lua/emqx_autologin.lua;
+      set $emqx_token "";
+      access_by_lua_file /etc/nginx/lua/emqx_token.lua;
+      location = /_emqx_seed {
+        internal;
+        content_by_lua_file /etc/nginx/lua/emqx_seed.lua;
+      }
 spec:
   ingressClassName: nginx
   tls:
