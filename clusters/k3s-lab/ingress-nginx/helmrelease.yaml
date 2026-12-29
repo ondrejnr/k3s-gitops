@@ -53,6 +53,9 @@ spec:
         # enough. All ingresses come from this Git repository, so the
         # snippet risk is contained.
         annotations-risk-level: Critical
+        # sub_filter (EMQX pre-auth, Vault OIDC auto-login) needs response
+        # buffering; the chart default is off.
+        proxy-buffering: "on"
       service:
         type: LoadBalancer
       metrics:
