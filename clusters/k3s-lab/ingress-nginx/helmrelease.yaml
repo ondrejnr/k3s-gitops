@@ -52,6 +52,18 @@ spec:
         # Critical, so High is not enough. All ingresses come from this
         # Git repository, so the snippet risk is contained.
         annotations-risk-level: Critical
+      # Lua module mounted into the controller image; the emqx-dashboard
+      # Ingress runs it via access_by_lua_file to log in to the EMQX
+      # dashboard API automatically (EMQX CE has no dashboard SSO).
+      extraVolumes:
+        - name: emqx-autologin
+          configMap:
+            name: emqx-autologin
+      extraVolumeMounts:
+        - name: emqx-autologin
+          mountPath: /etc/nginx/lua/emqx_autologin.lua
+          subPath: emqx_autologin.lua
+          readOnly: true
       service:
         type: LoadBalancer
       metrics:

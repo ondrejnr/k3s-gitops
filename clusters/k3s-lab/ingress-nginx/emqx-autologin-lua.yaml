@@ -1,0 +1,72 @@
+# Lua module that logs in to the EMQX dashboard API and injects the
+# resulting JWT as the Authorization header, so the dashboard opens
+# without its own login prompt. The token is cached per worker process
+# and refreshed 5 minutes before expiry.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: emqx-autologin
+  namespace: ingress-nginx
+data:
+  emqx_autologin.lua: |
+    local http = require("resty.http")
+    local cjson = require("cjson.safe")
+
+    local EMQX_HOST = "emqx.telemetry.svc.cluster.local"
+    local EMQX_PORT = 18083
+    local EMQX_USER = "admin"
+    local EMQX_PASS = "emqx-lab-dashboard"
+
+    -- per-worker token cache
+    local cached_token = nil
+    local token_exp = 0
+
+    local function fetch_token()
+      local httpc = http.new()
+      httpc:set_timeout(3000)
+      local res, err = httpc:request_uri("http://" .. EMQX_HOST .. ":" .. EMQX_PORT .. "/api/v5/login", {
+        method = "POST",
+        headers = {
+          ["Content-Type"] = "application/json",
+        },
+        body = cjson.encode({ username = EMQX_USER, password = EMQX_PASS }),
+      })
+      if not res then
+        ngx.log(ngx.ERR, "emqx autologin request failed: " .. tostring(err))
+        return nil
+      end
+      if res.status ~= 200 then
+        ngx.log(ngx.ERR, "emqx autologin status " .. res.status)
+        return nil
+      end
+      local data = cjson.decode(res.body)
+      if not data or not data.token then
+        ngx.log(ngx.ERR, "emqx autologin: no token in response")
+        return nil
+      end
+      return data.token
+    end
+
+    local function get_token()
+      local now = ngx.time()
+      if cached_token and now < token_exp - 300 then
+        return cached_token
+      end
+      local token = fetch_token()
+      if token then
+        cached_token = token
+        token_exp = now + 3600
+      end
+      return token
+    end
+
+    local function run()
+      local token = get_token()
+      if not token then
+        ngx.log(ngx.ERR, "emqx autologin: could not obtain token, passing request through")
+        return
+      end
+      ngx.req.set_header("Authorization", "Bearer " .. token)
+    end
+
+    return { run = run }
