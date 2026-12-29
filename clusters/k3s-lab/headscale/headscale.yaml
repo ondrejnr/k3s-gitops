@@ -71,7 +71,6 @@ data:
         split: {}
       search_domains: []
       extra_records: []
-      extra_records_path: ""
 
     log:
       level: info

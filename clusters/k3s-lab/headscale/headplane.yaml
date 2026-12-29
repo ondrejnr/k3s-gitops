@@ -57,7 +57,9 @@ data:
       api_key_path: "/etc/headplane/secrets/api_key"
 
     # Limited mode: no Docker, no Kubernetes, no proc integration. Headplane
-    # only drives Headscale through its API.
+    # only drives Headscale through its API. The kubernetes block must still
+    # carry pod_name because the config validator requires it when the
+    # section is present.
     integration:
       agent:
         enabled: false
@@ -65,6 +67,8 @@ data:
         enabled: false
       kubernetes:
         enabled: false
+        validate_manifest: false
+        pod_name: "headplane"
       proc:
         enabled: false
 ---
