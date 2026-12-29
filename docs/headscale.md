@@ -5,7 +5,7 @@ A self-hosted [Tailscale](https://tailscale.com) control server ([Headscale](htt
 | What | Where |
 | --- | --- |
 | Headplane UI | `https://192.168.93.10/admin` (lab SSO, oauth2-proxy forward-auth) |
-| Headscale control server | `http://164.5.250.37:30800` (NodePort, public edge) |
+| Headscale control server | `http://164.5.250.37:30800` (hostPort on the `cloud-worker` pod, public edge) |
 | Manifests | [clusters/k3s-lab/headscale/](../clusters/k3s-lab/headscale/) |
 | Secrets | `clusters/k3s-lab/secrets/headplane-secrets.sops.yaml` (cookie secret, Headscale API key) |
 
@@ -19,7 +19,7 @@ A self-hosted [Tailscale](https://tailscale.com) control server ([Headscale](htt
 ## Access
 
 - **UI**: `https://192.168.93.10/admin` redirects to Authentik sign-in (group `labops-sso-admins` through the oauth2-proxy forward-auth gate, the same pattern as Radar). oauth2-proxy injects `X-Auth-Request-*` headers; Headplane's `proxy_auth` trusts them from the pod CIDR (`10.42.0.0/16`) and maps the SSO user to a Headplane session. The first signed-in user becomes the **owner**.
-- **Tailnet clients** (laptops, phones with the Tailscale app): `tailscale up --login-server http://164.5.250.37:30800`. The Noise protocol is a plain TCP stream, so it cannot go through the nginx ingress; the NodePort 30800 is open on the public edge firewall (`/etc/nftables/lab-edge.nft` on `cloud-worker`).
+- **Tailnet clients** (laptops, phones with the Tailscale app): `tailscale up --login-server http://164.5.250.37:30800`. The Noise protocol is a plain TCP stream, so it cannot go through the nginx ingress. The pod exposes **hostPort 30800** (with `NET_BIND_SERVICE`) on `cloud-worker`, the public edge node — a NodePort/LoadBalancer port would only bind on `k3s-cp` (k3s ServiceLB runs there), which is unreachable from the internet. Port 30800 is open on the public edge firewall (`/etc/nftables/lab-edge.nft` on `cloud-worker`).
 - **Headscale API key** (for Headplane): mint with `kubectl -n headscale exec deploy/headscale -- headscale apikeys create --expiration 90d`, then update `api_key` in the SOPS secret and restart the deployment. The current key expires 2027-03-29.
 
 ## Headplane quirks (verified 2026-12-29)

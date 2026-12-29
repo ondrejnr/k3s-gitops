@@ -62,7 +62,7 @@ The active pipeline is **lab-ci**:
 | `.github/workflows/ci.yml` | manifests / terraform / test-telemetry checks | Disabled on GitHub (`disabled_manually`); the same checks run in lab-ci |
 | `.github/workflows/build.yml` | demo and telemetry image builds with buildx to GHCR | Disabled; lab-ci builds to the in-cluster registry instead |
 | `.github/workflows/image-updates.yml` + `scripts/ci/github_image_updates.py` | opens/reuses the Flux update PR, waits for checks, squash-merges | Disabled; ImageUpdateAutomation pushes to `main` directly |
-| In-cluster registry | `clusters/k3s-lab/lab-registry/` (kube-system) | `registry:2` on `k3s-cp`, NodePort `30500`, TLS from `headlamp-tls` (lab CA), anonymous in the lab network, data on a 10Gi local-path PVC |
+| In-cluster registry | `clusters/k3s-lab/lab-registry/` (kube-system) | `registry:2` on `k3s-cp`, reachable at `192.168.93.10:30500` through an ingress-nginx **TCP passthrough** (`tcp` values map `"30500": "kube-system/lab-registry:5000"`; the Service itself is a plain ClusterIP), TLS from `headlamp-tls` (lab CA), anonymous in the lab network, data on a 10Gi local-path PVC |
 | ImageRepository / ImagePolicy / ImageUpdateAutomation | `clusters/k3s-lab/image-automation.yaml` | Scan `192.168.93.10:30500/ondrej-group/k3s-gitops/{demo,telemetry}`, push rewritten pins to `main` |
 | Previews | `clusters/k3s-lab/previews/`, `deploy/preview/demo/` | ResourceSetInputProvider `GitHubPullRequest` (label `preview`), GitHub PR comments and commit statuses |
 | Flux Operator Web UI | `clusters/k3s-lab/flux-operator/` | ResourceSets and the Flux Web UI at `https://192.168.93.10/` |

@@ -22,8 +22,8 @@ Terraform binary, but a fresh executor on the worker crashed again while
 restoring that binary from MinIO. The executor therefore uses 768m and a 1536Mi
 container limit so cold runs have room for the restore, JVM and Terraform. The private module registry (a third
 JVM, about 250 MiB) is disabled because no lab workspace uses it; set
-`registry.enabled: true` and add port 8445/30445 back to `proxy.yaml` to restore
-it. The API and executor run on `cloud-worker`; on 2026-12-21 the UI, Dex,
+`registry.enabled: true` and add an ingress path for port 8445 to
+`proxy.yaml`/`ingress.yaml` to restore it. The API and executor run on `cloud-worker`; on 2026-12-21 the UI, Dex,
 Valkey, PostgreSQL and MinIO moved there too, leaving only the HTTPS proxy and
 the backup CronJob on `k3s-cp`. The PostgreSQL and MinIO data volumes were
 copied to `cloud-worker` with matching per-file checksums before the pods
@@ -31,10 +31,16 @@ restarted. Verify a cold plan, including the MinIO restore and log access,
 after moving it.
 
 ## Overview
-Terrakube provides a separate Terraform UI at `https://192.168.93.10:30443`.
-Its API (and Dex under `/dex`) uses port 30444; `https://192.168.93.10/terraform`
-redirects to the UI. The workstation must trust the
-existing K3s Lab Local Root CA. The HTTPS proxy and the backup CronJob stay on
+Terrakube provides a separate Terraform UI at `https://192.168.93.10/terraform`.
+Its API (and Dex under `/terraform-api/dex`) is served at
+`https://192.168.93.10/terraform-api`. Since the 2026-12-29 NodePort cleanup
+both paths go through the shared ingress-nginx origin
+([ingress.yaml](../clusters/k3s-lab/terrakube/ingress.yaml)): the UI Ingress
+rewrites `/terraform(/|$)(.*)` to `/$2`, the API Ingress passes the
+`/terraform-api` prefix through unchanged because the API routes are absolute.
+TLS terminates at ingress-nginx; the terrakube proxy itself is plain HTTP
+(listener 8080 for the UI, 8081 for the API + Dex). The workstation must trust
+the existing K3s Lab Local Root CA. The proxy and the backup CronJob stay on
 `k3s-cp`; the proxy restricts access to the lab LAN and cluster pod network.
 The API, executor, UI, Dex, Valkey, PostgreSQL and MinIO run on `cloud-worker`
 (they moved there on 2026-12-21). The API is stateless and connects to the
@@ -43,11 +49,10 @@ database over the WireGuard-backed cluster network. PostgreSQL and MinIO use
 until 2026-12-15 they used single-replica `longhorn-local` volumes on
 `vmware-worker`). The proxy
 allows the lab LAN (`192.168.93.0/24`), the pod network (`10.42.0.0/16`) and
-the `wg-cloud` tunnel (`10.88.0.0/24`). The executor calls the API through the
-NodePort `https://192.168.93.10:30444`; the Service uses
-`externalTrafficPolicy: Local`, so requests from pods on `cloud-worker` arrive
-with that node's tunnel address `10.88.0.2` and were rejected with 403 before
-the tunnel entry was added. The former entry for the GCP node's WireGuard
+the `wg-cloud` tunnel (`10.88.0.0/24`). The executor calls the API through
+`https://192.168.93.10/terraform-api`; requests from pods on `cloud-worker`
+arrive with that node's tunnel address `10.88.0.2` and were rejected with 403
+before the tunnel entry was added. The former entry for the GCP node's WireGuard
 address `10.77.0.1` was removed with that tunnel. Update the proxy allowlist if
 the node network changes.
 The proxy mounts its configuration using `subPath`; increment its
@@ -74,7 +79,8 @@ probe tolerates about three minutes (10 s timeout, every 30 s, six failures):
 with 3 s and three failures, GC pauses while the heap was faulted back from swap
 restarted the API while it still ran on `k3s-cp`, and each JVM warm-up then
 took a full CPU there.
-The API's `TerrakubeHostname` includes port 30444 so it generates reachable
+The API's `TerrakubeHostname` is `192.168.93.10/terraform-api` (the chart's
+`ingress.api.domain` carries the path) so it generates reachable
 state-upload and configuration-upload URLs; the chart's domain alone omits it.
 Increment the API's `state-hostname-version` pod annotation when changing that
 post-rendered value so its environment is reloaded.
