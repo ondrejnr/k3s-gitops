@@ -13,9 +13,6 @@ data:
       access_log /dev/stdout;
       client_body_temp_path /tmp/client;
       proxy_temp_path /tmp/proxy;
-      ssl_certificate /tls/tls.crt;
-      ssl_certificate_key /tls/tls.key;
-      ssl_protocols TLSv1.2 TLSv1.3;
       client_max_body_size 100m;
       # UI: served through the ingress-nginx /terraform path; TLS terminates
       # at ingress-nginx, so this listener is plain HTTP.
