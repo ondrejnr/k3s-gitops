@@ -45,6 +45,10 @@ spec:
       EMQX_ALLOW_ANONYMOUS: "true"
       EMQX_DASHBOARD__DEFAULT_USERNAME: "admin"
       EMQX_DASHBOARD__DEFAULT_PASSWORD: "emqx-lab-dashboard"
+      # The dashboard is pre-authenticated per page load (see emqx-ingress.yaml);
+      # a long token lifetime keeps the SPA session alive for a working day
+      # instead of logging out after the 60m default.
+      EMQX_DASHBOARD__TOKEN_EXPIRED_TIME: "12h"
     service:
       type: ClusterIP
     ingress:
