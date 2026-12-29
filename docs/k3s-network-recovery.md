@@ -71,6 +71,15 @@ publicly except SSH and WireGuard.
   and kubelet. It accepts only established traffic, ICMP, TCP 22 and UDP 51820.
   `firewalld` is disabled. Stopping the service deletes only its own table,
   never the K3s rules. `k3s-agent` has `Requires=lab-edge-firewall.service`.
+  **Never run `nft -f /etc/nftables/main.nft` on `cloud-worker`** (2026-12-29
+  incident): that sample config starts with `flush ruleset` (wiping the
+  `lab_edge` table and the K3s iptables rules) and installs a `nftables_svc`
+  table whose INPUT chain **rejects all UDP except ICMP**, which silently
+  kills the `wg-cloud` tunnel — handshakes arrive at the NIC but WireGuard
+  never sees them, and the cluster degrades into DNS failures on `k3s-cp`.
+  Edit `lab-edge.nft` and `systemctl restart lab-edge-firewall` instead; if
+  `nftables_svc` ever appears, `nft delete table inet nftables_svc` restores
+  the tunnel within a keepalive interval.
 - **Tunnel:** `wg-quick@wg-cloud`, `10.88.0.1` (`k3s-cp`) and `10.88.0.2`
   (VPS), MTU 1420 (measured path MTU 1500). The CP is behind NAT, so it dials
   `164.5.250.37:51820` with `PersistentKeepalive = 25`. The VPS allows
