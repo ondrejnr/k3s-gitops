@@ -1,0 +1,27 @@
+# Exempt the EMQX login API from the SSO gate so the dashboard SPA's
+# pre-auth XHR (injected by emqx-ingress.yaml) can reach it. The path is
+# exact, so no other EMQX API is exposed without SSO. The credentials it
+# accepts are the dashboard's own; every other dashboard route stays
+# behind the oauth2-proxy forward-auth gate.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: emqx-login-bypass
+  namespace: telemetry
+  annotations:
+    nginx.ingress.kubernetes.io/rewrite-target: /api/v5/login
+    nginx.ingress.kubernetes.io/force-ssl-redirect: "true"
+spec:
+  ingressClassName: nginx
+  tls:
+    - secretName: lab-tls
+  rules:
+    - http:
+        paths:
+          - path: /emqx/api/v5/login
+            pathType: Exact
+            backend:
+              service:
+                name: emqx
+                port:
+                  number: 18083

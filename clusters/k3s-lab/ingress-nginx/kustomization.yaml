@@ -2,4 +2,4 @@ resources:
   - namespace.yaml
   - helmrepository.yaml
   - helmrelease.yaml
-  - emqx-autologin-lua.yaml
+

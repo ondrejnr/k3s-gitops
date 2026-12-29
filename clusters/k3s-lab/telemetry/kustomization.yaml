@@ -9,4 +9,5 @@ resources:
   - deployment.yaml
   - emqx-ingress.yaml
   - emqx-ingress-redirect.yaml
+  - emqx-login-bypass.yaml
   - networkpolicy.yaml

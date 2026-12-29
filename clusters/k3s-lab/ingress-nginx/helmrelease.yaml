@@ -47,23 +47,12 @@ spec:
         default: false
       config:
         # Allow configuration-snippet annotations (used to strip cookies
-        # before proxying to EMQX, whose Cowboy server rejects request
-        # headers over ~4k with 431). configuration-snippet is rated
-        # Critical, so High is not enough. All ingresses come from this
-        # Git repository, so the snippet risk is contained.
+        # and inject the EMQX pre-auth script into the dashboard SPA,
+        # whose Cowboy server rejects request headers over ~4k with
+        # 431). configuration-snippet is rated Critical, so High is not
+        # enough. All ingresses come from this Git repository, so the
+        # snippet risk is contained.
         annotations-risk-level: Critical
-      # Lua module mounted into the controller image; the emqx-dashboard
-      # Ingress runs it via access_by_lua_file to log in to the EMQX
-      # dashboard API automatically (EMQX CE has no dashboard SSO).
-      extraVolumes:
-        - name: emqx-autologin
-          configMap:
-            name: emqx-autologin
-      extraVolumeMounts:
-        - name: emqx-autologin
-          mountPath: /etc/nginx/lua/emqx_autologin.lua
-          subPath: emqx_autologin.lua
-          readOnly: true
       service:
         type: LoadBalancer
       metrics:

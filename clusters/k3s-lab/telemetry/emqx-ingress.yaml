@@ -5,6 +5,13 @@
 # falls through to emqx-ingress-redirect.yaml: ingress-nginx orders
 # locations by path length, and a /emqx(/|$)(.*) path here would always
 # shadow the shorter redirect location.
+#
+# EMQX CE has no dashboard SSO, so the SPA is pre-authenticated the same
+# way as in the aiot-platform repo: a synchronous login XHR in the
+# injected <head> script stores the session in window.__EMQX_PREAUTH__,
+# and sub_filter rewrites the SPA's auth guard to commit it into the Vuex
+# store. The /api/v5/login path is exempt from the SSO gate (see
+# emqx-login-bypass.yaml) so that XHR can reach the EMQX API.
 apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:
@@ -17,24 +24,14 @@ metadata:
     nginx.ingress.kubernetes.io/rewrite-target: /$1
     nginx.ingress.kubernetes.io/use-regex: "true"
     nginx.ingress.kubernetes.io/force-ssl-redirect: "true"
-    # The dashboard SPA keeps its auth token in localStorage, so it needs no
-    # cookies. On the shared origin the browser sends every cookie (authentik
-    # session, oauth2-proxy, ...) and EMQX's Cowboy server rejects request
-    # headers over ~4k with HTTP 431 — strip the Cookie header. The Lua
-    # modules (mounted from the emqx-autologin ConfigMap) log in to the EMQX
-    # API, inject the Bearer token on API requests and seed the SPA
-    # localStorage on the index request, so the dashboard opens without a
-    # login form. The internal seed location lives in the server snippet
-    # because a location cannot be nested inside the snippet's location.
-    nginx.ingress.kubernetes.io/server-snippet: |
-      location = /_emqx_seed {
-        internal;
-        content_by_lua_file /etc/nginx/lua/emqx_seed.lua;
-      }
     nginx.ingress.kubernetes.io/configuration-snippet: |
       proxy_set_header Cookie "";
-      set $emqx_token "";
-      access_by_lua_file /etc/nginx/lua/emqx_token.lua;
+      proxy_set_header Accept-Encoding "";
+      sub_filter_types text/html application/javascript;
+      sub_filter_once off;
+      sub_filter 'state:{user:_()||{}' 'state:{user:(window.__EMQX_PREAUTH__||_()||{})';
+      sub_filter 'i&&!l.token&&c(o),t()' '(window.__EMQX_PREAUTH__&&!l.token&&s["a"].commit("UPDATE_USER_INFO",window.__EMQX_PREAUTH__)),t()';
+      sub_filter '</head>' '<script>(function(){try{var x=new XMLHttpRequest();x.open("POST","/emqx/api/v5/login",false);x.setRequestHeader("Content-Type","application/json");x.send(JSON.stringify({username:"admin",password:"emqx-lab-dashboard"}));if(x.status>=200&&x.status<300){window.__EMQX_PREAUTH__=JSON.parse(x.responseText);console.log("[AL] preauth OK");}else{console.error("[AL] preauth failed",x.status);}}catch(e){console.error("[AL] err",e);}})();</script></head>';
 spec:
   ingressClassName: nginx
   tls:
