@@ -1,4 +1,4 @@
-FROM python:3.12-alpine
+FROM python:3.15-alpine
 RUN adduser -D -u 65532 portal
 WORKDIR /app
 COPY portal.py /app/portal.py
