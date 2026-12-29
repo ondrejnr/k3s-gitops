@@ -1,0 +1,44 @@
+# Renovate bot configuration. The CronJob runs renovate against the
+# k3s-gitops repository and opens PRs for outdated Helm chart versions,
+# image tags and Python dependencies. Flux deploys whatever gets merged.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: renovate-config
+  namespace: renovate
+data:
+  config.js: |
+    module.exports = {
+      platform: "github",
+      endpoint: "https://api.github.com/",
+      token: process.env.RENOVATE_TOKEN,
+      autodiscover: false,
+      repositories: ["ondrejnr/k3s-gitops"],
+      onboarding: false,
+      requireConfig: "optional",
+      branchPrefix: "renovate/",
+      labels: ["renovate"],
+      prHourlyLimit: 5,
+      prConcurrentLimit: 10,
+      timezone: "Europe/Bratislava",
+      schedule: ["after 5am and before 7am every weekday"],
+      // Helm: the chart versions are pinned in HelmRelease files.
+      "helm-values": { enabled: false },
+      packageRules: [
+        {
+          // Group chart updates per repository to keep the PR count low.
+          matchManagers: ["helmv3"],
+          groupName: "helm charts",
+        },
+        {
+          // The telemetry images are date+SHA tagged by CI; only the
+          // gitops-portal uses date-based tags Renovate can bump.
+          matchDatasources: ["docker"],
+          matchPaths: ["clusters/k3s-lab/**"],
+          enabled: true,
+        },
+      ],
+      // Python dependencies in the telemetry app.
+      "pip-compile": { enabled: false },
+      "requirements.txt" : { enabled: true },
+    };

@@ -79,4 +79,6 @@ resources:
   - cafe-lab.yaml
   - gitops-portal.yaml
   - radar.yaml
+  - renovate
+  - vault
   - n8n.yaml

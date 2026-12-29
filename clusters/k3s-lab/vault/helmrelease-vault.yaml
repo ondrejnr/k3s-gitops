@@ -1,0 +1,62 @@
+# HashiCorp Vault for the lab: single replica on cloud-worker with file
+# storage. The UI is exposed through ingress-nginx behind the oauth2-proxy
+# SSO gate (see vault-ingress.yaml). Unseal keys and root token are
+# printed once by the initializer Job and must be stored in the lab
+# password manager; the server starts sealed after a restart.
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: vault
+  namespace: vault
+spec:
+  interval: 30m
+  timeout: 10m
+  chart:
+    spec:
+      chart: vault
+      version: 0.39.0
+      sourceRef:
+        kind: HelmRepository
+        name: hashicorp
+        namespace: vault
+  install:
+    remediation:
+      retries: 3
+  upgrade:
+    remediation:
+      retries: 3
+  values:
+    server:
+      # Single node with integrated Raft-free file storage: enough for the
+      # lab, keeps the chart simple.
+      replicas: 1
+      nodeSelector:
+        kubernetes.io/hostname: cloud-worker
+      dataStorage:
+        enabled: true
+        size: 1Gi
+        storageClass: local-path
+      auditStorage:
+        enabled: false
+      resources:
+        requests:
+          cpu: 50m
+          memory: 256Mi
+        limits:
+          cpu: 500m
+          memory: 512Mi
+      # The lab does not need the injector or the CSI provider yet.
+      injector:
+        enabled: false
+      csi:
+        enabled: false
+      # Dev mode would keep the server unsealed with a known root token —
+      # fine for exploring the UI, but the data is lost on restart.
+      dev:
+        enabled: false
+      # Log at info level to keep the noise down.
+      logLevel: "info"
+    ui:
+      enabled: true
+      # The UI is served under /vault by the ingress with a rewrite.
+      targetPort: 8200

@@ -1,0 +1,62 @@
+# Vault UI behind the shared-origin oauth2-proxy forward-auth gate.
+# The Vault UI SPA uses absolute /ui and /v1 paths, so it cannot be served
+# under a sub-path; the /ui and /v1 prefixes are free on the shared origin
+# and are exposed directly. /vault redirects to /ui (the UI entry point).
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: vault-ui
+  namespace: vault
+  annotations:
+    nginx.ingress.kubernetes.io/auth-url: "http://oauth2-proxy.oauth2-proxy.svc.cluster.local:4180/oauth2/forwardauth/auth"
+    nginx.ingress.kubernetes.io/auth-signin: "https://192.168.93.10/oauth2/forwardauth/start?rd=$scheme://$host$request_uri"
+    nginx.ingress.kubernetes.io/auth-response-headers: "x-auth-request-user, x-auth-request-email, x-auth-request-groups"
+    nginx.ingress.kubernetes.io/force-ssl-redirect: "true"
+    nginx.ingress.kubernetes.io/configuration-snippet: |
+      proxy_set_header Cookie "";
+      proxy_set_header X-Forwarded-Proto https;
+spec:
+  ingressClassName: nginx
+  tls:
+    - secretName: lab-tls
+  rules:
+    - http:
+        paths:
+          - path: /ui
+            pathType: Prefix
+            backend:
+              service:
+                name: vault-ui
+                port:
+                  number: 8200
+          - path: /v1
+            pathType: Prefix
+            backend:
+              service:
+                name: vault-ui
+                port:
+                  number: 8200
+---
+# Redirect the bare /vault to the UI entry point.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: vault-redirect
+  namespace: vault
+  annotations:
+    nginx.ingress.kubernetes.io/permanent-redirect: "https://192.168.93.10/ui/"
+    nginx.ingress.kubernetes.io/force-ssl-redirect: "true"
+spec:
+  ingressClassName: nginx
+  tls:
+    - secretName: lab-tls
+  rules:
+    - http:
+        paths:
+          - path: /vault
+            pathType: Exact
+            backend:
+              service:
+                name: vault-ui
+                port:
+                  number: 8200
