@@ -1,0 +1,25 @@
+# Redirect the bare /emqx to /emqx/ so the EMQX dashboard SPA's relative
+# asset and API paths resolve under the prefix. Exact path type keeps this
+# rule from overlapping the main emqx-dashboard ingress.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: emqx-dashboard-redirect
+  namespace: telemetry
+  annotations:
+    nginx.ingress.kubernetes.io/permanent-redirect: "https://192.168.93.10/emqx/"
+    nginx.ingress.kubernetes.io/force-ssl-redirect: "true"
+spec:
+  ingressClassName: nginx
+  tls:
+    - secretName: lab-tls
+  rules:
+    - http:
+        paths:
+          - path: /emqx
+            pathType: Exact
+            backend:
+              service:
+                name: emqx
+                port:
+                  number: 18083

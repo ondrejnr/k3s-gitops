@@ -8,4 +8,5 @@ resources:
   - helmrelease-emqx.yaml
   - deployment.yaml
   - emqx-ingress.yaml
+  - emqx-ingress-redirect.yaml
   - networkpolicy.yaml
