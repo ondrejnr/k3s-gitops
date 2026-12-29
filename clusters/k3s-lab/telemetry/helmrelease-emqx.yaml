@@ -45,6 +45,9 @@ spec:
       EMQX_ALLOW_ANONYMOUS: "true"
       EMQX_DASHBOARD__DEFAULT_USERNAME: "admin"
       EMQX_DASHBOARD__DEFAULT_PASSWORD: "emqx-lab-dashboard"
+      # Serve the dashboard under /emqx on the shared origin: the SPA and its
+      # API then use the prefix in their own URLs, no ingress rewrite needed.
+      EMQX_DASHBOARD__BASE_PATH: "emqx"
     service:
       type: ClusterIP
     ingress:
