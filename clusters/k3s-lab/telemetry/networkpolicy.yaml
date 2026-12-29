@@ -48,3 +48,12 @@ spec:
       ports:
         - protocol: TCP
           port: 1883
+    # Dashboard (18083) is reachable only through the ingress controller,
+    # which fronts it with the oauth2-proxy forward-auth gate.
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: ingress-nginx
+      ports:
+        - protocol: TCP
+          port: 18083
