@@ -453,6 +453,7 @@ Large Helm history also slows every Secret list, because a release secret holds 
 - UI: `https://192.168.93.10/ui/` behind the oauth2-proxy SSO gate; `https://192.168.93.10/vault` redirects there. The UI SPA uses absolute `/ui` and `/v1` paths, so it cannot be served under a sub-path — those prefixes are exposed directly on the shared origin.
 - Initialization (2026-12-29, one-time): `kubectl -n vault exec vault-0 -- vault operator init -key-shares=1 -key-threshold=1`. The unseal key and root token are NOT stored anywhere in the repo — keep them in the lab password manager. After a pod restart the server comes up sealed; unseal with `kubectl -n vault exec vault-0 -- vault operator unseal <key>`.
 - The injector is deployed but unused yet; enable secrets via CSI or Vault Agent annotations when a workload needs them.
+- OIDC login (2026-12-29): the UI signs in through Authentik — select the OIDC method and leave the role blank (default role `lab`). Setup: confidential OAuth2 client `vault-oidc` in Authentik (blueprint `authentik-vault-blueprint.sops.yaml`, credentials in `authentik-vault-client.sops.yaml`), Vault `auth/oidc/config` with the lab CA PEM (`oidc_discovery_ca_pem`, because the origin certificate is signed by the lab CA) and the client credentials, and role `auth/oidc/role/lab` with the UI callback in `allowed_redirect_uris`. The OIDC config lives in Vault storage (not in Git); after a Vault re-initialization it must be re-applied with the root token.
 
 ## Nodes
 
