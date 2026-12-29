@@ -12,6 +12,7 @@ blueprints:
     - authentik-flux-web-blueprint
     - authentik-portal-blueprint
     - authentik-pe-console-blueprint
+    - authentik-vault-blueprint
 global:
   env:
     - name: AUTHENTIK_WEB__PATH
@@ -41,6 +42,8 @@ global:
         name: authentik-portal-client
     - secretRef:
         name: authentik-terrakube-client
+    - secretRef:
+        name: authentik-vault-client
 postgresql:
   enabled: false
 server:
