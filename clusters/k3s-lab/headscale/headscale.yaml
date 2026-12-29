@@ -216,7 +216,7 @@ spec:
 ---
 # NodePort so tailnet clients on the internet reach the control server on the
 # public edge IP without an ingress (the Noise protocol is a plain TCP stream,
-# not HTTP; nginx cannot proxy it).
+# not HTTP; nginx cannot proxy it). 30080 is taken by ingress-nginx.
 apiVersion: v1
 kind: Service
 metadata:
@@ -231,4 +231,4 @@ spec:
     - name: http
       port: 8080
       targetPort: http
-      nodePort: 30080
+      nodePort: 30800
