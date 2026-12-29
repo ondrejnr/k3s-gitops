@@ -108,6 +108,13 @@ oxid 0.9.0 can keep its state in PostgreSQL instead of the per-directory SQLite 
 - Check: `kubectl -n kube-system get pods -l app.kubernetes.io/name=headlamp`
 - Permissions come from `clusters/k3s-lab/headlamp.yaml`; do not grant cluster-admin.
 
+## Headscale + Headplane
+
+- URL: `https://192.168.93.10/admin` (lab SSO; the first sign-in becomes the Headplane owner).
+- Tailnet clients: `tailscale up --login-server http://164.5.250.37:30800` (NodePort on the public edge; the Noise protocol cannot go through nginx).
+- Check: `kubectl -n headscale get pods,svc`; details in [headscale.md](headscale.md).
+
+
 ## LabOps
 
 Removed in December 2026 together with its namespace, CronJob, database and
