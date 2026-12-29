@@ -27,14 +27,25 @@ data:
       # API + Dex: served through the ingress-nginx /terraform-api path.
       server {
         listen 8081;
-        # The UI checks completed logs with HEAD, but the API CORS allowlist omits HEAD.
-        # Handle its preflight here and read the object with GET upstream; nginx still
-        # suppresses the response body for the original HEAD request.
+        # The UI and API share the origin https://192.168.93.10, so browser
+        # requests are same-origin; the Origin header never carries a path.
         set $terrakube_cors_origin "";
-        if ($http_origin = "https://192.168.93.10/terraform") {
+        if ($http_origin = "https://192.168.93.10") {
           set $terrakube_cors_origin $http_origin;
         }
-        location /tfoutput/ {
+        # Dex serves its routes under the full issuer path
+        # (/terraform-api/dex/...), so the whole path is passed through.
+        location /terraform-api/dex/ {
+          proxy_set_header Host $http_host;
+          proxy_set_header X-Forwarded-Proto https;
+          proxy_pass http://terrakube-dex:5556;
+        }
+        # The API serves its routes at root (/api/v1/..., /tfoutput/...), so
+        # the /terraform-api prefix is stripped. The UI checks completed logs
+        # with HEAD, but the API CORS allowlist omits HEAD. Handle its
+        # preflight here and read the object with GET upstream; nginx still
+        # suppresses the response body for the original HEAD request.
+        location /terraform-api/tfoutput/ {
           if ($request_method = OPTIONS) {
             add_header Access-Control-Allow-Origin $terrakube_cors_origin always;
             add_header Access-Control-Allow-Methods "GET, HEAD, OPTIONS" always;
@@ -44,19 +55,14 @@ data:
             add_header Access-Control-Max-Age 600 always;
             return 204;
           }
+          rewrite ^/terraform-api/?(.*)$ /$1 break;
           proxy_method GET;
           proxy_set_header Host $http_host;
           proxy_set_header X-Forwarded-Proto https;
           proxy_pass http://terrakube-api-service:8080;
         }
-        # Dex serves its routes under the full issuer path
-        # (/terraform-api/dex/...), so the whole path is passed through.
-        location /terraform-api/dex/ {
-          proxy_set_header Host $http_host;
-          proxy_set_header X-Forwarded-Proto https;
-          proxy_pass http://terrakube-dex:5556;
-        }
-        location / {
+        location /terraform-api {
+          rewrite ^/terraform-api/?(.*)$ /$1 break;
           proxy_set_header Host $http_host;
           proxy_set_header X-Forwarded-Proto https;
           proxy_pass http://terrakube-api-service:8080;
@@ -77,7 +83,7 @@ spec:
   template:
     metadata:
       annotations:
-        terrakube.k3s-lab.local/proxy-config-version: "7"
+        terrakube.k3s-lab.local/proxy-config-version: "8"
       labels:
         app: terrakube-proxy
     spec:
