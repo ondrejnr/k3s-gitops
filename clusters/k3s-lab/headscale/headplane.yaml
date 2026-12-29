@@ -1,0 +1,198 @@
+# Headplane: web UI for Headscale, in limited mode (API-only; no Docker
+# socket, no shared config file). Authentication is delegated to the lab SSO:
+# the oauth2-proxy forward-auth gate in front of the ingress injects
+# X-Auth-Request-* headers and Headplane's proxy_auth mode trusts them from
+# the ingress pod CIDR, the same pattern as Radar.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: headplane-data
+  namespace: headscale
+spec:
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 512Mi
+  storageClassName: local-path
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: headplane-config
+  namespace: headscale
+data:
+  config.yaml: |
+    server:
+      host: "0.0.0.0"
+      port: 3000
+      # Served under the /headplane ingress prefix.
+      base_path: "/headplane"
+      # The browser-facing origin; must not include the base_path prefix.
+      base_url: "https://192.168.93.10"
+      # Read from the mounted secret file (see headplane-secrets).
+      cookie_secret_path: "/etc/headplane/secrets/cookie_secret"
+      # TLS terminates at ingress-nginx.
+      cookie_secure: true
+      cookie_max_age: 86400
+      data_path: "/var/lib/headplane"
+      proxy_auth:
+        enabled: true
+        # oauth2-proxy set-xauthrequest injects these headers.
+        user_header: "X-Auth-Request-Preferred-Username"
+        email_header: "X-Auth-Request-Email"
+        name_header: "X-Auth-Request-User"
+        # Only the ingress-nginx controller pod talks to Headplane directly;
+        # it is the trusted proxy. The direct socket peer is the controller
+        # pod IP in the pod CIDR.
+        trusted_proxy_cidrs:
+          - "10.42.0.0/16"
+        allowed_cidrs:
+          - "10.42.0.0/16"
+
+    headscale:
+      # In-cluster service; plain HTTP inside the cluster.
+      url: "http://headscale.headscale.svc.cluster.local:8080"
+      # Read from the mounted secret file.
+      api_key_path: "/etc/headplane/secrets/api_key"
+
+    # Limited mode: no Docker, no Kubernetes, no proc integration. Headplane
+    # only drives Headscale through its API.
+    integration:
+      agent:
+        enabled: false
+      docker:
+        enabled: false
+      kubernetes:
+        enabled: false
+      proc:
+        enabled: false
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: headplane
+  namespace: headscale
+spec:
+  replicas: 1
+  revisionHistoryLimit: 2
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: headplane
+  template:
+    metadata:
+      labels:
+        app: headplane
+    spec:
+      automountServiceAccountToken: false
+      nodeSelector:
+        kubernetes.io/hostname: cloud-worker
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: headplane
+          image: ghcr.io/tale/headplane:0.8.4
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          env:
+            # The image looks for the config at /etc/headplane/config.yaml.
+            - name: HEADPLANE_CONFIG_PATH
+              value: /etc/headplane/config.yaml
+          ports:
+            - name: http
+              containerPort: 3000
+          resources:
+            requests:
+              cpu: 20m
+              memory: 64Mi
+            limits:
+              cpu: 500m
+              memory: 256Mi
+          readinessProbe:
+            httpGet:
+              path: /headplane/api/health
+              port: http
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /headplane/api/health
+              port: http
+            initialDelaySeconds: 15
+            periodSeconds: 30
+          volumeMounts:
+            - name: config
+              mountPath: /etc/headplane/config.yaml
+              subPath: config.yaml
+              readOnly: true
+            - name: secrets
+              mountPath: /etc/headplane/secrets
+              readOnly: true
+            - name: data
+              mountPath: /var/lib/headplane
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: config
+          configMap:
+            name: headplane-config
+        - name: secrets
+          secret:
+            secretName: headplane-secrets
+            defaultMode: 0440
+        - name: data
+          persistentVolumeClaim:
+            claimName: headplane-data
+        - name: tmp
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: headplane
+  namespace: headscale
+spec:
+  selector:
+    app: headplane
+  ports:
+    - name: http
+      port: 3000
+      targetPort: http
+---
+# The UI lives behind the lab SSO (oauth2-proxy forward-auth), like Radar.
+# The Headscale API itself is NOT exposed here: tailnet clients talk to the
+# NodePort 30080 directly (Noise is not HTTP).
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: headplane
+  namespace: headscale
+  annotations:
+    nginx.ingress.kubernetes.io/auth-url: "http://oauth2-proxy.oauth2-proxy.svc.cluster.local:4180/oauth2/forwardauth/auth"
+    nginx.ingress.kubernetes.io/auth-signin: "https://192.168.93.10/oauth2/forwardauth/start?rd=$scheme://$host$request_uri"
+    nginx.ingress.kubernetes.io/auth-response-headers: "X-Auth-Request-User,X-Auth-Request-Groups,X-Auth-Request-Email,X-Auth-Request-Preferred-Username"
+    nginx.ingress.kubernetes.io/force-ssl-redirect: "true"
+spec:
+  ingressClassName: nginx
+  tls:
+    - secretName: lab-tls
+  rules:
+    - http:
+        paths:
+          - path: /headplane
+            pathType: Prefix
+            backend:
+              service:
+                name: headplane
+                port:
+                  number: 3000

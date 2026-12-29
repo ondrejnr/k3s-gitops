@@ -81,3 +81,4 @@ resources:
   - gitops-portal.yaml
   - radar.yaml
   - n8n.yaml
+  - headscale.yaml

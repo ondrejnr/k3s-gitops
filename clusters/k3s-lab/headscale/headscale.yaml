@@ -1,0 +1,234 @@
+# Headscale: self-hosted Tailscale control server. The lab's WireGuard mesh
+# (wg-cloud) stays as it is; this is a separate, optional tailnet for laptops
+# and phones that should reach the lab without manual WireGuard configs.
+# SQLite on a local-path PVC; the Noise private key is created in the same
+# directory on first start.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: headscale-data
+  namespace: headscale
+spec:
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 1Gi
+  storageClassName: local-path
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: headscale-config
+  namespace: headscale
+data:
+  config.yaml: |
+    # The URL clients connect to. The lab has no public DNS name for this
+    # service, so clients use the public edge IP over plain HTTP for now;
+    # TLS termination for the tailnet itself is a later step (the embedded
+    # DERP server needs it).
+    server_url: http://164.5.250.37:8080
+    listen_addr: 0.0.0.0:8080
+    metrics_listen_addr: 127.0.0.1:9090
+    unix_socket: /var/run/headscale/headscale.sock
+    unix_socket_permission: "0770"
+
+    noise:
+      private_key_path: /var/lib/headscale/noise_private.key
+
+    prefixes:
+      v4: 100.64.0.0/10
+      v6: fd7a:115c:a1e0::/48
+      allocation: sequential
+
+    derp:
+      server:
+        # The embedded DERP relay needs TLS on server_url; keep it off until
+        # the public edge terminates TLS for the tailnet, and rely on
+        # Tailscale's public DERP map for relaying.
+        enabled: false
+      urls:
+        - https://controlplane.tailscale.com/derpmap/default
+      paths: []
+      auto_update_enabled: true
+      update_frequency: 24h
+
+    database:
+      type: sqlite
+      debug: false
+      sqlite:
+        path: /var/lib/headscale/db.sqlite
+        write_ahead_log: true
+
+    dns:
+      magic_dns: true
+      base_domain: tailnet.k3s-lab.internal
+      override_local_dns: false
+      nameservers:
+        global:
+          - 1.1.1.1
+          - 8.8.8.8
+        split: {}
+      search_domains: []
+      extra_records: []
+      extra_records_path: ""
+
+    log:
+      level: info
+      format: text
+
+    # Local CLI-free operation: nodes register with pre-auth keys minted by
+    # Headplane; no OIDC on Headscale itself (Headplane fronts it with the
+    # lab SSO through oauth2-proxy proxy auth).
+    oidc:
+      issuer: ""
+      scope:
+        - openid
+        - profile
+        - email
+
+    logtail:
+      enabled: false
+
+    taildrop:
+      enabled: true
+
+    auto_update:
+      enabled: false
+      check_client_versions: false
+
+    tls:
+      cert_path: ""
+      key_path: ""
+
+    # Keep the default policy in the database; Headplane edits it there.
+    policy:
+      mode: database
+      path: ""
+
+    node:
+      device_approval: false
+      expiry: 0s
+      ephemeral:
+        inactivity_timeout: 30m
+      routes:
+        ha:
+          probe_interval: 10s
+          probe_timeout: 5s
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: headscale
+  namespace: headscale
+spec:
+  replicas: 1
+  revisionHistoryLimit: 2
+  # hostPort-style single instance with a local-path volume: no rolling
+  # updates, the old pod must stop first.
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: headscale
+  template:
+    metadata:
+      labels:
+        app: headscale
+    spec:
+      automountServiceAccountToken: false
+      nodeSelector:
+        kubernetes.io/hostname: cloud-worker
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: headscale
+          image: headscale/headscale:0.29.9
+          args: ["serve"]
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          ports:
+            - name: http
+              containerPort: 8080
+            - name: metrics
+              containerPort: 9090
+          resources:
+            requests:
+              cpu: 20m
+              memory: 64Mi
+            limits:
+              cpu: 500m
+              memory: 256Mi
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: http
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: http
+            initialDelaySeconds: 15
+            periodSeconds: 30
+          volumeMounts:
+            - name: config
+              mountPath: /etc/headscale
+              readOnly: true
+            - name: data
+              mountPath: /var/lib/headscale
+            - name: run
+              mountPath: /var/run/headscale
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: config
+          configMap:
+            name: headscale-config
+        - name: data
+          persistentVolumeClaim:
+            claimName: headscale-data
+        - name: run
+          emptyDir: {}
+        - name: tmp
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: headscale
+  namespace: headscale
+spec:
+  selector:
+    app: headscale
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http
+---
+# NodePort so tailnet clients on the internet reach the control server on the
+# public edge IP without an ingress (the Noise protocol is a plain TCP stream,
+# not HTTP; nginx cannot proxy it).
+apiVersion: v1
+kind: Service
+metadata:
+  name: headscale-nodeport
+  namespace: headscale
+spec:
+  type: NodePort
+  externalTrafficPolicy: Local
+  selector:
+    app: headscale
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http
+      nodePort: 30080
