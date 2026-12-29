@@ -213,21 +213,20 @@ spec:
       port: 8080
       targetPort: http
 ---
-# NodePort so tailnet clients on the internet reach the control server on the
-# public edge IP without an ingress (the Noise protocol is a plain TCP stream,
-# not HTTP; nginx cannot proxy it). 30080 is taken by ingress-nginx.
+# The ingress-nginx controller passes port 30800 through to this service
+# (tcp config in clusters/k3s-lab/ingress-nginx/helmrelease.yaml), so
+# tailnet clients keep using http://164.5.250.37:30800 (the Noise protocol
+# is a plain TCP stream, not HTTP; nginx cannot route it by virtual host).
 apiVersion: v1
 kind: Service
 metadata:
   name: headscale-nodeport
   namespace: headscale
 spec:
-  type: NodePort
-  externalTrafficPolicy: Local
+  type: ClusterIP
   selector:
     app: headscale
   ports:
     - name: http
       port: 8080
       targetPort: http
-      nodePort: 30800

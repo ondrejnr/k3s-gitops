@@ -4,6 +4,7 @@ resources:
   - helmrepository.yaml
   - helmrelease.yaml
   - proxy.yaml
+  - ingress.yaml
   - backup.yaml
 configMapGenerator:
   - name: terrakube-backup-script

@@ -17,35 +17,24 @@ data:
       ssl_certificate_key /tls/tls.key;
       ssl_protocols TLSv1.2 TLSv1.3;
       client_max_body_size 100m;
+      # UI: served through the ingress-nginx /terraform path; TLS terminates
+      # at ingress-nginx, so this listener is plain HTTP.
       server {
-        listen 8443 ssl;
-        allow 192.168.93.0/24;
-        allow 10.42.0.0/16;
-        # cloud-worker pods arrive from its wg-cloud address (externalTrafficPolicy: Local).
-        allow 10.88.0.0/24;
-        deny all;
+        listen 8080;
         location / {
           proxy_set_header Host $host;
           proxy_set_header X-Forwarded-Proto https;
           proxy_pass http://terrakube-ui-service:8080;
         }
       }
+      # API + Dex: served through the ingress-nginx /terraform-api path.
       server {
-        listen 8444 ssl;
-        allow 192.168.93.0/24;
-        allow 10.42.0.0/16;
-        allow 10.88.0.0/24;
-        deny all;
-        location /dex/ {
-          proxy_set_header Host $http_host;
-          proxy_set_header X-Forwarded-Proto https;
-          proxy_pass http://terrakube-dex:5556;
-        }
+        listen 8081;
         # The UI checks completed logs with HEAD, but the API CORS allowlist omits HEAD.
         # Handle its preflight here and read the object with GET upstream; nginx still
         # suppresses the response body for the original HEAD request.
         set $terrakube_cors_origin "";
-        if ($http_origin = "https://192.168.93.10:30443") {
+        if ($http_origin = "https://192.168.93.10/terraform") {
           set $terrakube_cors_origin $http_origin;
         }
         location /tfoutput/ {
@@ -62,6 +51,11 @@ data:
           proxy_set_header Host $http_host;
           proxy_set_header X-Forwarded-Proto https;
           proxy_pass http://terrakube-api-service:8080;
+        }
+        location /dex/ {
+          proxy_set_header Host $http_host;
+          proxy_set_header X-Forwarded-Proto https;
+          proxy_pass http://terrakube-dex:5556;
         }
         location / {
           proxy_set_header Host $http_host;
@@ -84,7 +78,7 @@ spec:
   template:
     metadata:
       annotations:
-        terrakube.k3s-lab.local/proxy-config-version: "6"
+        terrakube.k3s-lab.local/proxy-config-version: "7"
       labels:
         app: terrakube-proxy
     spec:
@@ -109,9 +103,9 @@ spec:
               drop: ["ALL"]
           ports:
             - name: ui
-              containerPort: 8443
+              containerPort: 8080
             - name: api
-              containerPort: 8444
+              containerPort: 8081
           resources:
             requests:
               cpu: 10m
@@ -130,9 +124,6 @@ spec:
               mountPath: /etc/nginx/nginx.conf
               subPath: nginx.conf
               readOnly: true
-            - name: tls
-              mountPath: /tls
-              readOnly: true
             - name: tmp
               mountPath: /tmp
             - name: cache
@@ -141,9 +132,6 @@ spec:
         - name: config
           configMap:
             name: terrakube-proxy
-        - name: tls
-          secret:
-            secretName: terrakube-tls
         - name: tmp
           emptyDir: {}
         - name: cache
@@ -155,16 +143,12 @@ metadata:
   name: terrakube-proxy
   namespace: terrakube
 spec:
-  type: NodePort
-  externalTrafficPolicy: Local
   selector:
     app: terrakube-proxy
   ports:
     - name: ui
-      port: 8443
+      port: 8080
       targetPort: ui
-      nodePort: 30443
     - name: api
-      port: 8444
+      port: 8081
       targetPort: api
-      nodePort: 30444

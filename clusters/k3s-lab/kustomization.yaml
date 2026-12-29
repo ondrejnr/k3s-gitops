@@ -59,7 +59,6 @@ resources:
   - netdata.yaml
   - telemetry
   - semaphore.yaml
-  - terraform-web.yaml
   - authentik-namespace.yaml
   - authentik.yaml
   - flux-notifications.yaml

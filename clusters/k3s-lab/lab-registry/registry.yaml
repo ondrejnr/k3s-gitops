@@ -1,7 +1,10 @@
-# In-cluster OCI registry on 192.168.93.10:30500 (NodePort), the lab image
-# store since GitLab was retired. TLS uses the existing headlamp-tls Secret
-# (lab CA, 192.168.93.10). Anonymous inside the lab network; images are built
-# on cloud-worker with podman and pushed here.
+# In-cluster OCI registry on 192.168.93.10:30500, the lab image store since
+# GitLab was retired. TLS uses the existing headlamp-tls Secret (lab CA,
+# 192.168.93.10). Anonymous inside the lab network; images are built on
+# cloud-worker with podman and pushed here. The NodePort is gone: the
+# ingress-nginx controller passes port 30500 through to this service
+# (tcp config in clusters/k3s-lab/ingress-nginx/helmrelease.yaml), so the
+# registry URL 192.168.93.10:30500 is unchanged for every client.
 apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:
@@ -102,13 +105,11 @@ kind: Service
 metadata:
   name: lab-registry
 spec:
-  type: NodePort
-  externalTrafficPolicy: Local
+  type: ClusterIP
   selector:
     app.kubernetes.io/name: lab-registry
   ports:
     - name: https
       port: 5000
       targetPort: https
-      nodePort: 30500
       protocol: TCP

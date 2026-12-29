@@ -1,6 +1,8 @@
 # ingress-nginx replaces the built-in Traefik as the lab ingress. The service
 # is LoadBalancer: the k3s ServiceLB (svclb) binds 80/443 on the node IP
-# 192.168.93.10. 30443/30444 belong to terrakube-proxy.
+# 192.168.93.10. The NodePort services are gone: HTTP apps are served through
+# Ingress objects and the two non-HTTP TCP services (the OCI registry and
+# Headscale's Noise protocol) are passed through by the controller itself.
 apiVersion: helm.toolkit.fluxcd.io/v2
 kind: HelmRelease
 metadata:
@@ -25,6 +27,14 @@ spec:
     remediation:
       retries: 3
   values:
+    tcp:
+      # OCI registry (podman push/pull, Flux image-reflector): TLS is
+      # terminated by the registry itself with the lab CA certificate, so
+      # this is a raw TCP stream, not an HTTP virtual host.
+      "30500": "kube-system/lab-registry:5000"
+      # Headscale Noise protocol (Tailscale clients): a plain TCP stream
+      # that nginx cannot route by HTTP semantics.
+      "30800": "headscale/headscale:8080"
     controller:
       # auth-snippet lets the SSO ingresses inject the forwarded headers the
       # Authentik outpost needs; the default blocklist still blocks the

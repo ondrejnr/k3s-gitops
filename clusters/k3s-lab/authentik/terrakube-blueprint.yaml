@@ -31,7 +31,7 @@ data:
           redirect_uris:
             - matching_mode: strict
               redirect_uri_type: authorization
-              url: https://192.168.93.10:30444/dex/callback
+              url: https://192.168.93.10/terraform-api/dex/callback
           property_mappings:
             - !Find
               - authentik_providers_oauth2.scopemapping
@@ -56,7 +56,7 @@ data:
           slug: terrakube
         attrs:
           name: Terraform
-          meta_launch_url: https://192.168.93.10:30443/
+          meta_launch_url: https://192.168.93.10/terraform/
           provider: !KeyOf 'terrakube-provider'
           policy_engine_mode: all
       - model: authentik_policies.policybinding

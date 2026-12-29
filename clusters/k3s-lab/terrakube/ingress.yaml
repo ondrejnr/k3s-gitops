@@ -1,0 +1,50 @@
+# Terrakube UI and API through the shared origin, replacing the NodePorts
+# 30443/30444. The UI is a React SPA with absolute asset paths, so it needs
+# its own path /terraform (rewrite-target strips the prefix). The API and Dex
+# keep their paths under /terraform-api (no rewrite: the API routes are
+# absolute, /api/v1/..., /dex/...).
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: terrakube-ui
+  namespace: terrakube
+  annotations:
+    nginx.ingress.kubernetes.io/rewrite-target: /$2
+    nginx.ingress.kubernetes.io/use-regex: "true"
+    nginx.ingress.kubernetes.io/force-ssl-redirect: "true"
+spec:
+  ingressClassName: nginx
+  tls:
+    - secretName: terrakube-tls
+  rules:
+    - http:
+        paths:
+          - path: /terraform(/|$)(.*)
+            pathType: ImplementationSpecific
+            backend:
+              service:
+                name: terrakube-proxy
+                port:
+                  number: 8080
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: terrakube-api
+  namespace: terrakube
+  annotations:
+    nginx.ingress.kubernetes.io/force-ssl-redirect: "true"
+spec:
+  ingressClassName: nginx
+  tls:
+    - secretName: terrakube-tls
+  rules:
+    - http:
+        paths:
+          - path: /terraform-api
+            pathType: Prefix
+            backend:
+              service:
+                name: terrakube-proxy
+                port:
+                  number: 8081
