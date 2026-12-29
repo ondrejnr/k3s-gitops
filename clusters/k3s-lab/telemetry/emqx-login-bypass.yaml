@@ -2,7 +2,11 @@
 # pre-auth XHR (injected by emqx-ingress.yaml) can reach it. The path is
 # exact, so no other EMQX API is exposed without SSO. The credentials it
 # accepts are the dashboard's own; every other dashboard route stays
-# behind the oauth2-proxy forward-auth gate.
+# behind the oauth2-proxy forward-auth gate. The Cookie header is
+# stripped like on the main ingress: on the shared origin the browser
+# sends every cookie (authentik session, oauth2-proxy, ...) and EMQX's
+# Cowboy server rejects request headers over ~4k with HTTP 431, which
+# would break the pre-auth XHR.
 apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:
@@ -11,6 +15,8 @@ metadata:
   annotations:
     nginx.ingress.kubernetes.io/rewrite-target: /api/v5/login
     nginx.ingress.kubernetes.io/force-ssl-redirect: "true"
+    nginx.ingress.kubernetes.io/configuration-snippet: |
+      proxy_set_header Cookie "";
 spec:
   ingressClassName: nginx
   tls:
