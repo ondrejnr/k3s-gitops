@@ -15,12 +15,12 @@ metadata:
     nginx.ingress.kubernetes.io/configuration-snippet: |
       proxy_set_header Cookie "";
       proxy_set_header X-Forwarded-Proto https;
+      # sub_filter needs response buffering (the controller default is off).
+      proxy_buffering on;
       # Auto-submit the OIDC login: the Authentik tile opens the UI with
       # ?with=oidc (method preselected); this script clicks the sign-in
       # button once, so the whole flow is SSO-only with no manual step.
-      # The Vault UI is an Ember SPA that renders into #ember-basic-dropdown-wormhole
-      # parented under body; inject into </body> and wait for the button.
-      sub_filter '</body>' '<script>(function(){if(location.search.indexOf("with=oidc")>-1){var t=setInterval(function(){var b=document.querySelector("button[type=button]");var s=[].slice.call(document.querySelectorAll("button")).find(function(x){return /Sign in with OIDC/.test(x.textContent)});if(s){clearInterval(t);s.click();}},200);setTimeout(function(){clearInterval(t)},10000);}})();</script></body>';
+      sub_filter '</body>' '<script>(function(){if(location.search.indexOf("with=oidc")>-1){var t=setInterval(function(){var s=[].slice.call(document.querySelectorAll("button")).find(function(x){return /Sign in with OIDC/.test(x.textContent)});if(s){clearInterval(t);s.click();}},200);setTimeout(function(){clearInterval(t)},10000);}})();</script></body>';
       sub_filter_once on;
 spec:
   ingressClassName: nginx
