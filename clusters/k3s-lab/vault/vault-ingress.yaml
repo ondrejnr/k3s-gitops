@@ -12,27 +12,9 @@ metadata:
     nginx.ingress.kubernetes.io/auth-signin: "https://192.168.93.10/oauth2/forwardauth/start?rd=$scheme://$host$request_uri"
     nginx.ingress.kubernetes.io/auth-response-headers: "x-auth-request-user, x-auth-request-email, x-auth-request-groups"
     nginx.ingress.kubernetes.io/force-ssl-redirect: "true"
-    # The Vault UI index is ~1 MB; the default 4k buffers overflow while
-    # sub_filter scans the whole body.
-    nginx.ingress.kubernetes.io/proxy-buffer-size: "128k"
-    nginx.ingress.kubernetes.io/proxy-buffers-number: "16"
     nginx.ingress.kubernetes.io/configuration-snippet: |
       proxy_set_header Cookie "";
       proxy_set_header X-Forwarded-Proto https;
-      # Vault serves a strict CSP (script-src 'self') that would block the
-      # injected auto-login script; drop it on this path only — the UI is
-      # already gated by the oauth2-proxy forward-auth.
-      proxy_hide_header Content-Security-Policy;
-      # sub_filter needs an ungzipped response; an empty Accept-Encoding
-      # makes Vault close the connection, so request identity instead.
-      proxy_set_header Accept-Encoding "identity";
-      # Auto-submit the OIDC login: the Authentik tile opens the UI with
-      # ?with=oidc (method preselected); this script clicks the sign-in
-      # button once, so the whole flow is SSO-only with no manual step.
-      # Response buffering (needed by sub_filter) comes from the global
-      # proxy-buffering controller setting.
-      sub_filter '</body>' '<script>(function(){if(location.search.indexOf("with=oidc")>-1){var t=setInterval(function(){var s=[].slice.call(document.querySelectorAll("button")).find(function(x){return /Sign in with OIDC/.test(x.textContent)});if(s){clearInterval(t);s.click();}},200);setTimeout(function(){clearInterval(t)},10000);}})();</script></body>';
-      sub_filter_once on;
 spec:
   ingressClassName: nginx
   tls:
