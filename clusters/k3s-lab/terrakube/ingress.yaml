@@ -1,8 +1,10 @@
 # Terrakube UI and API through the shared origin, replacing the NodePorts
-# 30443/30444. The UI is a React SPA with absolute asset paths, so it needs
-# its own path /terraform (rewrite-target strips the prefix). The API and Dex
-# keep their paths under /terraform-api (no rewrite: the API routes are
-# absolute, /api/v1/..., /dex/...).
+# 30443/30444. The UI is a React SPA whose asset URLs are absolute root
+# paths (/assets/..., /env-config.js, ...), so those prefixes are exposed
+# on the shared origin and routed to the UI through the proxy (which
+# serves the UI at its own root). /terraform keeps the entry point with
+# a rewrite. The API and Dex keep their paths under /terraform-api (no
+# rewrite: the API routes are absolute, /api/v1/..., /dex/...).
 apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:
@@ -21,6 +23,88 @@ spec:
         paths:
           - path: /terraform(/|$)(.*)
             pathType: ImplementationSpecific
+            backend:
+              service:
+                name: terrakube-proxy
+                port:
+                  number: 8080
+---
+# Absolute asset paths of the Terrakube UI SPA (see its index.html):
+# the browser requests them from the shared-origin root, so they need
+# their own routing to the UI. No rewrite — the proxy serves the UI at
+# its own root already.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: terrakube-ui-assets
+  namespace: terrakube
+  annotations:
+    nginx.ingress.kubernetes.io/force-ssl-redirect: "true"
+spec:
+  ingressClassName: nginx
+  tls:
+    - secretName: terrakube-tls
+  rules:
+    - http:
+        paths:
+          - path: /assets
+            pathType: Prefix
+            backend:
+              service:
+                name: terrakube-proxy
+                port:
+                  number: 8080
+          - path: /platforms
+            pathType: Prefix
+            backend:
+              service:
+                name: terrakube-proxy
+                port:
+                  number: 8080
+          - path: /providers
+            pathType: Prefix
+            backend:
+              service:
+                name: terrakube-proxy
+                port:
+                  number: 8080
+          - path: /env-config.js
+            pathType: Exact
+            backend:
+              service:
+                name: terrakube-proxy
+                port:
+                  number: 8080
+          - path: /manifest.json
+            pathType: Exact
+            backend:
+              service:
+                name: terrakube-proxy
+                port:
+                  number: 8080
+          - path: /favicon.ico
+            pathType: Exact
+            backend:
+              service:
+                name: terrakube-proxy
+                port:
+                  number: 8080
+          - path: /logo192.png
+            pathType: Exact
+            backend:
+              service:
+                name: terrakube-proxy
+                port:
+                  number: 8080
+          - path: /logo512.png
+            pathType: Exact
+            backend:
+              service:
+                name: terrakube-proxy
+                port:
+                  number: 8080
+          - path: /background-image.svg
+            pathType: Exact
             backend:
               service:
                 name: terrakube-proxy
