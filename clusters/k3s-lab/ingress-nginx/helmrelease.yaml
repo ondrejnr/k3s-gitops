@@ -48,9 +48,10 @@ spec:
       config:
         # Allow configuration-snippet annotations (used to strip cookies
         # before proxying to EMQX, whose Cowboy server rejects request
-        # headers over ~4k with 431). All ingresses come from this Git
-        # repository, so the snippet risk is contained.
-        annotations-risk-level: High
+        # headers over ~4k with 431). configuration-snippet is rated
+        # Critical, so High is not enough. All ingresses come from this
+        # Git repository, so the snippet risk is contained.
+        annotations-risk-level: Critical
       service:
         type: LoadBalancer
       metrics:
