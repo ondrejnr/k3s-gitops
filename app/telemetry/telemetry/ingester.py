@@ -1,4 +1,6 @@
 import datetime as dt
+import json
+import threading
 
 import redis
 import uvicorn
@@ -92,7 +94,57 @@ def anomalies(limit: int = 50):
 
 
 def main():
+    _start_mqtt_subscriber()
     uvicorn.run(app, host="0.0.0.0", port=8000)
+
+
+def _start_mqtt_subscriber():
+    """Subscribe to the sensor topics and push each message into the Redis stream.
+
+    Runs in a background thread next to the HTTP server so both ingestion
+    paths share the same Redis stream and downstream worker.
+    """
+    try:
+        import paho.mqtt.client as mqtt
+    except ImportError:
+        print("paho-mqtt not installed; MQTT ingestion disabled", flush=True)
+        return
+
+    def on_connect(client, userdata, flags, reason_code, properties):
+        topic = f"{config.MQTT_TOPIC_PREFIX}/#"
+        client.subscribe(topic, qos=1)
+        print(f"mqtt subscriber connected, listening on {topic}", flush=True)
+
+    def on_message(client, userdata, msg):
+        try:
+            point = json.loads(msg.payload)
+            client_redis = _redis()
+            client_redis.xadd(
+                config.STREAM,
+                {
+                    "ts": point["ts"],
+                    "sensor_id": point["sensor_id"],
+                    "metric": point["metric"],
+                    "value": str(point["value"]),
+                    "unit": point["unit"],
+                },
+                maxlen=100000,
+                approximate=True,
+            )
+        except (json.JSONDecodeError, KeyError, ValueError, redis.exceptions.RedisError) as exc:
+            print(f"mqtt ingest failed for {msg.topic}: {exc!r}", flush=True)
+
+    client = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2, client_id="telemetry-ingester")
+    client.on_connect = on_connect
+    client.on_message = on_message
+    client.reconnect_delay_set(min_delay=1, max_delay=30)
+    try:
+        client.connect(config.MQTT_HOST, int(config.MQTT_PORT), keepalive=60)
+    except OSError as exc:
+        print(f"mqtt connect failed ({exc!r}); will keep retrying in background", flush=True)
+    client.loop_start()
+    # Keep a reference so the client is not garbage-collected.
+    app.state.mqtt_client = client
 
 
 if __name__ == "__main__":

@@ -22,3 +22,29 @@ spec:
       ports:
         - protocol: TCP
           port: 6379
+---
+# MQTT broker: only the simulator (publish) and the ingester (subscribe) may
+# reach the EMQX MQTT listener inside the namespace.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: telemetry-emqx-mqtt-ingress
+  namespace: telemetry
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: emqx
+      app.kubernetes.io/instance: emqx
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app: simulator-live
+        - podSelector:
+            matchLabels:
+              app: ingester
+      ports:
+        - protocol: TCP
+          port: 1883

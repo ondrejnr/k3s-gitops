@@ -1,5 +1,6 @@
 import argparse
 import datetime as dt
+import json
 import math
 import os
 import random
@@ -149,6 +150,43 @@ def live(interval_s):
             time.sleep(interval_s)
 
 
+def live_mqtt(interval_s):
+    """Publish live points as MQTT messages (industrial ingestion style)."""
+    import paho.mqtt.client as mqtt
+
+    rng = random.Random()
+    anomaly_state = {}
+    client = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2, client_id="telemetry-simulator")
+    client.reconnect_delay_set(min_delay=1, max_delay=30)
+    client.connect(config.MQTT_HOST, int(config.MQTT_PORT), keepalive=60)
+    client.loop_start()
+    try:
+        while True:
+            _beat()
+            ts = dt.datetime.now(dt.timezone.utc)
+            points = generate_points_at(ts, rng, anomaly_state, interval_s)
+            for point in points:
+                # One MQTT topic per sensor/metric: lab/sensors/<sensor>/<metric>
+                topic = f"{config.MQTT_TOPIC_PREFIX}/{point['sensor_id']}/{point['metric']}"
+                payload = json.dumps(
+                    {
+                        "ts": point["ts"],
+                        "sensor_id": point["sensor_id"],
+                        "metric": point["metric"],
+                        "value": point["value"],
+                        "unit": point["unit"],
+                    }
+                )
+                info = client.publish(topic, payload, qos=1)
+                if info.rc != mqtt.MQTT_ERR_SUCCESS:
+                    print(f"publish failed for {topic}: rc={info.rc}", flush=True)
+            print(f"published {len(points)} points at {ts:%H:%M:%S} UTC", flush=True)
+            time.sleep(interval_s)
+    finally:
+        client.loop_stop()
+        client.disconnect()
+
+
 def main():
     parser = argparse.ArgumentParser(prog="telemetry.simulator")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -157,9 +195,13 @@ def main():
     back.add_argument("--interval", type=int, default=60)
     live_parser = sub.add_parser("live", help="stream live data into the ingester")
     live_parser.add_argument("--interval", type=int, default=LIVE_INTERVAL_S)
+    mqtt_parser = sub.add_parser("live-mqtt", help="publish live data as MQTT messages")
+    mqtt_parser.add_argument("--interval", type=int, default=LIVE_INTERVAL_S)
     args = parser.parse_args()
     if args.command == "backfill":
         backfill(args.days, args.interval)
+    elif args.command == "live-mqtt":
+        live_mqtt(args.interval)
     else:
         live(args.interval)
 

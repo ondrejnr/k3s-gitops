@@ -40,6 +40,12 @@ spec:
           env:
             - name: REDIS_URL
               value: redis://telemetry-redis-master.telemetry.svc.cluster.local:6379/0
+            - name: MQTT_HOST
+              value: emqx.telemetry.svc.cluster.local
+            - name: MQTT_PORT
+              value: "1883"
+            - name: MQTT_TOPIC_PREFIX
+              value: lab/sensors
             - name: DB_HOST
               valueFrom:
                 secretKeyRef:
@@ -248,13 +254,17 @@ spec:
         - name: simulator
           image: 192.168.93.10:30500/ondrej-group/k3s-gitops/telemetry:main-20261227020205-0b5de145@sha256:4f78c6a107c3a3d14e9ed6cc20177b9789f890f56d412d990e86527f858d0ce4 # {"$imagepolicy": "flux-system:telemetry"}
           imagePullPolicy: IfNotPresent
-          command: ["python", "-m", "telemetry.simulator", "live", "--interval", "10"]
+          command: ["python", "-m", "telemetry.simulator", "live-mqtt", "--interval", "10"]
           volumeMounts:
             - name: tmp
               mountPath: /tmp
           env:
-            - name: INGEST_URL
-              value: http://ingester.telemetry.svc.cluster.local:8000
+            - name: MQTT_HOST
+              value: emqx.telemetry.svc.cluster.local
+            - name: MQTT_PORT
+              value: "1883"
+            - name: MQTT_TOPIC_PREFIX
+              value: lab/sensors
           resources:
             requests:
               cpu: 20m

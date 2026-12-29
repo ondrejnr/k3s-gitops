@@ -4,5 +4,8 @@ resources:
   - namespace.yaml
   - helmrepository-bitnami.yaml
   - helmrelease-redis.yaml
+  - helmrepository-emqx.yaml
+  - helmrelease-emqx.yaml
   - deployment.yaml
+  - emqx-ingress.yaml
   - networkpolicy.yaml

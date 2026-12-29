@@ -1,0 +1,29 @@
+# EMQX Dashboard behind the shared-origin oauth2-proxy forward-auth gate
+# (same pattern as Radar/Headlamp). The dashboard itself is served under
+# /emqx by the EMQX web listener.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: emqx-dashboard
+  namespace: telemetry
+  annotations:
+    nginx.ingress.kubernetes.io/auth-url: "http://oauth2-proxy.oauth2-proxy.svc.cluster.local:4180/oauth2/forwardauth/auth"
+    nginx.ingress.kubernetes.io/auth-signin: "https://192.168.93.10/oauth2/forwardauth/start?rd=$scheme://$host$request_uri"
+    nginx.ingress.kubernetes.io/auth-response-headers: "x-auth-request-user, x-auth-request-email, x-auth-request-groups"
+    nginx.ingress.kubernetes.io/rewrite-target: /$2
+    nginx.ingress.kubernetes.io/use-regex: "true"
+    nginx.ingress.kubernetes.io/force-ssl-redirect: "true"
+spec:
+  ingressClassName: nginx
+  tls:
+    - secretName: lab-tls
+  rules:
+    - http:
+        paths:
+          - path: /emqx(/|$)(.*)
+            pathType: ImplementationSpecific
+            backend:
+              service:
+                name: emqx-dashboard
+                port:
+                  number: 18083
