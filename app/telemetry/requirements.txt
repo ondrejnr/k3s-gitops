@@ -1,7 +1,7 @@
 fastapi>=0.139,<1.0
 uvicorn>=0.14,!=0.29.0
 redis==6.2.0
-psycopg[binary]==3.3.8
+psycopg[binary]==3.3.11
 python-dateutil==2.9.0.post0
 httpx==0.28.1
 paho-mqtt==2.1.0
