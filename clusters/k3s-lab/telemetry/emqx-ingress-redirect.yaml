@@ -1,5 +1,8 @@
-# Redirect the bare /emqx to /emqx/ so the EMQX dashboard SPA's relative
-# asset and API paths resolve under the prefix. Exact path type keeps this
+# Redirect the bare /emqx to /emqx/?fresh=1 so the EMQX dashboard SPA's
+# relative asset and API paths resolve under the prefix, and the browser
+# always fetches a fresh index.html (EMQX sends no Cache-Control, so a
+# previously visited /emqx/ stays in the heuristic disk cache forever and
+# would keep serving the pre-injection page). Exact path type keeps this
 # rule from overlapping the main emqx-dashboard ingress.
 apiVersion: networking.k8s.io/v1
 kind: Ingress
@@ -7,7 +10,7 @@ metadata:
   name: emqx-dashboard-redirect
   namespace: telemetry
   annotations:
-    nginx.ingress.kubernetes.io/permanent-redirect: "https://192.168.93.10/emqx/"
+    nginx.ingress.kubernetes.io/permanent-redirect: "https://192.168.93.10/emqx/?fresh=1"
     nginx.ingress.kubernetes.io/force-ssl-redirect: "true"
 spec:
   ingressClassName: nginx
