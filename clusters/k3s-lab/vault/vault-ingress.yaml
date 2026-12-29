@@ -22,6 +22,11 @@ metadata:
       # sub_filter needs an ungzipped response; an empty Accept-Encoding
       # makes Vault close the connection, so request identity instead.
       proxy_set_header Accept-Encoding "identity";
+      # The Vault UI index is ~1 MB; the default 4k buffers overflow while
+      # sub_filter scans the whole body.
+      proxy_buffer_size 128k;
+      proxy_buffers 16 128k;
+      proxy_busy_buffers_size 256k;
       # Auto-submit the OIDC login: the Authentik tile opens the UI with
       # ?with=oidc (method preselected); this script clicks the sign-in
       # button once, so the whole flow is SSO-only with no manual step.
