@@ -42,14 +42,15 @@ spec:
       # through extraArgs (rendered as --default-ssl-certificate=...).
       extraArgs:
         default-ssl-certificate: kube-system/headlamp-tls
+      ingressClassResource:
+        name: nginx
+        default: false
+      config:
         # Allow configuration-snippet annotations (used to strip cookies
         # before proxying to EMQX, whose Cowboy server rejects request
         # headers over ~4k with 431). All ingresses come from this Git
         # repository, so the snippet risk is contained.
         annotations-risk-level: High
-      ingressClassResource:
-        name: nginx
-        default: false
       service:
         type: LoadBalancer
       metrics:
