@@ -154,9 +154,13 @@ spec:
             readOnlyRootFilesystem: true
             capabilities:
               drop: ["ALL"]
+              # hostPort 30800 on the public edge: a non-root process needs
+              # this to bind a privileged port; everything else is dropped.
+              add: ["NET_BIND_SERVICE"]
           ports:
             - name: http
               containerPort: 8080
+              hostPort: 30800
             - name: metrics
               containerPort: 9090
           resources:
@@ -213,10 +217,11 @@ spec:
       port: 8080
       targetPort: http
 ---
-# The ingress-nginx controller passes port 30800 through to this service
-# (tcp config in clusters/k3s-lab/ingress-nginx/helmrelease.yaml), so
-# tailnet clients keep using http://164.5.250.37:30800 (the Noise protocol
-# is a plain TCP stream, not HTTP; nginx cannot route it by virtual host).
+# The headscale pod binds hostPort 30800 on cloud-worker directly (the
+# public edge IP), so tailnet clients keep using http://164.5.250.37:30800.
+# The Noise protocol is a plain TCP stream, not HTTP; nginx cannot route it
+# by virtual host, and the ServiceLB only binds LoadBalancer ports on
+# k3s-cp. The ClusterIP service below serves in-cluster clients (Headplane).
 apiVersion: v1
 kind: Service
 metadata:
