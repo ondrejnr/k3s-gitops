@@ -15,6 +15,12 @@ metadata:
     nginx.ingress.kubernetes.io/configuration-snippet: |
       proxy_set_header Cookie "";
       proxy_set_header X-Forwarded-Proto https;
+      # Vault serves a strict CSP (script-src 'self') that would block the
+      # injected auto-login script; drop it on this path only — the UI is
+      # already gated by the oauth2-proxy forward-auth.
+      proxy_hide_header Content-Security-Policy;
+      # sub_filter needs an ungzipped response.
+      proxy_set_header Accept-Encoding "";
       # Auto-submit the OIDC login: the Authentik tile opens the UI with
       # ?with=oidc (method preselected); this script clicks the sign-in
       # button once, so the whole flow is SSO-only with no manual step.
