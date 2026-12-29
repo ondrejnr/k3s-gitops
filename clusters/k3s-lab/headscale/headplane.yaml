@@ -26,8 +26,10 @@ data:
     server:
       host: "0.0.0.0"
       port: 3000
-      # Served under the /headplane ingress prefix.
-      base_path: "/headplane"
+      # Headplane 0.8.4 serves its UI under /admin regardless of this
+      # setting (the React Router basename is hardcoded); the ingress and
+      # probes must use /admin.
+      base_path: "/admin"
       # The browser-facing origin; must not include the base_path prefix.
       base_url: "https://192.168.93.10"
       # Read from the mounted secret file (see headplane-secrets).
@@ -124,13 +126,13 @@ spec:
               memory: 256Mi
           readinessProbe:
             httpGet:
-              path: /headplane/api/health
+              path: /admin/login
               port: http
             initialDelaySeconds: 5
             periodSeconds: 10
           livenessProbe:
             httpGet:
-              path: /headplane/api/health
+              path: /admin/login
               port: http
             initialDelaySeconds: 15
             periodSeconds: 30
@@ -174,8 +176,9 @@ spec:
       targetPort: http
 ---
 # The UI lives behind the lab SSO (oauth2-proxy forward-auth), like Radar.
-# The Headscale API itself is NOT exposed here: tailnet clients talk to the
-# NodePort 30080 directly (Noise is not HTTP).
+# Headplane serves its UI under /admin (hardcoded basename), so the ingress
+# path is /admin. The Headscale API itself is NOT exposed here: tailnet
+# clients talk to the NodePort 30800 directly (Noise is not HTTP).
 apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:
@@ -193,7 +196,7 @@ spec:
   rules:
     - http:
         paths:
-          - path: /headplane
+          - path: /admin
             pathType: Prefix
             backend:
               service:
