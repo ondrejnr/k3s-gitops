@@ -1,4 +1,4 @@
-apiVersion: helm.toolkit.fluxcd.io/v2
+﻿apiVersion: helm.toolkit.fluxcd.io/v2
 kind: HelmRelease
 metadata:
   name: terrakube
@@ -41,7 +41,7 @@ spec:
       # executor/API call the API through the ingress path.
       ui:
         enabled: false
-        domain: 192.168.93.10/terraform
+        domain: terrakube.k3s-lab.local
       api:
         enabled: false
         domain: 192.168.93.10/terraform-api
@@ -170,7 +170,7 @@ spec:
         web:
           http: 0.0.0.0:5556
           allowedOrigins:
-            - https://192.168.93.10/terraform
+            - https://terrakube.k3s-lab.local
         oauth2:
           responseTypes: ["code"]
           skipApprovalScreen: true
@@ -196,7 +196,7 @@ spec:
             name: Terrakube
             public: true
             redirectURIs:
-              - https://192.168.93.10/terraform
+              - https://terrakube.k3s-lab.local
               - http://localhost:10000/login
               - http://localhost:10001/login
     # The database lives on cloud-worker next to the API and executor; the daily terrakube-backup
@@ -266,7 +266,7 @@ spec:
                 # The chart builds these from ingress.*.domain; keep them in
                 # sync with the ingress paths above.
                 TerrakubeHostname: "192.168.93.10/terraform-api"
-                TerrakubeUiURL: "https://192.168.93.10/terraform"
+                TerrakubeUiURL: "https://terrakube.k3s-lab.local"
                 DexIssuerUri: "https://192.168.93.10/terraform-api/dex"
           - target:
               kind: Deployment

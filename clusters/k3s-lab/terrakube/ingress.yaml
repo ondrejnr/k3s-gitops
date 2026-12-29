@@ -1,28 +1,30 @@
 # Terrakube UI and API through the shared origin, replacing the NodePorts
-# 30443/30444. The UI is a React SPA whose asset URLs are absolute root
-# paths (/assets/..., /env-config.js, ...), so those prefixes are exposed
-# on the shared origin and routed to the UI through the proxy (which
-# serves the UI at its own root). /terraform keeps the entry point with
-# a rewrite. The API and Dex keep their paths under /terraform-api (no
-# rewrite: the API routes are absolute, /api/v1/..., /dex/...).
+# 30443/30444. The UI is a React SPA whose asset URLs and router paths are
+# absolute root paths, so it cannot be served under the /terraform prefix
+# on the shared origin — it gets its own hostname, terrakube.k3s-lab.local
+# (resolve it to 192.168.93.10 in the client hosts file, like
+# terraviz.k3s-lab.local). The API and Dex keep their paths under
+# /terraform-api on the shared origin (no rewrite: the API routes are
+# absolute, /api/v1/..., /dex/...).
 apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:
   name: terrakube-ui
   namespace: terrakube
   annotations:
-    nginx.ingress.kubernetes.io/rewrite-target: /$2
-    nginx.ingress.kubernetes.io/use-regex: "true"
     nginx.ingress.kubernetes.io/force-ssl-redirect: "true"
 spec:
   ingressClassName: nginx
   tls:
-    - secretName: terrakube-tls
+    - hosts:
+        - terrakube.k3s-lab.local
+      secretName: terrakube-web-tls
   rules:
-    - http:
+    - host: terrakube.k3s-lab.local
+      http:
         paths:
-          - path: /terraform(/|$)(.*)
-            pathType: ImplementationSpecific
+          - path: /
+            pathType: Prefix
             backend:
               service:
                 name: terrakube-proxy
