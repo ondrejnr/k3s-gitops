@@ -118,7 +118,7 @@ spec:
   template:
     metadata:
       annotations:
-        terrakube.k3s-lab.local/proxy-config-version: "8"
+        terrakube.k3s-lab.local/proxy-config-version: "9"
       labels:
         app: terrakube-proxy
     spec:
