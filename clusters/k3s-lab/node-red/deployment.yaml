@@ -72,14 +72,14 @@ spec:
               readOnly: true
           readinessProbe:
             httpGet:
-              path: /
+              path: /node-red
               port: http
             initialDelaySeconds: 5
             periodSeconds: 10
             timeoutSeconds: 5
           livenessProbe:
             httpGet:
-              path: /
+              path: /node-red
               port: http
             initialDelaySeconds: 20
             periodSeconds: 30
@@ -130,4 +130,5 @@ spec:
                 name: node-red
                 port:
                   name: http
+
 
