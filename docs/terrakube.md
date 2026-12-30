@@ -31,17 +31,27 @@ restarted. Verify a cold plan, including the MinIO restore and log access,
 after moving it.
 
 ## Overview
-Terrakube provides a separate Terraform UI at `https://192.168.93.10/terraform`.
-Its API (and Dex under `/terraform-api/dex`) is served at
-`https://192.168.93.10/terraform-api`. Since the 2026-12-29 NodePort cleanup
-both paths go through the shared ingress-nginx origin
-([ingress.yaml](../clusters/k3s-lab/terrakube/ingress.yaml)): the UI Ingress
-rewrites `/terraform(/|$)(.*)` to `/$2`, the API Ingress passes the
-`/terraform-api` prefix through unchanged because the API routes are absolute.
-TLS terminates at ingress-nginx; the terrakube proxy itself is plain HTTP
-(listener 8080 for the UI, 8081 for the API + Dex). The workstation must trust
-the existing K3s Lab Local Root CA. The proxy and the backup CronJob stay on
-`k3s-cp`; the proxy restricts access to the lab LAN and cluster pod network.
+Terrakube provides its Terraform UI at `https://terrakube.k3s-lab.local`
+(resolve it to `192.168.93.10` in the workstation hosts file, like
+`terraviz.k3s-lab.local`). Its API and Dex are also served there
+(same origin), plus on the shared origin at
+`https://192.168.93.10/terraform-api` for the executor and the OIDC
+issuer. Since 2026-12-30 the UI uses the single-domain layout the
+upstream chart renders in its `ingress.singleDomain` mode: the UI
+derives every auxiliary API path (`/graphql/api/v1`, `/tfoutput/v1`,
+`/tfstate/v1`, `/access-token/v1`, `/callback/v1`, `/vcs/v1`, ...)
+from the **origin** of `REACT_APP_TERRAKUBE_API_URL`, so the API must
+answer on the same host as the SPA. The terrakube-proxy listener 8080
+routes the API roots to the API service and everything else to the SPA
+([proxy.yaml](../clusters/k3s-lab/terrakube/proxy.yaml),
+[ingress.yaml](../clusters/k3s-lab/terrakube/ingress.yaml)); the
+listener 8081 keeps serving the API + Dex under `/terraform-api` on the
+shared origin. TLS terminates at ingress-nginx; the terrakube proxy
+itself is plain HTTP. The workstation must trust the Terrakube Web CA
+(`clusters/k3s-lab/terrakube-web-ca.crt`) for the UI hostname and the
+existing K3s Lab Local Root CA for the shared origin. The proxy and the
+backup CronJob stay on `k3s-cp`; the proxy restricts access to the lab
+LAN and cluster pod network.
 The API, executor, UI, Dex, Valkey, PostgreSQL and MinIO run on `cloud-worker`
 (they moved there on 2026-12-21). The API is stateless and connects to the
 database over the WireGuard-backed cluster network. PostgreSQL and MinIO use
@@ -50,21 +60,26 @@ until 2026-12-15 they used single-replica `longhorn-local` volumes on
 `vmware-worker`). The proxy
 allows the lab LAN (`192.168.93.0/24`), the pod network (`10.42.0.0/16`) and
 the `wg-cloud` tunnel (`10.88.0.0/24`). The executor calls the API through
-`https://192.168.93.10/terraform-api`; requests from pods on `cloud-worker`
+`https://192.168.93.10/terraform-api` (kept by a postRenderer patch: the
+executor has no hosts entry for the UI hostname and its CA bundle only
+trusts the lab CA); requests from pods on `cloud-worker`
 arrive with that node's tunnel address `10.88.0.2` and were rejected with 403
 before the tunnel entry was added. The former entry for the GCP node's WireGuard
 address `10.77.0.1` was removed with that tunnel. Update the proxy allowlist if
 the node network changes.
 The proxy mounts its configuration using `subPath`; increment its
 `proxy-config-version` pod annotation whenever that configuration changes.
-For completed-run logs, the UI makes a CORS `HEAD` request before downloading
-the Console output. Terrakube API 2.34.3 omits `HEAD` from its hard-coded CORS
-methods, so the proxy answers `/tfoutput/` preflights and translates `HEAD` to
-`GET` upstream (the client response remains bodyless). Without this workaround
-Structured output works but Console reports that it cannot load the step log.
+For completed-run logs, the UI makes a `HEAD` request before downloading
+the Console output. On the same origin no CORS preflight is needed; the
+proxy still translates `HEAD` to `GET` upstream on `/tfoutput/` because
+the API does not implement `HEAD` (the client response remains bodyless).
 
 Open the **Terraform** tile in Authentik and sign in with the existing lab SSO
-account. Authentik limits the application to `labops-sso-admins`; Dex passes
+account. The workstation needs two one-time steps: add
+`192.168.93.10 terrakube.k3s-lab.local` to the hosts file and import
+`clusters/k3s-lab/terrakube-web-ca.crt` into the trusted root store
+(`Import-Certificate -FilePath ... -CertStoreLocation Cert:\LocalMachine\Root`,
+elevated). Authentik limits the application to `labops-sso-admins`; Dex passes
 that group to Terrakube and keeps the existing Terraform-compatible OIDC
 endpoint. Dex's upstream group claims can remain valid until a token expires
 after a user's group membership changes. The former local LDAP deployment and
