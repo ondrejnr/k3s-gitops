@@ -26,14 +26,14 @@ spec:
         kubernetes.io/hostname: cloud-worker
       securityContext:
         runAsNonRoot: true
-        runAsUser: 1001
-        runAsGroup: 1001
-        fsGroup: 1001
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
         seccompProfile:
           type: RuntimeDefault
       containers:
         - name: redis-insight
-          image: redis/redis-insight:2.70
+          image: redis/redisinsight:3.12
           ports:
             - name: http
               containerPort: 5540
@@ -62,14 +62,14 @@ spec:
               mountPath: /data
           readinessProbe:
             httpGet:
-              path: /api/settings
+              path: /api/health/
               port: http
             initialDelaySeconds: 10
             periodSeconds: 10
             timeoutSeconds: 5
           livenessProbe:
             httpGet:
-              path: /api/settings
+              path: /api/health/
               port: http
             initialDelaySeconds: 30
             periodSeconds: 30
@@ -118,3 +118,4 @@ spec:
                 name: redis-insight
                 port:
                   name: http
+

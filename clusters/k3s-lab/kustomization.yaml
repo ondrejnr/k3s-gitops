@@ -75,6 +75,8 @@ resources:
   - stategraph-namespace.yaml
   - stategraph.yaml
   - terraviz-namespace.yaml
+  - metabase-namespace.yaml
+  - redis-insight-namespace.yaml
   - terraviz.yaml
   - cafe-lab.yaml
   - gitops-portal.yaml
