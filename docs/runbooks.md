@@ -447,6 +447,29 @@ Large Helm history also slows every Secret list, because a release secret holds 
 - Manual run outside the schedule window: create a Job from the CronJob and override the schedule, e.g. `kubectl -n renovate delete job renovate-manual --ignore-not-found`, then apply a Job with the same template plus env `RENOVATE_FORCE='{"schedule":[]}'` (the Job template is immutable, so `kubectl set env` on a created Job fails).
 - First run (2026-12-29) opened 5 PRs for the telemetry Python deps (#34–#38). Merge them like any other PR; Flux deploys what lands in main.
 
+## Node-RED
+
+- Components: `kubectl -n node-red get deploy,pods,pvc`
+- Visual flow editor over the EMQX broker at `https://192.168.93.10/node-red` behind the SSO gate. Flows persist on the `node-red-data` PVC (local-path, cloud-worker).
+- The editor is served under the `/node-red` sub-path via `httpNodeRoot`/`httpAdminRoot` in a settings.js mounted from the `node-red-settings` ConfigMap — the Node-RED 4.x image ignores the `NODE_RED_HTTP_*_ROOT` environment variables. The liveness/readiness probes must use `/node-red`, not `/`.
+- MQTT flows reach the broker at `emqx.telemetry.svc.cluster.local:1883` through the pod network.
+
+## Redis Insight
+
+- Components: `kubectl -n redis-insight get deploy,pods`
+- Browser UI over the telemetry Redis at `https://redis-insight.k3s-lab.local` (own hostname + CA `clusters/k3s-lab/redis-insight-web-ca.crt`, resolve in the hosts file like terrakube). Redis Insight does not support sub-path hosting.
+- The image is `redis/redisinsight` (not `redis/redis-insight`); uid 1000, health endpoint `/api/health/`.
+- The telemetry Redis NetworkPolicy (`telemetry-redis-ingress`) allows the redis-insight pod on port 6379; the database is added in the UI (Connection URL `redis://telemetry-redis-master.telemetry.svc.cluster.local:6379`, no password — the Redis runs with ALLOW_EMPTY_PASSWORD=yes).
+- The oauth2-proxy-local ingress serves `/oauth2/forwardauth` for this host; the TLS cert is copied into the oauth2-proxy namespace (`oauth2-proxy-redis-insight-web-tls`).
+
+## Metabase
+
+- Components: `kubectl -n metabase get deploy,pods`
+- BI dashboards over the telemetry PostgreSQL at `https://metabase.k3s-lab.local` (own hostname + CA `clusters/k3s-lab/metabase-web-ca.crt`). Metabase does not support sub-path hosting.
+- Application database: `metabase` DB and user in the CNPG cluster (created manually with `CREATE USER metabase` / `CREATE DATABASE metabase OWNER metabase`; credentials in the `metabase-db` Secret, SOPS). Recreate them after a CNPG rebuild.
+- The JVM heap is capped at 512m (`JAVA_TOOL_OPTIONS`); the first start runs DB migrations for a few minutes.
+- The oauth2-proxy-local ingress serves `/oauth2/forwardauth` for this host; the TLS cert is copied into the oauth2-proxy namespace (`oauth2-proxy-metabase-web-tls`).
+
 ## Nodes
 
 - Layout since the 2026-12-21 workload move (which followed the [cloud cutover](k3s-network-recovery.md#cloud-worker-cutover) on 2026-12-17): `k3s-cp` (192.168.93.10, VMware, 4 vCPU, 7680 MiB) remains the only server. To relieve its CPU, memory and 25 GB disk, only workloads tied to the control plane, local node addresses or separate backup copy stay there: the ServiceLB (ingress-nginx svclb), `lab-registry`, `terrakube-proxy`, cert-manager webhook, one CoreDNS replica, Loki with the pod-log Alloy Deployment, the CNPG primary `pg-ha-lab-1` (the `pg-switchback` CronJob returns the primary there), the `terrakube-backup` CronJob with its retained volume, the k3s static addons metrics-server and local-path-provisioner, and the per-node DaemonSets (node-exporter, `alloy-journal`). `cloud-worker` (VPS, 8 vCPU, 31 GiB, reached through `wg-cloud`) runs the rest: all Flux controllers (preferred, with control-plane fallback where configured), cert-manager controller and cainjector, the CNPG operator, Headlamp, the VictoriaMetrics operator, vmagent, vmalert, Alertmanager, kube-state-metrics, VMSingle and Grafana with their local-path volumes, the Authentik worker (the server stays on `k3s-cp`), Semaphore, the Netdata parent, Terrakube API, executor, UI, Dex, Valkey, PostgreSQL and MinIO, and telemetry with Redis. `vmks-grafana-cloud`, `vmsingle-vmks`, `data-terrakube-postgresql-0` and `terrakube-minio` on `cloud-worker` are copies of the old `k3s-cp` volumes made with matching file checksums; the old rollback copies on `k3s-cp` were deleted after verification (~8 GiB freed). Do not copy the old worker's `k3s-lab/small-node` taint. The CNPG standby needs its own new local volume; [local-path volumes](longhorn.md#local-path-migration-2026-12-15) do not move when a node is drained.
