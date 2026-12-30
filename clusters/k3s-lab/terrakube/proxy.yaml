@@ -14,6 +14,10 @@ data:
       client_body_temp_path /tmp/client;
       proxy_temp_path /tmp/proxy;
       client_max_body_size 100m;
+      map $http_upgrade $connection_upgrade {
+        default upgrade;
+        ''      close;
+      }
       # UI + API on the same origin (terrakube.k3s-lab.local): the UI derives
       # every auxiliary API path (graphql, tfoutput, tfstate, ...) from the
       # origin of REACT_APP_TERRAKUBE_API_URL, so the API must answer on the
@@ -47,6 +51,11 @@ data:
           proxy_pass http://terrakube-api-service:8080;
         }
         location ~ ^/(api/v1|graphql|tfstate|context|logs|version|oauth|mcp|mcp-oauth|webhook|callback|app|access-token|pat|registry/v1|module/v1|provider/v1|proxy/v1|notification/v1|vcs/v1|policy/v1|drift/v1|cost/v1|importer|admin/v1|migrate/v1|execution/v1|internal/v1|public/v1|doc|remote|subscriptions)(/|$) {
+          # The UI keeps a GraphQL subscription WebSocket open on
+          # /subscriptions; proxy the upgrade headers for all API paths.
+          proxy_http_version 1.1;
+          proxy_set_header Upgrade $http_upgrade;
+          proxy_set_header Connection $connection_upgrade;
           proxy_set_header Host $host;
           proxy_set_header X-Forwarded-Proto https;
           proxy_pass http://terrakube-api-service:8080;
@@ -118,7 +127,7 @@ spec:
   template:
     metadata:
       annotations:
-        terrakube.k3s-lab.local/proxy-config-version: "9"
+        terrakube.k3s-lab.local/proxy-config-version: "10"
       labels:
         app: terrakube-proxy
     spec:
