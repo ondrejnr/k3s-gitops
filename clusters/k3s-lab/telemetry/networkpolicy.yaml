@@ -19,6 +19,13 @@ spec:
         - podSelector:
             matchLabels:
               app: worker
+        # Redis Insight (redis-insight namespace) browses the streams.
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: redis-insight
+          podSelector:
+            matchLabels:
+              app: redis-insight
       ports:
         - protocol: TCP
           port: 6379
