@@ -33,12 +33,17 @@ spec:
             - name: http
               containerPort: 8080
           resources:
+            # Node with --max-old-space-size=32 uses about 16 MiB anon plus
+            # 40+ MiB page cache for its runtime files; at a 64Mi limit the
+            # cgroup hit memory.max repeatedly, the kernel reclaimed the page
+            # cache, the event loop stalled and the liveness probe killed the
+            # container (exit 137). 128Mi leaves headroom for the cache.
             requests:
               cpu: 10m
-              memory: 32Mi
+              memory: 64Mi
             limits:
               cpu: 100m
-              memory: 64Mi
+              memory: 128Mi
           securityContext:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true
