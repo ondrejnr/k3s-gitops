@@ -41,7 +41,6 @@ global:
         name: authentik-portal-client
     - secretRef:
         name: authentik-terrakube-client
-    - secretRef:
 postgresql:
   enabled: false
 server:
