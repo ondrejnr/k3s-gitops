@@ -27,6 +27,9 @@ spec:
     - hosts:
         - metabase.k3s-lab.local
       secretName: metabase-web-tls
+    - hosts:
+        - headlamp.k3s-lab.local
+      secretName: oauth2-proxy-headlamp-web-tls
   rules:
     - host: n8n.k3s-lab.local
       http:
@@ -59,6 +62,16 @@ spec:
                 port:
                   number: 4180
     - host: metabase.k3s-lab.local
+      http:
+        paths:
+          - path: /oauth2/forwardauth
+            pathType: Prefix
+            backend:
+              service:
+                name: oauth2-proxy-local
+                port:
+                  number: 4180
+    - host: headlamp.k3s-lab.local
       http:
         paths:
           - path: /oauth2/forwardauth
