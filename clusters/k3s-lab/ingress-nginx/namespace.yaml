@@ -6,3 +6,11 @@ metadata:
     pod-security.kubernetes.io/enforce: baseline
     app.kubernetes.io/instance: ingress-nginx
     app.kubernetes.io/name: ingress-nginx
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: default
+  namespace: ingress-nginx
+automountServiceAccountToken: false
+

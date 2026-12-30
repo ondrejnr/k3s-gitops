@@ -2,3 +2,12 @@ apiVersion: v1
 kind: Namespace
 metadata:
   name: cafe-lab
+
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: default
+  namespace: cafe-lab
+automountServiceAccountToken: false
+

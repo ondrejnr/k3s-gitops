@@ -4,3 +4,11 @@ metadata:
   name: oauth2-proxy
   labels:
     pod-security.kubernetes.io/enforce: baseline
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: default
+  namespace: oauth2-proxy
+automountServiceAccountToken: false
+

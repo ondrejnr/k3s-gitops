@@ -21,9 +21,16 @@ spec:
             runAsUser: 0
             seLinuxOptions:
               type: spc_t
+            seccompProfile:
+              type: RuntimeDefault
           containers:
             - name: drift-check
               image: alpine:3.21
+              securityContext:
+                allowPrivilegeEscalation: false
+                capabilities:
+                  drop:
+                    - ALL
               command: ["sh", "-c"]
               args:
                 - |
