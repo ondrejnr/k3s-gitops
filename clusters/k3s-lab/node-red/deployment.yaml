@@ -50,11 +50,6 @@ spec:
             # Flows reach the broker through the pod network; no ingress hop.
             - name: EMQX_HOST
               value: emqx.telemetry.svc.cluster.local
-            # Serve the editor under the ingress sub-path.
-            - name: NODE_RED_HTTP_NODE_ROOT
-              value: /node-red
-            - name: NODE_RED_HTTP_ADMIN_ROOT
-              value: /node-red
           resources:
             requests:
               cpu: 20m
@@ -71,6 +66,10 @@ spec:
           volumeMounts:
             - name: data
               mountPath: /data
+            - name: settings
+              mountPath: /data/settings.js
+              subPath: settings.js
+              readOnly: true
           readinessProbe:
             httpGet:
               path: /
@@ -89,6 +88,9 @@ spec:
         - name: data
           persistentVolumeClaim:
             claimName: node-red-data
+        - name: settings
+          configMap:
+            name: node-red-settings
 ---
 apiVersion: v1
 kind: Service
@@ -128,3 +130,4 @@ spec:
                 name: node-red
                 port:
                   name: http
+
