@@ -3,9 +3,15 @@
 # absolute root paths, so it cannot be served under the /terraform prefix
 # on the shared origin — it gets its own hostname, terrakube.k3s-lab.local
 # (resolve it to 192.168.93.10 in the client hosts file, like
-# terraviz.k3s-lab.local). The API and Dex keep their paths under
-# /terraform-api on the shared origin (no rewrite: the API routes are
-# absolute, /api/v1/..., /dex/...).
+# terraviz.k3s-lab.local). The UI derives every auxiliary API path
+# (graphql, tfoutput, tfstate, access-token, ...) from the origin of
+# REACT_APP_TERRAKUBE_API_URL, so the API answers on the same host: the
+# terrakube-proxy listener 8080 routes the API roots to the API service
+# and everything else to the SPA (single-domain layout, like the upstream
+# chart's ingress.singleDomain mode). The API and Dex keep their paths
+# under /terraform-api on the shared origin for the executor and the
+# OIDC issuer (no rewrite: the API routes are absolute, /api/v1/...,
+# /dex/...).
 apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:
@@ -25,88 +31,6 @@ spec:
         paths:
           - path: /
             pathType: Prefix
-            backend:
-              service:
-                name: terrakube-proxy
-                port:
-                  number: 8080
----
-# Absolute asset paths of the Terrakube UI SPA (see its index.html):
-# the browser requests them from the shared-origin root, so they need
-# their own routing to the UI. No rewrite — the proxy serves the UI at
-# its own root already.
-apiVersion: networking.k8s.io/v1
-kind: Ingress
-metadata:
-  name: terrakube-ui-assets
-  namespace: terrakube
-  annotations:
-    nginx.ingress.kubernetes.io/force-ssl-redirect: "true"
-spec:
-  ingressClassName: nginx
-  tls:
-    - secretName: terrakube-tls
-  rules:
-    - http:
-        paths:
-          - path: /assets
-            pathType: Prefix
-            backend:
-              service:
-                name: terrakube-proxy
-                port:
-                  number: 8080
-          - path: /platforms
-            pathType: Prefix
-            backend:
-              service:
-                name: terrakube-proxy
-                port:
-                  number: 8080
-          - path: /providers
-            pathType: Prefix
-            backend:
-              service:
-                name: terrakube-proxy
-                port:
-                  number: 8080
-          - path: /env-config.js
-            pathType: Exact
-            backend:
-              service:
-                name: terrakube-proxy
-                port:
-                  number: 8080
-          - path: /manifest.json
-            pathType: Exact
-            backend:
-              service:
-                name: terrakube-proxy
-                port:
-                  number: 8080
-          - path: /favicon.ico
-            pathType: Exact
-            backend:
-              service:
-                name: terrakube-proxy
-                port:
-                  number: 8080
-          - path: /logo192.png
-            pathType: Exact
-            backend:
-              service:
-                name: terrakube-proxy
-                port:
-                  number: 8080
-          - path: /logo512.png
-            pathType: Exact
-            backend:
-              service:
-                name: terrakube-proxy
-                port:
-                  number: 8080
-          - path: /background-image.svg
-            pathType: Exact
             backend:
               service:
                 name: terrakube-proxy

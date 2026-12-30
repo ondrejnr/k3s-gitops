@@ -56,7 +56,7 @@ data:
           slug: terrakube
         attrs:
           name: Terraform
-          meta_launch_url: https://192.168.93.10/terraform/
+          meta_launch_url: https://terrakube.k3s-lab.local/
           provider: !KeyOf 'terrakube-provider'
           policy_engine_mode: all
       - model: authentik_policies.policybinding

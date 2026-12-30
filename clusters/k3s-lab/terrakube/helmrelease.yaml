@@ -34,20 +34,25 @@ spec:
       dexClientScope: "openid profile email groups"
     ingress:
       useTls: true
-      # The chart's own ingresses stay off; the lab serves the UI and API
-      # through the shared origin (clusters/k3s-lab/terrakube/ingress.yaml).
-      # The domain fields carry the full path because the chart builds
-      # TerrakubeApiUrl/TerrakubeUiURL as https://<domain>[:port] and the
-      # executor/API call the API through the ingress path.
+      # The chart's own ingresses stay off; the lab serves the UI, API and
+      # Dex through clusters/k3s-lab/terrakube/ingress.yaml and the
+      # terrakube-proxy. The UI derives every auxiliary API path (graphql,
+      # tfoutput, tfstate, access-token, ...) from the ORIGIN of
+      # REACT_APP_TERRAKUBE_API_URL, so the API must answer on the same
+      # host as the SPA (terrakube.k3s-lab.local) — the same single-domain
+      # layout the upstream chart renders in ingress.singleDomain mode.
+      # The API and executor still reach each other and Dex through the
+      # shared origin https://192.168.93.10/terraform-api (lab CA), kept
+      # via the postRenderer patches below.
       ui:
         enabled: false
         domain: terrakube.k3s-lab.local
       api:
         enabled: false
-        domain: 192.168.93.10/terraform-api
+        domain: terrakube.k3s-lab.local
       registry:
         enabled: false
-        domain: 192.168.93.10
+        domain: terrakube.k3s-lab.local
       dex:
         enabled: false
     # The buildpack sizes the JVM heap from the memory limit (250 threads, 240M code cache), so each
@@ -264,10 +269,26 @@ spec:
                 name: terrakube-api-config
               data:
                 # The chart builds these from ingress.*.domain; keep them in
-                # sync with the ingress paths above.
+                # sync with the ingress paths above. The executor and the VCS
+                # callbacks must use an origin the cluster and the lab LAN can
+                # reach and trust (lab CA), not the UI hostname that only
+                # workstations resolve via hosts entries.
                 TerrakubeHostname: "192.168.93.10/terraform-api"
                 TerrakubeUiURL: "https://terrakube.k3s-lab.local"
                 DexIssuerUri: "https://192.168.93.10/terraform-api/dex"
+          - target:
+              kind: ConfigMap
+              name: terrakube-executor-config
+            patch: |
+              apiVersion: v1
+              kind: ConfigMap
+              metadata:
+                name: terrakube-executor-config
+              data:
+                # The executor calls the API from inside the cluster; it has
+                # no hosts entry for terrakube.k3s-lab.local and its CA bundle
+                # only trusts the lab CA, so it keeps using the shared origin.
+                TerrakubeApiUrl: "https://192.168.93.10/terraform-api"
           - target:
               kind: Deployment
               name: terrakube-executor
