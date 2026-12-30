@@ -81,3 +81,6 @@ resources:
   - radar.yaml
   - renovate.yaml
   - n8n.yaml
+  - node-red.yaml
+  - redis-insight.yaml
+  - metabase.yaml

@@ -1,0 +1,11 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: redis-insight
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: default
+  namespace: redis-insight
+automountServiceAccountToken: false

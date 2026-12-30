@@ -1,0 +1,130 @@
+# Node-RED: visual flow editor over the EMQX MQTT broker. Flows live on a
+# local-path PVC; the editor is behind the oauth2-proxy SSO gate like the
+# other dashboards (adminAuth is not used — SSO provides the login).
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: node-red-data
+  namespace: node-red
+spec:
+  accessModes:
+    - ReadWriteOnce
+  storageClassName: local-path
+  resources:
+    requests:
+      storage: 1Gi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: node-red
+  namespace: node-red
+spec:
+  replicas: 1
+  revisionHistoryLimit: 2
+  selector:
+    matchLabels:
+      app: node-red
+  template:
+    metadata:
+      labels:
+        app: node-red
+    spec:
+      automountServiceAccountToken: false
+      nodeSelector:
+        kubernetes.io/hostname: cloud-worker
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: node-red
+          image: nodered/node-red:4.1.0
+          ports:
+            - name: http
+              containerPort: 1880
+          env:
+            # Flows reach the broker through the pod network; no ingress hop.
+            - name: EMQX_HOST
+              value: emqx.telemetry.svc.cluster.local
+            # Serve the editor under the ingress sub-path.
+            - name: NODE_RED_HTTP_NODE_ROOT
+              value: /node-red
+            - name: NODE_RED_HTTP_ADMIN_ROOT
+              value: /node-red
+          resources:
+            requests:
+              cpu: 20m
+              memory: 128Mi
+            limits:
+              cpu: "1"
+              memory: 512Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: false
+            capabilities:
+              drop:
+                - ALL
+          volumeMounts:
+            - name: data
+              mountPath: /data
+          readinessProbe:
+            httpGet:
+              path: /
+              port: http
+            initialDelaySeconds: 5
+            periodSeconds: 10
+            timeoutSeconds: 5
+          livenessProbe:
+            httpGet:
+              path: /
+              port: http
+            initialDelaySeconds: 20
+            periodSeconds: 30
+            timeoutSeconds: 5
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: node-red-data
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: node-red
+  namespace: node-red
+spec:
+  selector:
+    app: node-red
+  ports:
+    - name: http
+      port: 80
+      targetPort: http
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: node-red
+  namespace: node-red
+  annotations:
+    nginx.ingress.kubernetes.io/force-ssl-redirect: "true"
+    # SSO gate: oauth2-proxy forward-auth, like the other dashboards.
+    nginx.ingress.kubernetes.io/auth-url: http://oauth2-proxy.oauth2-proxy.svc.cluster.local:4180/oauth2/forwardauth/auth
+    nginx.ingress.kubernetes.io/auth-signin: https://192.168.93.10/oauth2/forwardauth/start?rd=$scheme://$http_host$request_uri
+    nginx.ingress.kubernetes.io/auth-response-headers: X-Auth-Request-User,X-Auth-Request-Groups
+spec:
+  ingressClassName: nginx
+  tls:
+    - secretName: lab-tls
+  rules:
+    - http:
+        paths:
+          - path: /node-red
+            pathType: Prefix
+            backend:
+              service:
+                name: node-red
+                port:
+                  name: http
