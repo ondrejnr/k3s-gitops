@@ -1,4 +1,4 @@
-﻿apiVersion: kustomize.config.k8s.io/v1beta1
+apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 configMapGenerator:
   - name: authentik-oidc-ca
@@ -80,5 +80,4 @@ resources:
   - gitops-portal.yaml
   - radar.yaml
   - renovate.yaml
-  - vault.yaml
   - n8n.yaml
