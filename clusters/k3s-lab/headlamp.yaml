@@ -79,6 +79,13 @@ metadata:
       # The pod debug terminal component also reads item.spec.containers
       # unguarded on the same partial stub.
       sub_filter 'function el(e){var t,n;let{item:r}=e,{t:a}=(0,b.Bd)(["translation"]),l=(0,X.useSelector)(e=>e.activity.activities),[o,u]=(0,y.useState)(!1),[p,g]=(0,y.useState)("");if(null===r)return null;' 'function el(e){var t,n;let{item:r}=e,{t:a}=(0,b.Bd)(["translation"]),l=(0,X.useSelector)(e=>e.activity.activities),[o,u]=(0,y.useState)(!1),[p,g]=(0,y.useState)("");if(null===r||!r.spec)return null;';
+      # JobSet and LeaderWorkerSet CRDs are not installed in this cluster, but the
+      # sidebar hardcodes their entries unconditionally, so the Workloads page shows
+      # "You don't have permissions to view this resource" for jobsets. Drop both
+      # entries from the sidebar subList.
+      sub_filter '{name:"JobSets",label:y("glossary|Job Sets")},{name:"LeaderWorkerSets",label:y("glossary|Leader Worker Sets")}' '';
+      sub_filter '{name:"JobSets",label:y("glossary|Job Sets")}' '';
+      sub_filter '{name:"LeaderWorkerSets",label:y("glossary|Leader Worker Sets")}' '';
       # ServiceDetails has the same partial-stub crash (async chunk 1337):
       # its summary component reads service.spec.type/clusterIP unguarded,
       # so clicking a Service name in the Overview events table white-screens.
