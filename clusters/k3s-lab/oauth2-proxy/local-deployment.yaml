@@ -49,8 +49,10 @@ spec:
             - --email-domain=*
             - --cookie-name=_oauth2_proxy
             - --cookie-secure=false
+            # The cookie must be scoped to the parent domain so it's shared
+            # across subdomains (headlamp.k3s-lab.local, metabase.k3s-lab.local, etc.).
+            - --cookie-domain=.k3s-lab.local
             - --cookie-expire=168h
-            - --cookie-domain=k3s-lab.local
             - --whitelist-domain=192.168.93.10
             - --whitelist-domain=k3s-lab.local
             - --set-xauthrequest=true
