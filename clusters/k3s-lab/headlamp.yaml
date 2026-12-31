@@ -62,6 +62,8 @@ metadata:
       # sub_filter cannot rewrite brotli-compressed responses; strip the
       # Accept-Encoding request header so the backend serves plain JS.
       proxy_set_header Accept-Encoding "";
+      # sub_filter only applies to text/html by default; include the JS bundle.
+      sub_filter_types application/javascript text/javascript;
       sub_filter '<head>' '<head><script>(function(){var u=navigator.userAgent;if(u.indexOf("Electron")>=0){Object.defineProperty(navigator,"userAgent",{get:function(){return u.replace(/Electron/g,"");}});}})();</script>';
       # Workaround for kubernetes-sigs/headlamp#10014 (fixed upstream only in
       # the unmerged PR #10015): clicking a Pod name in the Overview events
