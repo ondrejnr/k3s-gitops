@@ -53,6 +53,14 @@ metadata:
     nginx.ingress.kubernetes.io/auth-url: "http://oauth2-proxy.oauth2-proxy.svc.cluster.local:4180/oauth2/forwardauth/auth"
     nginx.ingress.kubernetes.io/auth-signin: "https://headlamp.k3s-lab.local/oauth2/forwardauth/start?rd=$scheme://$http_host$request_uri"
     nginx.ingress.kubernetes.io/force-ssl-redirect: "true"
+    # Headlamp's isElectron() sniffs navigator.userAgent for "Electron", which
+    # the VS Code integrated browser also sends; in Electron mode the frontend
+    # then routes cluster API calls to a bogus https://clusters/... origin.
+    # Strip the token from the UA before the app bundle runs (injected as the
+    # first script in <head>, so it executes before the external bundles).
+    nginx.ingress.kubernetes.io/configuration-snippet: |
+      sub_filter '<head>' '<head><script>(function(){var u=navigator.userAgent;if(u.indexOf("Electron")>=0){Object.defineProperty(navigator,"userAgent",{get:function(){return u.replace(/Electron/g,"");}});}})();</script>';
+      sub_filter_once on;
 spec:
   ingressClassName: nginx
   tls:
