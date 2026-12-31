@@ -55,6 +55,7 @@ spec:
             - --cookie-expire=168h
             - --whitelist-domain=192.168.93.10
             - --whitelist-domain=k3s-lab.local
+            - --whitelist-domain=oauth2-proxy.oauth2-proxy.svc.cluster.local
             - --set-xauthrequest=true
             - --pass-user-headers=true
             - --pass-access-token=true
