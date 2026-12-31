@@ -115,6 +115,20 @@ oxid 0.9.0 can keep its state in PostgreSQL instead of the per-directory SQLite 
   `headlamp-web-tls` Secret (CA in `clusters/k3s-lab/headlamp-web-ca.crt`,
   imported into the Windows trust store); the oauth2-proxy forward-auth entry
   point for the host lives in `clusters/k3s-lab/oauth2-proxy/ingress-local.yaml`.
+- The ingress `configuration-snippet` carries three `sub_filter` rewrites the
+  backend cannot make itself, so any future bundle change must be re-checked
+  against them (the patterns are exact minified strings from 0.47.0):
+  1. an inline `<head>` script that strips "Electron" from
+     `navigator.userAgent` so the VS Code browser is not treated as the
+     desktop Electron app;
+  2. guards for kubernetes-sigs/headlamp#10014 (clicking a Pod name in the
+     Overview events table seeds the query cache with a partial Pod stub that
+     has no `spec`/`status`; upstream fix PR #10015 is unmerged): guards on
+     `extraInfo`, `extraSections` and the pod debug terminal component.
+  Because `sub_filter` cannot rewrite brotli responses, the snippet also sends
+  `proxy_set_header Accept-Encoding ""` and `sub_filter_types
+  application/javascript text/javascript` — removing either one silently
+  disables all three patches.
 
 ## Headscale + Headplane (removed 2026-12-29)
 
