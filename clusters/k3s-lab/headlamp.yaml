@@ -60,7 +60,14 @@ metadata:
     # first script in <head>, so it executes before the external bundles).
     nginx.ingress.kubernetes.io/configuration-snippet: |
       sub_filter '<head>' '<head><script>(function(){var u=navigator.userAgent;if(u.indexOf("Electron")>=0){Object.defineProperty(navigator,"userAgent",{get:function(){return u.replace(/Electron/g,"");}});}})();</script>';
-      sub_filter_once on;
+      # Workaround for kubernetes-sigs/headlamp#10014 (fixed upstream only in
+      # the unmerged PR #10015): clicking a Pod name in the Overview events
+      # table seeds the query cache with a partial Pod stub (no spec/status)
+      # and PodDetails crashes on the unguarded spec/status reads. Guard the
+      # extraInfo/extraSections callbacks in the minified bundle.
+      sub_filter 'extraSections:(e,t)=>{var n;return e&&[' 'extraSections:(e,t)=>{var n;return e&&e.spec&&e.status&&[';
+      sub_filter 'extraInfo:e=>(function(e){let t=[];if(e){' 'extraInfo:e=>(function(e){let t=[];if(e&&e.spec&&e.status){';
+      sub_filter_once off;
 spec:
   ingressClassName: nginx
   tls:
