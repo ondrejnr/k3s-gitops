@@ -105,8 +105,13 @@ spec:
           }
 
           // The chart sets HOSTNAME to spec.nodeName, so each DaemonSet pod labels its streams with its node.
+          // max_age matches Loki's rejection window: without it a restarted pod re-reads the whole
+          // journal from the oldest file, Loki rejects every entry as "too far behind", and the
+          // retry loop pins the pod at its CPU limit (16 TB of reads observed on cloud-worker)
+          // until the readiness probe starts timing out.
           loki.source.journal "host" {
             path          = "/journal"
+            max_age      = "5h"
             labels        = { job = "journal", node = sys.env("HOSTNAME") }
             relabel_rules = loki.relabel.journal.rules
             forward_to    = [loki.write.loki.receiver]
