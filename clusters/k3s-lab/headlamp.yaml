@@ -52,6 +52,10 @@ metadata:
     # the signin URL keeps the migration NodePort until the cutover.
     nginx.ingress.kubernetes.io/auth-url: "http://oauth2-proxy.oauth2-proxy.svc.cluster.local:4180/oauth2/forwardauth/auth"
     nginx.ingress.kubernetes.io/auth-signin: "https://headlamp.k3s-lab.local/oauth2/forwardauth/start?rd=$scheme://$http_host$request_uri"
+    # Forward the Cookie header to the auth endpoint so oauth2-proxy can validate
+    # the session cookie. Without this, the auth_request doesn't forward cookies
+    # and oauth2-proxy can't validate the session, causing 401/redirect loops.
+    nginx.ingress.kubernetes.io/auth-request-headers: "Cookie"
     nginx.ingress.kubernetes.io/force-ssl-redirect: "true"
     # Headlamp's isElectron() sniffs navigator.userAgent for "Electron", which
     # the VS Code integrated browser also sends; in Electron mode the frontend
