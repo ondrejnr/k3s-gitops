@@ -79,6 +79,10 @@ metadata:
       # The pod debug terminal component also reads item.spec.containers
       # unguarded on the same partial stub.
       sub_filter 'function el(e){var t,n;let{item:r}=e,{t:a}=(0,b.Bd)(["translation"]),l=(0,X.useSelector)(e=>e.activity.activities),[o,u]=(0,y.useState)(!1),[p,g]=(0,y.useState)("");if(null===r)return null;' 'function el(e){var t,n;let{item:r}=e,{t:a}=(0,b.Bd)(["translation"]),l=(0,X.useSelector)(e=>e.activity.activities),[o,u]=(0,y.useState)(!1),[p,g]=(0,y.useState)("");if(null===r||!r.spec)return null;';
+      # ServiceDetails has the same partial-stub crash (async chunk 1337):
+      # its summary component reads service.spec.type/clusterIP unguarded,
+      # so clicking a Service name in the Overview events table white-screens.
+      sub_filter 'function ex(e){var t,n;let{service:a}=e,{t:o}=(0,m.Bd)(),l=a.getExternalAddresses();return' 'function ex(e){var t,n;let{service:a}=e,{t:o}=(0,m.Bd)(),l=a.getExternalAddresses();if(!a.spec)return null;return';
       sub_filter_once off;
 spec:
   ingressClassName: nginx
