@@ -88,8 +88,10 @@ metadata:
       sub_filter '{name:"LeaderWorkerSets",label:y("glossary|Leader Worker Sets")}' '';
       # The Workloads overview page also renders summary cards for JobSet and
       # LeaderWorkerSet, which produce the "You don't have permissions" banners
-      # because the CRDs are absent. Drop both classes from the card list.
+      # because the CRDs are absent. Drop both classes from the card list and
+      # stub their useList hooks so no API calls are made either.
       sub_filter 'N=[lo.default,lz.default,cr.default,lV.default,oa.default,cn.default,ct.default,s4.default,s8.default]' 'N=[lo.default,lz.default,cr.default,lV.default,oa.default,cn.default,ct.default]';
+      sub_filter 'f=s4.default.useList(),[v]=f,x=s8.default.useList(),[y]=x' 'f={errors:null,watchErrors:null},[v]=f,x=f,[y]=x';
       # ServiceDetails has the same partial-stub crash (async chunk 1337):
       # its summary component reads service.spec.type/clusterIP unguarded,
       # so clicking a Service name in the Overview events table white-screens.
