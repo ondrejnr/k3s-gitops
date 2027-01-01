@@ -1,0 +1,25 @@
+# The dashboard lives on telemetry.k3s-lab.local (the SSO cookie is scoped
+# to .k3s-lab.local), but the lab is usually browsed through the ingress IP.
+# This redirect makes https://192.168.93.10/telemetry land on the real host.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: telemetry-redirect
+  namespace: telemetry
+  annotations:
+    nginx.ingress.kubernetes.io/permanent-redirect: "https://telemetry.k3s-lab.local$request_uri"
+    nginx.ingress.kubernetes.io/ssl-redirect: "true"
+spec:
+  ingressClassName: nginx
+  tls:
+    - secretName: lab-tls
+  rules:
+    - http:
+        paths:
+          - path: /telemetry
+            pathType: Prefix
+            backend:
+              service:
+                name: telemetry-api
+                port:
+                  number: 8000
