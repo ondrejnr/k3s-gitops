@@ -297,14 +297,20 @@ const ago = ts => {
 $('#nav').addEventListener('click', e => {
   const btn = e.target.closest('button[data-page]');
   if (!btn) return;
-  $$('#nav button').forEach(b => b.classList.toggle('active', b === btn));
-  $$('.page').forEach(p => p.classList.toggle('active', p.id === 'page-' + btn.dataset.page));
-  $('#page-title').textContent = btn.textContent.trim();
-  if (btn.dataset.page === 'sensors') renderSensors();
-  if (btn.dataset.page === 'anomalies') loadAnomalies();
-  if (btn.dataset.page === 'topology') renderTopology();
-  if (btn.dataset.page === 'history') loadHistory();
+  history.replaceState(null, '', '#' + btn.dataset.page);
+  showPage(btn.dataset.page);
 });
+
+function showPage(page) {
+  $$('.page').forEach(p => p.classList.toggle('active', p.id === 'page-' + page));
+  const active = $('#nav button[data-page="' + page + '"]');
+  $$('#nav button').forEach(b => b.classList.toggle('active', b === active));
+  if (active) $('#page-title').textContent = active.textContent.trim();
+  if (page === 'sensors') renderSensors();
+  if (page === 'anomalies') loadAnomalies();
+  if (page === 'topology') renderTopology();
+  if (page === 'history') loadHistory();
+}
 
 /* clock */
 setInterval(() => {
@@ -593,7 +599,11 @@ $('#hist-range').addEventListener('change', loadHistory);
 $('#sensor-search').addEventListener('input', renderSensors);
 $('#sensor-filter-metric').addEventListener('change', renderSensors);
 
+window.addEventListener('hashchange', () => showPage(location.hash.slice(1) || 'overview'));
+
+const initialPage = location.hash.slice(1);
 init();
+if (initialPage) showPage(initialPage);
 </script>
 </body>
 </html>
