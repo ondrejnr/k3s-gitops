@@ -60,3 +60,13 @@ spec:
         type: LoadBalancer
       metrics:
         enabled: false
+      # The chart default request (90Mi) is below the controller's real usage
+      # (~120Mi with the lab's ingresses), which Radar flags as over 100%.
+      # Reserve what it actually uses and bound it explicitly.
+      resources:
+        requests:
+          cpu: 100m
+          memory: 128Mi
+        limits:
+          cpu: 500m
+          memory: 256Mi
