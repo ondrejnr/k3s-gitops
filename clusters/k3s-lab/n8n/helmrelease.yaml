@@ -38,6 +38,16 @@ spec:
       existingSecret: n8n-core-secrets
     config:
       timezone: Europe/Bratislava
+    # Measured idle-to-light load: ~14m CPU / ~383Mi. Keep a generous limit
+    # for workflow bursts and editor sessions.
+    resources:
+      main:
+        requests:
+          cpu: 100m
+          memory: 384Mi
+        limits:
+          cpu: "1"
+          memory: 1Gi
     ingress:
       enabled: true
       className: nginx
