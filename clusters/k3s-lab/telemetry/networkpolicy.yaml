@@ -45,6 +45,10 @@ spec:
         - podSelector:
             matchLabels:
               app: ingester
+        # The telemetry-api dashboard subscribes for its live SSE stream.
+        - podSelector:
+            matchLabels:
+              app: telemetry-api
       ports:
         - protocol: TCP
           port: 1883
