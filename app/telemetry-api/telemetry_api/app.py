@@ -152,6 +152,116 @@ def summary(sensor_id: str = Query(...), metric: str = Query(...), hours: int = 
         conn.close()
 
 
+@app.get("/api/sparklines")
+def sparklines(hours: int = Query(24, ge=1, le=168)):
+    """Downsampled min/max per (sensor, metric) for the KPI sparklines."""
+    since = dt.datetime.now(dt.timezone.utc) - dt.timedelta(hours=hours)
+    conn = db.connect()
+    try:
+        with conn.cursor() as cur:
+            cur.execute(
+                "SELECT sensor_id, metric, unit, "
+                "array_agg(min ORDER BY bucket), array_agg(max ORDER BY bucket) "
+                "FROM ("
+                "  SELECT sensor_id, metric, unit, "
+                "  date_trunc('hour', ts) AS bucket, min(value), max(value) "
+                "  FROM readings WHERE ts >= %s "
+                "  GROUP BY sensor_id, metric, unit, bucket"
+                ") agg GROUP BY sensor_id, metric, unit ORDER BY sensor_id, metric",
+                (since,),
+            )
+            rows = [
+                {
+                    "sensor_id": r[0],
+                    "metric": r[1],
+                    "unit": r[2],
+                    "mins": r[3],
+                    "maxs": r[4],
+                }
+                for r in cur.fetchall()
+            ]
+        return {"sparklines": rows}
+    finally:
+        conn.close()
+
+
+@app.get("/api/anomalies")
+def anomalies(
+    limit: int = Query(50, ge=1, le=500),
+    sensor_id: str | None = None,
+    metric: str | None = None,
+):
+    conn = db.connect()
+    try:
+        with conn.cursor() as cur:
+            sql = (
+                "SELECT ts, sensor_id, metric, observed, expected, zscore "
+                "FROM anomalies "
+            )
+            args = []
+            conds = []
+            if sensor_id:
+                conds.append("sensor_id = %s")
+                args.append(sensor_id)
+            if metric:
+                conds.append("metric = %s")
+                args.append(metric)
+            if conds:
+                sql += "WHERE " + " AND ".join(conds) + " "
+            sql += "ORDER BY ts DESC LIMIT %s"
+            args.append(limit)
+            cur.execute(sql, args)
+            rows = [
+                {
+                    "ts": r[0].isoformat(),
+                    "sensor_id": r[1],
+                    "metric": r[2],
+                    "observed": r[3],
+                    "expected": r[4],
+                    "zscore": round(r[5], 2),
+                }
+                for r in cur.fetchall()
+            ]
+        return {"anomalies": rows}
+    finally:
+        conn.close()
+
+
+@app.get("/api/series")
+def series(
+    metric: str = Query(...),
+    hours: int = Query(24, ge=1, le=720),
+):
+    """Multi-sensor series for one metric, downsampled to ~200 points/sensor."""
+    since = dt.datetime.now(dt.timezone.utc) - dt.timedelta(hours=hours)
+    conn = db.connect()
+    try:
+        with conn.cursor() as cur:
+            cur.execute(
+                "SELECT sensor_id, unit, ts, avg_value FROM ("
+                "  SELECT sensor_id, unit, "
+                "  generate_series(%s::timestamptz, now(), "
+                "    (%s * interval '1 hour') / 200) AS ts, "
+                "  (SELECT avg(value) FROM readings r2 "
+                "   WHERE r2.sensor_id = r.sensor_id AND r2.metric = %s "
+                "   AND r2.ts >= g.ts - (%s * interval '1 hour') / 200 "
+                "   AND r2.ts < g.ts) AS avg_value "
+                "  FROM (SELECT DISTINCT sensor_id, unit FROM readings "
+                "        WHERE metric = %s AND ts >= %s) r"
+                ") s WHERE avg_value IS NOT NULL ORDER BY sensor_id, ts",
+                (since, hours, metric, hours, metric, since),
+            )
+            result: dict = {}
+            for sensor_id, unit, ts, value in cur.fetchall():
+                result.setdefault(sensor_id, {"unit": unit, "points": []})
+                result[sensor_id]["points"].append(
+                    {"ts": ts.isoformat(), "value": round(value, 3)}
+                )
+        return {"metric": metric, "hours": hours, "series": result}
+    finally:
+        conn.close()
+
+
 @app.get("/api/live")
 def live():
     """Server-Sent Events stream of live MQTT sensor points."""

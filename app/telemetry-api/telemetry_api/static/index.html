@@ -2,79 +2,587 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>Telemetry Dashboard</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lab Telemetry</title>
 <style>
-  :root { color-scheme: dark; }
-  body { font-family: system-ui, sans-serif; background: #111; color: #eee; margin: 2rem; }
-  h1 { font-size: 1.4rem; }
-  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 1rem; }
-  .card { background: #1c1c1c; border: 1px solid #333; border-radius: 8px; padding: 1rem; }
-  .card h2 { font-size: 0.9rem; color: #8ab4f8; margin: 0 0 0.5rem; word-break: break-all; }
-  .value { font-size: 1.8rem; font-weight: 600; }
-  .unit { color: #888; font-size: 1rem; margin-left: 0.3rem; }
-  .ts { color: #777; font-size: 0.75rem; margin-top: 0.4rem; }
-  .live-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: #4caf50; margin-right: 0.4rem; }
-  .live-dot.off { background: #f44336; }
+:root {
+  --bg: #0b0e14; --bg2: #11151d; --bg3: #171c26; --line: #232a38;
+  --text: #e6e9f0; --muted: #8b93a7; --dim: #5c6478;
+  --accent: #4f8cff; --accent2: #22d3a5; --warn: #f5a623; --err: #ef4444;
+  --radius: 10px; --mono: ui-monospace, 'Cascadia Code', monospace;
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { height: 100%; }
+body {
+  font: 14px/1.5 system-ui, -apple-system, sans-serif;
+  background: var(--bg); color: var(--text);
+  display: flex; overflow: hidden;
+}
+
+/* ── Sidebar ─────────────────────────────── */
+aside {
+  width: 220px; min-width: 220px; background: var(--bg2);
+  border-right: 1px solid var(--line);
+  display: flex; flex-direction: column;
+}
+.brand {
+  display: flex; align-items: center; gap: 10px;
+  padding: 18px 16px 14px; font-weight: 700; font-size: 15px;
+  letter-spacing: .3px;
+}
+.brand .logo {
+  width: 28px; height: 28px; border-radius: 8px;
+  background: linear-gradient(135deg, var(--accent), var(--accent2));
+  display: grid; place-items: center; font-size: 15px;
+}
+.brand small { display: block; font-size: 10px; font-weight: 400; color: var(--muted); letter-spacing: 1px; }
+nav { flex: 1; padding: 8px; overflow-y: auto; }
+nav .section {
+  font-size: 10px; text-transform: uppercase; letter-spacing: 1.2px;
+  color: var(--dim); padding: 14px 10px 6px;
+}
+nav button {
+  display: flex; align-items: center; gap: 10px; width: 100%;
+  padding: 8px 10px; border: 0; border-radius: 7px;
+  background: none; color: var(--muted); font: inherit; cursor: pointer;
+  text-align: left; transition: background .15s, color .15s;
+}
+nav button:hover { background: var(--bg3); color: var(--text); }
+nav button.active { background: var(--bg3); color: var(--text); box-shadow: inset 2px 0 0 var(--accent); }
+nav .icon { width: 18px; text-align: center; }
+.sidebar-foot { padding: 12px 16px; border-top: 1px solid var(--line); font-size: 11px; color: var(--dim); }
+
+/* ── Main ────────────────────────────────── */
+main { flex: 1; display: flex; flex-direction: column; overflow: hidden; }
+header {
+  display: flex; align-items: center; gap: 14px;
+  padding: 12px 20px; border-bottom: 1px solid var(--line); background: var(--bg2);
+}
+header h1 { font-size: 16px; font-weight: 600; }
+.pill {
+  display: inline-flex; align-items: center; gap: 6px;
+  padding: 3px 10px; border-radius: 999px; font-size: 11px;
+  background: var(--bg3); border: 1px solid var(--line); color: var(--muted);
+}
+.pill .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--err); }
+.pill.live .dot { background: var(--accent2); animation: pulse 2s infinite; }
+@keyframes pulse { 50% { opacity: .35; } }
+header .spacer { flex: 1; }
+select, .btn {
+  background: var(--bg3); color: var(--text); border: 1px solid var(--line);
+  border-radius: 7px; padding: 6px 10px; font: inherit; cursor: pointer;
+}
+.btn:hover { border-color: var(--accent); }
+#content { flex: 1; overflow-y: auto; padding: 20px; }
+
+/* ── Cards / grid ────────────────────────── */
+.grid { display: grid; gap: 14px; }
+.kpis { grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); }
+.card {
+  background: var(--bg2); border: 1px solid var(--line);
+  border-radius: var(--radius); padding: 14px 16px;
+}
+.card h3 {
+  font-size: 11px; font-weight: 600; color: var(--muted);
+  text-transform: uppercase; letter-spacing: .8px; margin-bottom: 8px;
+  display: flex; justify-content: space-between; align-items: center;
+}
+.kpi .val { font-size: 26px; font-weight: 700; font-family: var(--mono); }
+.kpi .val small { font-size: 13px; font-weight: 400; color: var(--muted); margin-left: 4px; }
+.kpi .sub { font-size: 11px; color: var(--dim); margin-top: 2px; }
+.kpi canvas { width: 100%; height: 34px; margin-top: 8px; }
+
+.panel { background: var(--bg2); border: 1px solid var(--line); border-radius: var(--radius); }
+.panel .head {
+  display: flex; align-items: center; gap: 10px;
+  padding: 12px 16px; border-bottom: 1px solid var(--line);
+}
+.panel .head h2 { font-size: 13px; font-weight: 600; }
+.panel .head .spacer { flex: 1; }
+.panel .body { padding: 14px 16px; }
+
+/* ── Tables ─────────────────────────────── */
+table { width: 100%; border-collapse: collapse; font-size: 13px; }
+th {
+  text-align: left; padding: 8px 12px; color: var(--dim);
+  font-size: 10px; text-transform: uppercase; letter-spacing: 1px;
+  border-bottom: 1px solid var(--line);
+}
+td { padding: 8px 12px; border-bottom: 1px solid var(--line); }
+tr:last-child td { border-bottom: 0; }
+tr:hover td { background: var(--bg3); }
+td.num { font-family: var(--mono); text-align: right; }
+.badge {
+  display: inline-block; padding: 1px 8px; border-radius: 999px;
+  font-size: 11px; font-family: var(--mono);
+}
+.badge.hot { background: rgba(239,68,68,.15); color: #f87171; }
+.badge.mid { background: rgba(245,166,35,.15); color: #fbbf24; }
+.badge.cool { background: rgba(34,211,165,.12); color: var(--accent2); }
+
+/* ── Live feed ──────────────────────────── */
+.feed { max-height: 320px; overflow-y: auto; font-size: 12.5px; }
+.feed .row {
+  display: flex; gap: 10px; padding: 6px 0;
+  border-bottom: 1px solid var(--line); animation: fadein .4s;
+}
+@keyframes fadein { from { opacity: 0; transform: translateY(-3px); } }
+.feed .t { color: var(--dim); font-family: var(--mono); min-width: 64px; }
+.feed .s { color: var(--accent); min-width: 110px; }
+.feed .m { color: var(--muted); min-width: 90px; }
+.feed .v { font-family: var(--mono); margin-left: auto; }
+
+/* ── Charts ─────────────────────────────── */
+.chart-lg { height: 380px; }
+.controls { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.controls label { font-size: 11px; color: var(--muted); }
+
+.empty { text-align: center; color: var(--dim); padding: 40px 0; }
+.page { display: none; }
+.page.active { display: block; }
+.two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+@media (max-width: 1100px) { .two-col { grid-template-columns: 1fr; } }
 </style>
 </head>
 <body>
-<h1>🌡️ Telemetry Dashboard</h1>
-<p><span id="live-indicator" class="live-dot off"></span><span id="live-text">connecting…</span></p>
-<div class="grid" id="cards"></div>
 
+<aside>
+  <div class="brand">
+    <div class="logo">⬡</div>
+    <div>Lab Telemetry<small>MISSION CONTROL</small></div>
+  </div>
+  <nav id="nav">
+    <div class="section">Monitor</div>
+    <button data-page="overview" class="active"><span class="icon">◧</span>Overview</button>
+    <button data-page="sensors"><span class="icon">◉</span>Sensors</button>
+    <button data-page="history"><span class="icon">∿</span>History</button>
+    <div class="section">Intelligence</div>
+    <button data-page="anomalies"><span class="icon">⚡</span>Anomalies</button>
+    <button data-page="topology"><span class="icon">⬡</span>Topology</button>
+  </nav>
+  <div class="sidebar-foot">telemetry-api · k3s-lab</div>
+</aside>
+
+<main>
+  <header>
+    <h1 id="page-title">Overview</h1>
+    <span class="pill" id="live-pill"><span class="dot"></span><span id="live-text">connecting</span></span>
+    <span class="spacer"></span>
+    <span id="clock" class="pill" style="font-family: var(--mono);"></span>
+  </header>
+  <div id="content">
+
+    <!-- OVERVIEW -->
+    <div class="page active" id="page-overview">
+      <div class="grid kpis" id="kpi-grid"></div>
+      <div style="height:14px"></div>
+      <div class="panel">
+        <div class="head">
+          <h2 id="main-chart-title">temperature · all rooms</h2>
+          <span class="spacer"></span>
+          <div class="controls">
+            <label>metric</label>
+            <select id="main-metric"></select>
+            <label>range</label>
+            <select id="main-range">
+              <option value="1">1h</option>
+              <option value="24" selected>24h</option>
+              <option value="168">7d</option>
+              <option value="720">30d</option>
+            </select>
+          </div>
+        </div>
+        <div class="body"><div class="chart-lg"><canvas id="main-chart"></canvas></div></div>
+      </div>
+      <div style="height:14px"></div>
+      <div class="two-col">
+        <div class="panel">
+          <div class="head"><h2>Live feed</h2><span class="spacer"></span><span class="pill">SSE</span></div>
+          <div class="body"><div class="feed" id="live-feed"></div></div>
+        </div>
+        <div class="panel">
+          <div class="head"><h2>Recent anomalies</h2><span class="spacer"></span><span class="pill" id="anomaly-count"></span></div>
+          <div class="body"><div id="anomaly-mini"></div></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- SENSORS -->
+    <div class="page" id="page-sensors">
+      <div class="panel">
+        <div class="head">
+          <h2>All sensors</h2><span class="spacer"></span>
+          <div class="controls">
+            <select id="sensor-filter-metric"><option value="">all metrics</option></select>
+            <input class="btn" id="sensor-search" placeholder="filter…" style="width:140px">
+          </div>
+        </div>
+        <div class="body" style="padding:0"><table id="sensors-table"></table></div>
+      </div>
+    </div>
+
+    <!-- HISTORY -->
+    <div class="page" id="page-history">
+      <div class="panel">
+        <div class="head">
+          <h2>History explorer</h2><span class="spacer"></span>
+          <div class="controls">
+            <label>sensor</label><select id="hist-sensor"></select>
+            <label>metric</label><select id="hist-metric"></select>
+            <label>range</label>
+            <select id="hist-range">
+              <option value="1">1h</option>
+              <option value="24" selected>24h</option>
+              <option value="168">7d</option>
+              <option value="720">30d</option>
+            </select>
+          </div>
+        </div>
+        <div class="body">
+          <div class="chart-lg"><canvas id="hist-chart"></canvas></div>
+          <div style="height:12px"></div>
+          <div class="grid kpis" id="hist-stats"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ANOMALIES -->
+    <div class="page" id="page-anomalies">
+      <div class="panel">
+        <div class="head">
+          <h2>Anomaly log</h2><span class="spacer"></span>
+          <div class="controls">
+            <select id="anom-sensor"><option value="">all sensors</option></select>
+            <select id="anom-metric"><option value="">all metrics</option></select>
+            <select id="anom-limit">
+              <option>50</option><option selected>100</option><option>250</option><option>500</option>
+            </select>
+          </div>
+        </div>
+        <div class="body" style="padding:0"><table id="anom-table"></table></div>
+      </div>
+    </div>
+
+    <!-- TOPOLOGY -->
+    <div class="page" id="page-topology">
+      <div class="grid kpis" id="topo-grid"></div>
+    </div>
+
+  </div>
+</main>
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
 <script>
-const cards = document.getElementById('cards');
-const liveIndicator = document.getElementById('live-indicator');
-const liveText = document.getElementById('live-text');
+'use strict';
 
-function fmt(v) {
-  if (v === null || v === undefined) return '—';
-  return Number(v).toFixed(2);
+/* ── state ─────────────────────────────── */
+const S = {
+  latest: [], sparklines: {}, sensors: [], metrics: [],
+  live: false, charts: {}, feed: [],
+};
+
+const $ = (s, el = document) => el.querySelector(s);
+const $$ = (s, el = document) => [...el.querySelectorAll(s)];
+const fmt = v => v == null ? '—' : Number(v).toFixed(2);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&','<':'<','>':'>','"':'"'}[c]));
+const ago = ts => {
+  const s = (Date.now() - new Date(ts)) / 1000;
+  if (s < 60) return Math.floor(s) + 's ago';
+  if (s < 3600) return Math.floor(s / 60) + 'm ago';
+  return Math.floor(s / 3600) + 'h ago';
+};
+
+/* ── navigation ─────────────────────────── */
+$('#nav').addEventListener('click', e => {
+  const btn = e.target.closest('button[data-page]');
+  if (!btn) return;
+  $$('#nav button').forEach(b => b.classList.toggle('active', b === btn));
+  $$('.page').forEach(p => p.classList.toggle('active', p.id === 'page-' + btn.dataset.page));
+  $('#page-title').textContent = btn.textContent.trim();
+  if (btn.dataset.page === 'sensors') renderSensors();
+  if (btn.dataset.page === 'anomalies') loadAnomalies();
+  if (btn.dataset.page === 'topology') renderTopology();
+  if (btn.dataset.page === 'history') loadHistory();
+});
+
+/* clock */
+setInterval(() => {
+  $('#clock').textContent = new Date().toLocaleTimeString();
+}, 1000);
+
+/* ── chart defaults ────────────────────── */
+function chartDefaults() {
+  Chart.defaults.color = '#8b93a7';
+  Chart.defaults.borderColor = '#232a38';
+  Chart.defaults.font.family = 'system-ui, sans-serif';
+  Chart.defaults.font.size = 11;
+  Chart.defaults.animation = false;
+}
+chartDefaults();
+
+const PALETTE = ['#4f8cff', '#22d3a5', '#f5a623', '#ef4444', '#a78bfa', '#38bdf8'];
+
+function lineChart(canvas, labels, datasets, opts = {}) {
+  if (S.charts[canvas.id]) S.charts[canvas.id].destroy();
+  S.charts[canvas.id] = new Chart(canvas, {
+    type: 'line',
+    data: { labels, datasets },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      interaction: { mode: 'index', intersect: false },
+      pointRadius: 0, borderWidth: 1.8, tension: 0.35,
+      plugins: {
+        legend: { display: datasets.length > 1, labels: { boxWidth: 10, boxHeight: 10, usePointStyle: true } },
+        tooltip: { backgroundColor: '#171c26', borderColor: '#232a38', borderWidth: 1 },
+      },
+      scales: {
+        x: { ticks: { maxTicksLimit: 10, maxRotation: 0 }, grid: { display: false } },
+        y: { grid: { color: '#171c26' }, ...opts.y },
+      },
+    },
+  });
 }
 
-function renderCard(sensorId, metric, value, unit, ts) {
-  const key = `${sensorId}/${metric}`;
-  let card = document.getElementById(key);
-  if (!card) {
-    card = document.createElement('div');
-    card.className = 'card';
-    card.id = key;
-    card.innerHTML = `<h2>${sensorId} · ${metric}</h2>
-      <div><span class="value"></span><span class="unit"></span></div>
-      <div class="ts"></div>`;
-    cards.appendChild(card);
+/* ── sparklines (tiny canvas, no lib) ──── */
+function sparkline(canvas, mins, maxs, color) {
+  const ctx = canvas.getContext('2d');
+  const w = canvas.width = canvas.offsetWidth * 2;
+  const h = canvas.height = 68;
+  const data = maxs.map((mx, i) => (mx + mins[i]) / 2);
+  const min = Math.min(...data), max = Math.max(...data), span = (max - min) || 1;
+  ctx.clearRect(0, 0, w, h);
+  ctx.beginPath();
+  data.forEach((v, i) => {
+    const x = (i / (data.length - 1)) * (w - 4) + 2;
+    const y = h - 4 - ((v - min) / span) * (h - 8);
+    i ? ctx.lineTo(x, y) : ctx.moveTo(x, y);
+  });
+  ctx.strokeStyle = color; ctx.lineWidth = 2.5; ctx.stroke();
+  ctx.lineTo(w - 2, h); ctx.lineTo(2, h); ctx.closePath();
+  const grad = ctx.createLinearGradient(0, 0, 0, h);
+  grad.addColorStop(0, color + '33'); grad.addColorStop(1, color + '00');
+  ctx.fillStyle = grad; ctx.fill();
+}
+
+/* ── KPI cards ─────────────────────────── */
+const METRIC_META = {
+  temperature: { icon: '🌡️', color: '#f5a623', label: 'Temperature' },
+  humidity:    { icon: '💧', color: '#38bdf8', label: 'Humidity' },
+  pressure:    { icon: '🧭', color: '#a78bfa', label: 'Pressure' },
+  co2:         { icon: '🌫️', color: '#22d3a5', label: 'CO₂' },
+  voltage:     { icon: '⚡', color: '#ef4444', label: 'Voltage' },
+};
+
+function renderKPIs() {
+  const grid = $('#kpi-grid');
+  grid.innerHTML = '';
+  for (const p of S.latest) {
+    const meta = METRIC_META[p.metric] || { icon: '◉', color: '#4f8cff', label: p.metric };
+    const card = document.createElement('div');
+    card.className = 'card kpi';
+    card.innerHTML = `
+      <h3><span>${meta.icon} ${esc(p.sensor_id)} · ${meta.label}</span></h3>
+      <div class="val">${fmt(p.value)}<small>${esc(p.unit)}</small></div>
+      <div class="sub">${ago(p.ts)}</div>
+      <canvas></canvas>`;
+    grid.appendChild(card);
+    const sl = S.sparklines[`${p.sensor_id}/${p.metric}`];
+    if (sl) requestAnimationFrame(() => sparkline(card.querySelector('canvas'), sl.mins, sl.maxs, meta.color));
   }
-  card.querySelector('.value').textContent = fmt(value);
-  card.querySelector('.unit').textContent = unit || '';
-  card.querySelector('.ts').textContent = ts ? new Date(ts).toLocaleString() : '';
 }
 
-async function loadLatest() {
-  try {
-    const r = await fetch('/api/latest');
-    const data = await r.json();
-    for (const p of data.latest) {
-      renderCard(p.sensor_id, p.metric, p.value, p.unit, p.ts);
-    }
-  } catch (e) { console.error(e); }
+/* ── main chart ────────────────────────── */
+async function loadMainChart() {
+  const metric = $('#main-metric').value || 'temperature';
+  const hours = +$('#main-range').value;
+  $('#main-chart-title').textContent = `${metric} · all rooms`;
+  const r = await fetch(`/api/series?metric=${encodeURIComponent(metric)}&hours=${hours}`);
+  const d = await r.json();
+  const datasets = Object.entries(d.series).map(([sensor, s], i) => ({
+    label: sensor,
+    data: s.points.map(p => p.value),
+    borderColor: PALETTE[i % PALETTE.length],
+    backgroundColor: PALETTE[i % PALETTE.length] + '22',
+    fill: hours >= 168,
+  }));
+  const first = Object.values(d.series)[0];
+  const labels = first ? first.points.map(p => new Date(p.ts).toLocaleTimeString([], { month: 'short', day: 'numeric', hour: '2-digit' })) : [];
+  lineChart($('#main-chart'), labels, datasets);
 }
 
-function connectLive() {
+/* ── live feed + SSE ───────────────────── */
+function pushFeed(p) {
+  const feed = $('#live-feed');
+  const row = document.createElement('div');
+  row.className = 'row';
+  row.innerHTML = `
+    <span class="t">${new Date(p.ts).toLocaleTimeString()}</span>
+    <span class="s">${esc(p.sensor_id)}</span>
+    <span class="m">${esc(p.metric)}</span>
+    <span class="v">${fmt(p.value)} ${esc(p.unit)}</span>`;
+  feed.prepend(row);
+  while (feed.children.length > 40) feed.lastChild.remove();
+}
+
+function connectSSE() {
   const es = new EventSource('/api/live');
-  es.onopen = () => { liveIndicator.classList.remove('off'); liveText.textContent = 'live'; };
-  es.onmessage = (ev) => {
+  es.onopen = () => { S.live = true; $('#live-pill').classList.add('live'); $('#live-text').textContent = 'live'; };
+  es.onmessage = ev => {
     const p = JSON.parse(ev.data);
-    renderCard(p.sensor_id, p.metric, p.value, p.unit, p.ts);
+    pushFeed(p);
+    const idx = S.latest.findIndex(x => x.sensor_id === p.sensor_id && x.metric === p.metric);
+    if (idx >= 0) S.latest[idx] = { ...S.latest[idx], value: p.value, ts: p.ts };
+    if ($('#page-overview').classList.contains('active')) renderKPIs();
   };
-  es.onerror = () => {
-    liveIndicator.classList.add('off');
-    liveText.textContent = 'reconnecting…';
-  };
+  es.onerror = () => { S.live = false; $('#live-pill').classList.remove('live'); $('#live-text').textContent = 'reconnecting'; };
 }
 
-loadLatest();
-connectLive();
-setInterval(loadLatest, 30000);
+/* ── anomalies ─────────────────────────── */
+function zBadge(z) {
+  const abs = Math.abs(z);
+  const cls = abs >= 4 ? 'hot' : abs >= 3 ? 'mid' : 'cool';
+  return `<span class="badge ${cls}">z=${z.toFixed(1)}</span>`;
+}
+
+async function loadAnomalies() {
+  const sensor = $('#anom-sensor').value, metric = $('#anom-metric').value, limit = $('#anom-limit').value;
+  const params = new URLSearchParams({ limit });
+  if (sensor && sensor !== 'all sensors') params.set('sensor_id', sensor);
+  if (metric && metric !== 'all metrics') params.set('metric', metric);
+  const r = await fetch('/api/anomalies?' + params);
+  const d = await r.json();
+  const t = $('#anom-table');
+  t.innerHTML = `
+    <thead><tr><th>time</th><th>sensor</th><th>metric</th>
+    <th class="num">observed</th><th class="num">expected</th><th>z</th></tr></thead>
+    <tbody>${d.anomalies.map(a => `
+      <tr><td>${new Date(a.ts).toLocaleString()}</td>
+      <td style="color:var(--accent)">${esc(a.sensor_id)}</td>
+      <td>${esc(a.metric)}</td>
+      <td class="num">${fmt(a.observed)}</td>
+      <td class="num" style="color:var(--muted)">${fmt(a.expected)}</td>
+      <td>${zBadge(a.zscore)}</td></tr>`).join('')}
+    </tbody>`;
+}
+
+async function loadAnomalyMini() {
+  const r = await fetch('/api/anomalies?limit=8');
+  const d = await r.json();
+  $('#anomaly-count').textContent = d.anomalies.length + ' recent';
+  $('#anomaly-mini').innerHTML = d.anomalies.length
+    ? `<table><tbody>${d.anomalies.map(a => `
+        <tr><td style="color:var(--dim);font-size:11px">${ago(a.ts)}</td>
+        <td style="color:var(--accent)">${esc(a.sensor_id)}</td>
+        <td>${esc(a.metric)}</td>
+        <td class="num">${fmt(a.observed)}</td>
+        <td>${zBadge(a.zscore)}</td></tr>`).join('')}</tbody></table>`
+    : '<div class="empty">no anomalies detected</div>';
+}
+
+/* ── sensors page ──────────────────────── */
+function renderSensors() {
+  const q = $('#sensor-search').value.toLowerCase();
+  const mf = $('#sensor-filter-metric').value;
+  const rows = S.latest.filter(p =>
+    (!mf || p.metric === mf) &&
+    (!q || (p.sensor_id + p.metric).toLowerCase().includes(q)));
+  $('#sensors-table').innerHTML = `
+    <thead><tr><th>sensor</th><th>metric</th><th class="num">value</th><th>unit</th>
+    <th>updated</th></tr></thead>
+    <tbody>${rows.map(p => `
+      <tr><td style="color:var(--accent)">${esc(p.sensor_id)}</td>
+      <td>${esc(p.metric)}</td>
+      <td class="num" style="font-size:15px">${fmt(p.value)}</td>
+      <td style="color:var(--muted)">${esc(p.unit)}</td>
+      <td style="color:var(--dim)">${ago(p.ts)}</td></tr>`).join('')}
+    </tbody>`;
+}
+
+/* ── history page ──────────────────────── */
+async function loadHistory() {
+  const sensor = $('#hist-sensor').value || S.sensors[0];
+  const metric = $('#hist-metric').value || S.metrics[0];
+  const hours = +$('#hist-range').value;
+  const [hr, sr] = await Promise.all([
+    fetch(`/api/history?sensor_id=${encodeURIComponent(sensor)}&metric=${encodeURIComponent(metric)}&hours=${hours}`),
+    fetch(`/api/summary?sensor_id=${encodeURIComponent(sensor)}&metric=${encodeURIComponent(metric)}&hours=${hours}`),
+  ]);
+  const hd = await hr.json(), sd = await sr.json();
+  const labels = hd.series.map(p => new Date(p.ts).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }));
+  lineChart($('#hist-chart'), labels, [{
+    label: `${sensor} · ${metric}`,
+    data: hd.series.map(p => p.value),
+    borderColor: '#4f8cff', backgroundColor: '#4f8cff22', fill: true,
+  }]);
+  const stats = [
+    ['min', sd.min], ['avg', sd.avg], ['max', sd.max], ['points', sd.points],
+  ];
+  $('#hist-stats').innerHTML = stats.map(([k, v]) => `
+    <div class="card kpi"><h3>${k}</h3>
+    <div class="val">${typeof v === 'number' && v > 1000 ? v.toLocaleString() : fmt(v)}</div></div>`).join('');
+}
+
+/* ── topology page ─────────────────────── */
+function renderTopology() {
+  const rooms = {};
+  for (const p of S.latest) {
+    (rooms[p.sensor_id] = rooms[p.sensor_id] || []).push(p);
+  }
+  $('#topo-grid').innerHTML = Object.entries(rooms).map(([room, metrics]) => `
+    <div class="card">
+      <h3><span>⬡ ${esc(room)}</span><span style="color:var(--accent2)">${metrics.length} metrics</span></h3>
+      ${metrics.map(p => {
+        const meta = METRIC_META[p.metric] || { icon: '◉', color: '#4f8cff' };
+        return `<div style="display:flex;gap:8px;padding:5px 0;border-bottom:1px solid var(--line)">
+          <span>${meta.icon}</span>
+          <span style="color:var(--muted)">${esc(p.metric)}</span>
+          <span style="margin-left:auto;font-family:var(--mono)">${fmt(p.value)} ${esc(p.unit)}</span>
+        </div>`;
+      }).join('')}
+    </div>`).join('');
+}
+
+/* ── init ──────────────────────────────── */
+async function init() {
+  const [lr, sr] = await Promise.all([fetch('/api/latest'), fetch('/api/sparklines?hours=24')]);
+  S.latest = (await lr.json()).latest;
+  const sl = (await sr.json()).sparklines;
+  S.sparklines = Object.fromEntries(sl.map(s => [`${s.sensor_id}/${s.metric}`, s]));
+  S.sensors = [...new Set(S.latest.map(p => p.sensor_id))];
+  S.metrics = [...new Set(S.latest.map(p => p.metric))];
+
+  const fill = (id, values, val) => {
+    $(id).innerHTML = values.map(v => `<option ${v === val ? 'selected' : ''}>${esc(v)}</option>`).join('');
+  };
+  fill('#main-metric', S.metrics, 'temperature');
+  fill('#hist-sensor', S.sensors);
+  fill('#hist-metric', S.metrics);
+  fill('#sensor-filter-metric', ['all metrics', ...S.metrics], 'all metrics');
+  fill('#anom-sensor', ['all sensors', ...S.sensors], 'all sensors');
+  fill('#anom-metric', ['all metrics', ...S.metrics], 'all metrics');
+
+  renderKPIs();
+  loadMainChart();
+  loadAnomalyMini();
+  connectSSE();
+  setInterval(async () => {
+    const r = await fetch('/api/latest');
+    S.latest = (await r.json()).latest;
+    if ($('#page-overview').classList.contains('active')) renderKPIs();
+  }, 30000);
+}
+
+$('#main-metric').addEventListener('change', loadMainChart);
+$('#main-range').addEventListener('change', loadMainChart);
+$('#hist-sensor').addEventListener('change', loadHistory);
+$('#hist-metric').addEventListener('change', loadHistory);
+$('#hist-range').addEventListener('change', loadHistory);
+['#anom-sensor', '#anom-metric', '#anom-limit'].forEach(id =>
+  $(id).addEventListener('change', loadAnomalies));
+$('#sensor-search').addEventListener('input', renderSensors);
+$('#sensor-filter-metric').addEventListener('change', renderSensors);
+
+init();
 </script>
 </body>
 </html>

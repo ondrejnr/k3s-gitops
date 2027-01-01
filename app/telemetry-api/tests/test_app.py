@@ -16,7 +16,7 @@ def test_healthz():
 def test_index_served():
     r = client.get("/")
     assert r.status_code == 200
-    assert "Telemetry Dashboard" in r.text
+    assert "Lab Telemetry" in r.text
 
 
 def test_latest_requires_db(monkeypatch):
