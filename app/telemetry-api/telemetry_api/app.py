@@ -66,19 +66,26 @@ def latest(sensor_id: str | None = None, metric: str | None = None):
     conn = db.connect()
     try:
         with conn.cursor() as cur:
+            # LATERAL picks the newest row per (sensor_id, metric) through the
+            # dedup index; DISTINCT ON over the whole partitioned table was
+            # too slow with millions of rows.
             sql = (
-                "SELECT DISTINCT ON (sensor_id, metric) "
-                "sensor_id, metric, value, unit, ts "
-                "FROM readings "
+                "SELECT s.sensor_id, s.metric, r.value, r.unit, r.ts "
+                "FROM (SELECT DISTINCT sensor_id, metric FROM readings) s "
+                "CROSS JOIN LATERAL ("
+                "  SELECT value, unit, ts FROM readings r2 "
+                "  WHERE r2.sensor_id = s.sensor_id AND r2.metric = s.metric "
+                "  ORDER BY r2.ts DESC LIMIT 1"
+                ") r "
             )
             args = []
             if sensor_id:
-                sql += "WHERE sensor_id = %s "
+                sql += "WHERE s.sensor_id = %s "
                 args.append(sensor_id)
             if metric:
-                sql += "AND metric = %s " if sensor_id else "WHERE metric = %s "
+                sql += ("AND s.metric = %s " if sensor_id else "WHERE s.metric = %s ")
                 args.append(metric)
-            sql += "ORDER BY sensor_id, metric, ts DESC"
+            sql += "ORDER BY s.sensor_id, s.metric"
             cur.execute(sql, args)
             rows = [
                 {
