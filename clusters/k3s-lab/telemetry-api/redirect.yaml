@@ -7,7 +7,7 @@ metadata:
   name: telemetry-redirect
   namespace: telemetry
   annotations:
-    nginx.ingress.kubernetes.io/permanent-redirect: "https://telemetry.k3s-lab.local$request_uri"
+    nginx.ingress.kubernetes.io/permanent-redirect: "https://telemetry.k3s-lab.local/"
     nginx.ingress.kubernetes.io/ssl-redirect: "true"
 spec:
   ingressClassName: nginx
