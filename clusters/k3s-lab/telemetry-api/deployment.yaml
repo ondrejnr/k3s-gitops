@@ -30,7 +30,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: telemetry-api
-          image: 192.168.93.10:30500/ondrej-group/k3s-gitops/telemetry-api:main-20270101114757-7e042391@sha256:c2d4da13721c61cdd2df8e46599729f4968a6c75a32ca8ffddadd73a4b3e1a5c # {"$imagepolicy": "flux-system:telemetry-api"}
+          image: 192.168.93.10:30500/ondrej-group/k3s-gitops/telemetry-api:main-20270101122433-5a27664b@sha256:1784b5f44175e866d087600b00f8b6883089abda783661d9dd0189250838ac50 # {"$imagepolicy": "flux-system:telemetry-api"}
           imagePullPolicy: IfNotPresent
           ports:
             - name: http
