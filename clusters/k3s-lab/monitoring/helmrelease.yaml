@@ -172,6 +172,15 @@ spec:
         scrapeInterval: 60s
         externalLabels:
           cluster: k3s-lab
+        # The config-reloader sidecar ships with requests only; bound it so
+        # Radar stops reporting the pod as unbounded.
+        configReloaderResources:
+          requests:
+            cpu: 10m
+            memory: 25Mi
+          limits:
+            cpu: 100m
+            memory: 64Mi
         resources:
           requests:
             cpu: 50m
@@ -198,6 +207,13 @@ spec:
                         - cloud-worker
         # Alerts here wait minutes (for:) anyway; 60s halves rule queries against vmsingle.
         evaluationInterval: 60s
+        configReloaderResources:
+          requests:
+            cpu: 10m
+            memory: 25Mi
+          limits:
+            cpu: 100m
+            memory: 64Mi
         resources:
           requests:
             cpu: 20m
@@ -216,6 +232,13 @@ spec:
         # vmalert and the operator run on cloud-worker; Alertmanager follows them.
         nodeSelector:
           kubernetes.io/hostname: cloud-worker
+        configReloaderResources:
+          requests:
+            cpu: 10m
+            memory: 25Mi
+          limits:
+            cpu: 100m
+            memory: 64Mi
         resources:
           requests:
             cpu: 10m
