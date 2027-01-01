@@ -109,14 +109,19 @@ def history(
     hours: int = Query(24, ge=1, le=720),
 ):
     since = dt.datetime.now(dt.timezone.utc) - dt.timedelta(hours=hours)
+    step_seconds = 60 if hours <= 1 else 300 if hours <= 24 else 1800 if hours <= 168 else 3600
     conn = db.connect()
     try:
         with conn.cursor() as cur:
             cur.execute(
-                "SELECT ts, value, unit FROM readings "
+                "SELECT "
+                "  to_timestamp(floor(extract(epoch from ts) / %s) * %s) AS bucket, "
+                "  avg(value) AS value, max(unit) AS unit "
+                "FROM readings "
                 "WHERE sensor_id = %s AND metric = %s AND ts >= %s "
-                "ORDER BY ts",
-                (sensor_id, metric, since),
+                "GROUP BY bucket "
+                "ORDER BY bucket",
+                (step_seconds, step_seconds, sensor_id, metric, since),
             )
             rows = [
                 {"ts": r[0].isoformat(), "value": r[1], "unit": r[2]}
