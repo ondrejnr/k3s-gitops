@@ -14,4 +14,3 @@ spec:
   timeout: 5m
   dependsOn:
     - name: secrets
-    - name: telemetry
