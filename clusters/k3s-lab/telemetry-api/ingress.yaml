@@ -1,5 +1,6 @@
-# Dashboard behind the oauth2-proxy forward-auth SSO gate, served under the
-# /telemetry-dashboard sub-path like the other lab tools.
+# Dashboard on its own host behind the oauth2-proxy forward-auth SSO gate,
+# like terraviz: the session cookie is scoped to .k3s-lab.local, so the app
+# must be reached through a hostname, not the 192.168.93.10 IP.
 apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:
@@ -7,16 +8,19 @@ metadata:
   namespace: telemetry
   annotations:
     nginx.ingress.kubernetes.io/auth-url: "http://oauth2-proxy.oauth2-proxy.svc.cluster.local:4180/oauth2/forwardauth/auth"
-    nginx.ingress.kubernetes.io/auth-signin: "https://192.168.93.10/oauth2/forwardauth/start?rd=$scheme://$http_host$request_uri"
+    nginx.ingress.kubernetes.io/auth-signin: "https://telemetry.k3s-lab.local/oauth2/forwardauth/start?rd=$scheme://$host$request_uri"
     nginx.ingress.kubernetes.io/force-ssl-redirect: "true"
 spec:
   ingressClassName: nginx
   tls:
-    - secretName: lab-tls
+    - hosts:
+        - telemetry.k3s-lab.local
+      secretName: telemetry-web-tls
   rules:
-    - http:
+    - host: telemetry.k3s-lab.local
+      http:
         paths:
-          - path: /telemetry-dashboard
+          - path: /
             pathType: Prefix
             backend:
               service:

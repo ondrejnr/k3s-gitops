@@ -36,8 +36,6 @@ spec:
             - name: http
               containerPort: 8000
           env:
-            - name: ROOT_PATH
-              value: /telemetry-dashboard
             - name: MQTT_HOST
               value: emqx.telemetry.svc.cluster.local
             - name: MQTT_PORT

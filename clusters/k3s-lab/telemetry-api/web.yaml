@@ -1,0 +1,23 @@
+# TLS for telemetry.k3s-lab.local issued by the telemetry web CA
+# (clusters/k3s-lab/secrets/telemetry-web-ca.sops.yaml).
+apiVersion: cert-manager.io/v1
+kind: Issuer
+metadata:
+  name: telemetry-web-ca
+  namespace: telemetry
+spec:
+  ca:
+    secretName: telemetry-web-ca
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: telemetry-web
+  namespace: telemetry
+spec:
+  secretName: telemetry-web-tls
+  dnsNames:
+    - telemetry.k3s-lab.local
+  issuerRef:
+    name: telemetry-web-ca
+    kind: Issuer

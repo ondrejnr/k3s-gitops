@@ -22,6 +22,9 @@ spec:
         - terraviz.k3s-lab.local
       secretName: terraviz-tls
     - hosts:
+        - telemetry.k3s-lab.local
+      secretName: telemetry-tls
+    - hosts:
         - headlamp.k3s-lab.local
       secretName: oauth2-proxy-headlamp-web-tls
   rules:
@@ -36,6 +39,16 @@ spec:
                 port:
                   number: 4180
     - host: terraviz.k3s-lab.local
+      http:
+        paths:
+          - path: /oauth2/forwardauth
+            pathType: Prefix
+            backend:
+              service:
+                name: oauth2-proxy-local
+                port:
+                  number: 4180
+    - host: telemetry.k3s-lab.local
       http:
         paths:
           - path: /oauth2/forwardauth

@@ -19,6 +19,28 @@ spec:
     secretName: terraviz-web-ca
 ---
 apiVersion: cert-manager.io/v1
+kind: Issuer
+metadata:
+  name: telemetry-web-ca
+  namespace: oauth2-proxy
+spec:
+  ca:
+    secretName: telemetry-web-ca
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: telemetry-web
+  namespace: oauth2-proxy
+spec:
+  secretName: telemetry-tls
+  dnsNames:
+    - telemetry.k3s-lab.local
+  issuerRef:
+    name: telemetry-web-ca
+    kind: Issuer
+---
+apiVersion: cert-manager.io/v1
 kind: Certificate
 metadata:
   name: n8n-web
