@@ -58,6 +58,11 @@ spec:
         proxy-buffering: "on"
       service:
         type: LoadBalancer
+        # The k3s ServiceLB (klipper) forwards host ports 80/443/30500 to the
+        # service ClusterIP; the auto-allocated NodePorts (30080/30445/31747)
+        # were unused plumbing. Skip them: nothing should enter the cluster
+        # through a NodePort, only through the ingress on 80/443.
+        allocateLoadBalancerNodePorts: false
       metrics:
         enabled: false
       # The chart default request (90Mi) is below the controller's real usage
