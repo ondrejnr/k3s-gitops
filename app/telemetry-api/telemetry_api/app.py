@@ -234,22 +234,21 @@ def series(
 ):
     """Multi-sensor series for one metric, downsampled to ~200 points/sensor."""
     since = dt.datetime.now(dt.timezone.utc) - dt.timedelta(hours=hours)
+    step = dt.timedelta(hours=hours) / 200
     conn = db.connect()
     try:
         with conn.cursor() as cur:
             cur.execute(
                 "SELECT sensor_id, unit, ts, avg_value FROM ("
-                "  SELECT sensor_id, unit, "
-                "  generate_series(%s::timestamptz, now(), "
-                "    (%s * interval '1 hour') / 200) AS ts, "
+                "  SELECT r.sensor_id, r.unit, g.ts, "
                 "  (SELECT avg(value) FROM readings r2 "
                 "   WHERE r2.sensor_id = r.sensor_id AND r2.metric = %s "
-                "   AND r2.ts >= g.ts - (%s * interval '1 hour') / 200 "
-                "   AND r2.ts < g.ts) AS avg_value "
+                "   AND r2.ts >= g.ts - %s::interval AND r2.ts < g.ts) AS avg_value "
                 "  FROM (SELECT DISTINCT sensor_id, unit FROM readings "
-                "        WHERE metric = %s AND ts >= %s) r"
+                "        WHERE metric = %s AND ts >= %s) r "
+                "  CROSS JOIN generate_series(%s::timestamptz, now(), %s::interval) AS g(ts)"
                 ") s WHERE avg_value IS NOT NULL ORDER BY sensor_id, ts",
-                (since, hours, metric, hours, metric, since),
+                (metric, f"{step.total_seconds()} seconds", metric, since, since, f"{step.total_seconds()} seconds"),
             )
             result: dict = {}
             for sensor_id, unit, ts, value in cur.fetchall():
