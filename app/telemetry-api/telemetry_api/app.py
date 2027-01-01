@@ -119,7 +119,7 @@ def history(
                 (sensor_id, metric, since),
             )
             rows = [
-                {"ts": r[0].isoformat(), "value": r[2], "unit": r[1]}
+                {"ts": r[0].isoformat(), "value": r[1], "unit": r[2]}
                 for r in cur.fetchall()
             ]
         return {"series": rows}
@@ -309,10 +309,9 @@ def _start_mqtt_subscriber():
     client.on_connect = on_connect
     client.on_message = on_message
     client.reconnect_delay_set(min_delay=1, max_delay=30)
-    try:
-        client.connect(config.MQTT_HOST, int(config.MQTT_PORT), keepalive=60)
-    except OSError as exc:
-        print(f"mqtt connect failed ({exc!r}); will keep retrying in background", flush=True)
+    # connect_async + loop_start keeps retrying when the broker is not up
+    # yet at pod start; a failed synchronous connect would never recover.
+    client.connect_async(config.MQTT_HOST, int(config.MQTT_PORT), keepalive=60)
     client.loop_start()
     app.state.mqtt_client = client
 

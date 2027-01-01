@@ -486,7 +486,7 @@ function renderSensors() {
   const q = $('#sensor-search').value.toLowerCase();
   const mf = $('#sensor-filter-metric').value;
   const rows = S.latest.filter(p =>
-    (!mf || p.metric === mf) &&
+    (!mf || mf === 'all metrics' || p.metric === mf) &&
     (!q || (p.sensor_id + p.metric).toLowerCase().includes(q)));
   $('#sensors-table').innerHTML = `
     <thead><tr><th>sensor</th><th>metric</th><th class="num">value</th><th>unit</th>
