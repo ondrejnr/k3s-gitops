@@ -1,0 +1,6 @@
+fastapi>=0.139,<1.0
+uvicorn>=0.14,!=0.29.0
+psycopg[binary]==3.3.8
+paho-mqtt==2.1.0
+pytest==8.4.1
+httpx==0.28.1

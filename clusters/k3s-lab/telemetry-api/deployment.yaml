@@ -1,0 +1,117 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: telemetry-api
+  namespace: telemetry
+spec:
+  replicas: 1
+  revisionHistoryLimit: 2
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 0
+      maxUnavailable: 1
+  selector:
+    matchLabels:
+      app: telemetry-api
+  template:
+    metadata:
+      labels:
+        app: telemetry-api
+    spec:
+      automountServiceAccountToken: false
+      nodeSelector:
+        kubernetes.io/hostname: cloud-worker
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: telemetry-api
+          image: 192.168.93.10:30500/ondrej-group/k3s-gitops/telemetry-api:main-00000000000000-00000000 # {"$imagepolicy": "flux-system:telemetry-api"}
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 8000
+          env:
+            - name: ROOT_PATH
+              value: /telemetry-dashboard
+            - name: MQTT_HOST
+              value: emqx.telemetry.svc.cluster.local
+            - name: MQTT_PORT
+              value: "1883"
+            - name: MQTT_TOPIC_PREFIX
+              value: lab/sensors
+            - name: DB_HOST
+              valueFrom:
+                secretKeyRef:
+                  name: telemetry-db-conn
+                  key: host
+            - name: DB_PORT
+              valueFrom:
+                secretKeyRef:
+                  name: telemetry-db-conn
+                  key: port
+            - name: DB_NAME
+              valueFrom:
+                secretKeyRef:
+                  name: telemetry-db-conn
+                  key: name
+            - name: DB_USER
+              valueFrom:
+                secretKeyRef:
+                  name: telemetry-db-conn
+                  key: username
+            - name: DB_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: telemetry-db-conn
+                  key: password
+          resources:
+            requests:
+              cpu: 30m
+              memory: 48Mi
+            limits:
+              cpu: 200m
+              memory: 128Mi
+          startupProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            initialDelaySeconds: 5
+            periodSeconds: 5
+            timeoutSeconds: 5
+            failureThreshold: 12
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 5
+            timeoutSeconds: 5
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 15
+            timeoutSeconds: 5
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: telemetry-api
+  namespace: telemetry
+spec:
+  selector:
+    app: telemetry-api
+  ports:
+    - name: http
+      port: 8000
+      targetPort: http

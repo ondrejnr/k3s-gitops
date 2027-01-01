@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Telemetry Dashboard</title>
+<style>
+  :root { color-scheme: dark; }
+  body { font-family: system-ui, sans-serif; background: #111; color: #eee; margin: 2rem; }
+  h1 { font-size: 1.4rem; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 1rem; }
+  .card { background: #1c1c1c; border: 1px solid #333; border-radius: 8px; padding: 1rem; }
+  .card h2 { font-size: 0.9rem; color: #8ab4f8; margin: 0 0 0.5rem; word-break: break-all; }
+  .value { font-size: 1.8rem; font-weight: 600; }
+  .unit { color: #888; font-size: 1rem; margin-left: 0.3rem; }
+  .ts { color: #777; font-size: 0.75rem; margin-top: 0.4rem; }
+  .live-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: #4caf50; margin-right: 0.4rem; }
+  .live-dot.off { background: #f44336; }
+</style>
+</head>
+<body>
+<h1>🌡️ Telemetry Dashboard</h1>
+<p><span id="live-indicator" class="live-dot off"></span><span id="live-text">connecting…</span></p>
+<div class="grid" id="cards"></div>
+
+<script>
+const cards = document.getElementById('cards');
+const liveIndicator = document.getElementById('live-indicator');
+const liveText = document.getElementById('live-text');
+
+function fmt(v) {
+  if (v === null || v === undefined) return '—';
+  return Number(v).toFixed(2);
+}
+
+function renderCard(sensorId, metric, value, unit, ts) {
+  const key = `${sensorId}/${metric}`;
+  let card = document.getElementById(key);
+  if (!card) {
+    card = document.createElement('div');
+    card.className = 'card';
+    card.id = key;
+    card.innerHTML = `<h2>${sensorId} · ${metric}</h2>
+      <div><span class="value"></span><span class="unit"></span></div>
+      <div class="ts"></div>`;
+    cards.appendChild(card);
+  }
+  card.querySelector('.value').textContent = fmt(value);
+  card.querySelector('.unit').textContent = unit || '';
+  card.querySelector('.ts').textContent = ts ? new Date(ts).toLocaleString() : '';
+}
+
+async function loadLatest() {
+  try {
+    const r = await fetch('/api/latest');
+    const data = await r.json();
+    for (const p of data.latest) {
+      renderCard(p.sensor_id, p.metric, p.value, p.unit, p.ts);
+    }
+  } catch (e) { console.error(e); }
+}
+
+function connectLive() {
+  const es = new EventSource('/api/live');
+  es.onopen = () => { liveIndicator.classList.remove('off'); liveText.textContent = 'live'; };
+  es.onmessage = (ev) => {
+    const p = JSON.parse(ev.data);
+    renderCard(p.sensor_id, p.metric, p.value, p.unit, p.ts);
+  };
+  es.onerror = () => {
+    liveIndicator.classList.add('off');
+    liveText.textContent = 'reconnecting…';
+  };
+}
+
+loadLatest();
+connectLive();
+setInterval(loadLatest, 30000);
+</script>
+</body>
+</html>

@@ -43,6 +43,23 @@ spec:
 apiVersion: image.toolkit.fluxcd.io/v1
 kind: ImageRepository
 metadata:
+  name: telemetry-api
+  namespace: telemetry
+spec:
+  image: 192.168.93.10:30500/ondrej-group/k3s-gitops/telemetry-api
+  interval: 3m0s
+  certSecretRef:
+    name: lab-ca
+  exclusionList:
+    - '^[0-9a-f]{40}$'
+  accessFrom:
+    namespaceSelectors:
+      - matchLabels:
+          kubernetes.io/metadata.name: flux-system
+---
+apiVersion: image.toolkit.fluxcd.io/v1
+kind: ImageRepository
+metadata:
   name: gitops-portal
   namespace: gitops-portal
 spec:
@@ -174,6 +191,23 @@ metadata:
 spec:
   imageRepositoryRef:
     name: telemetry
+    namespace: telemetry
+  filterTags:
+    pattern: '^main-(?P<build>[0-9]+)-[0-9a-f]+$'
+    extract: '$build'
+  policy:
+    numerical:
+      order: asc
+  digestReflectionPolicy: IfNotPresent
+---
+apiVersion: image.toolkit.fluxcd.io/v1
+kind: ImagePolicy
+metadata:
+  name: telemetry-api
+  namespace: flux-system
+spec:
+  imageRepositoryRef:
+    name: telemetry-api
     namespace: telemetry
   filterTags:
     pattern: '^main-(?P<build>[0-9]+)-[0-9a-f]+$'

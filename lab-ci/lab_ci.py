@@ -203,6 +203,15 @@ def telemetry_test_cmd(workdir: Path) -> List[str]:
         "from telemetry.detect import SeriesStats; s=SeriesStats(); "
         "[s.update(x) for x in (1.0, 2.0, 3.0)]; assert s.count == 3"
     )
+    return app_test_cmd(workdir, "app/telemetry", smoke)
+
+
+def telemetry_api_test_cmd(workdir: Path) -> List[str]:
+    smoke = "from telemetry_api.app import app; assert app.title == 'lab-telemetry-api'"
+    return app_test_cmd(workdir, "app/telemetry-api", smoke)
+
+
+def app_test_cmd(workdir: Path, app_dir: str, smoke: str) -> List[str]:
     script = (
         "python -m pip install --no-cache-dir -q -r requirements.txt && "
         "python -m pytest tests -q && "
@@ -217,7 +226,7 @@ def telemetry_test_cmd(workdir: Path) -> List[str]:
         "-v",
         f"{workdir}:/src:Z",
         "-w",
-        "/src/app/telemetry",
+        f"/src/{app_dir}",
         PYTHON_TEST_IMAGE,
         "sh",
         "-c",
@@ -235,6 +244,7 @@ CHECKS: List[Check] = [
 IMAGE_SPECS = [
     ("demo", "app", "app/Dockerfile"),
     ("telemetry", "app/telemetry", "app/telemetry/Dockerfile"),
+    ("telemetry-api", "app/telemetry-api", "app/telemetry-api/Dockerfile"),
 ]
 
 
@@ -331,6 +341,16 @@ def process_commit(
         sha,
         900,
         "telemetry tests passed",
+        github,
+    ):
+        checks_ok = False
+    if not run_check(
+        "test-telemetry-api",
+        telemetry_api_test_cmd(workdir),
+        workdir,
+        sha,
+        900,
+        "telemetry-api tests passed",
         github,
     ):
         checks_ok = False

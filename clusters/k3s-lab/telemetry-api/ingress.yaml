@@ -1,0 +1,25 @@
+# Dashboard behind the oauth2-proxy forward-auth SSO gate, served under the
+# /telemetry-dashboard sub-path like the other lab tools.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: telemetry-api
+  namespace: telemetry
+  annotations:
+    nginx.ingress.kubernetes.io/auth-url: "http://oauth2-proxy.oauth2-proxy.svc.cluster.local:4180/oauth2/forwardauth/auth"
+    nginx.ingress.kubernetes.io/auth-signin: "https://192.168.93.10/oauth2/forwardauth/start?rd=$scheme://$http_host$request_uri"
+    nginx.ingress.kubernetes.io/force-ssl-redirect: "true"
+spec:
+  ingressClassName: nginx
+  tls:
+    - secretName: lab-tls
+  rules:
+    - http:
+        paths:
+          - path: /telemetry-dashboard
+            pathType: Prefix
+            backend:
+              service:
+                name: telemetry-api
+                port:
+                  number: 8000

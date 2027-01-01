@@ -58,6 +58,7 @@ resources:
   - postgres-lab.yaml
   - netdata.yaml
   - telemetry
+  - telemetry-api.yaml
   - semaphore.yaml
   - authentik-namespace.yaml
   - authentik.yaml
