@@ -65,3 +65,19 @@ spec:
   issuerRef:
     name: terraviz-web-ca
     kind: Issuer
+---
+# The oauth2-proxy-local ingress terminates TLS for
+# argocd.k3s-lab.local in this namespace, so the certificate must be
+# issued here too (nginx cannot read TLS secrets cross-namespace).
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: argocd-web
+  namespace: oauth2-proxy
+spec:
+  secretName: argocd-tls
+  dnsNames:
+    - argocd.k3s-lab.local
+  issuerRef:
+    name: telemetry-web-ca
+    kind: Issuer
