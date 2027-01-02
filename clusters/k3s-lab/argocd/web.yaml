@@ -1,0 +1,50 @@
+# TLS for argocd.k3s-lab.local issued by the shared lab web CA
+# (copy of the telemetry web CA, clusters/k3s-lab/secrets/telemetry-web-ca.sops.yaml).
+apiVersion: cert-manager.io/v1
+kind: Issuer
+metadata:
+  name: argocd-web-ca
+  namespace: argocd
+spec:
+  ca:
+    secretName: argocd-web-ca
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: argocd-web
+  namespace: argocd
+spec:
+  secretName: argocd-tls
+  dnsNames:
+    - argocd.k3s-lab.local
+  issuerRef:
+    name: argocd-web-ca
+    kind: Issuer
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: argocd
+  namespace: argocd
+  annotations:
+    nginx.ingress.kubernetes.io/auth-url: "http://oauth2-proxy.oauth2-proxy.svc.cluster.local:4180/oauth2/forwardauth/auth"
+    nginx.ingress.kubernetes.io/auth-signin: "https://argocd.k3s-lab.local/oauth2/forwardauth/start?rd=$scheme://$host$request_uri"
+    nginx.ingress.kubernetes.io/force-ssl-redirect: "true"
+spec:
+  ingressClassName: nginx
+  tls:
+    - hosts:
+        - argocd.k3s-lab.local
+      secretName: argocd-tls
+  rules:
+    - host: argocd.k3s-lab.local
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: argocd-server
+                port:
+                  number: 80
